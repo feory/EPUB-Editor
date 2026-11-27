@@ -4,6 +4,7 @@ import { toNCName } from '../export/epub/image-utils';
 import { chapterTitleOf } from '../../utils/chapter-title';
 import { EDITOR_CLASSES } from '../../utils/editor-classes';
 import { CHAPTER_ANCHOR_CLASS, IDX_LINK_CLASS, epubTargetId } from '../../utils/indice-marker';
+import { customStyleClasses } from '../../utils/book-css';
 
 export interface EpubMetadata {
     ebook_isbn: string;
@@ -64,8 +65,11 @@ export function parseOpfMetadata(opfXml: string, fallbackIsbn: string): EpubMeta
 }
 
 // Resolve um href relativo (com ../) contra o diretório do documento, dentro do zip.
+// "%28" → "(": os hrefs vêm codificados, os nomes no zip não. Um "%" literal fica como está.
+const decodeHref = (href: string) => { try { return decodeURIComponent(href); } catch { return href; } };
+
 function resolvePath(baseDir: string, href: string): string {
-    const parts = (baseDir + href).split('/');
+    const parts = (baseDir + decodeHref(href)).split('/');
     const out: string[] = [];
     for (const p of parts) {
         if (p === '..') out.pop();
@@ -84,7 +88,7 @@ function unwrapSections(body: HTMLElement) {
 
 // Reverter notas para o modelo do editor (o que `linkFootnotes` consome no re-export):
 //   ref no corpo:  <sup id><a epub:type=noteref>N</a></sup>  →  <sup>N</sup>
-//   definição:     <aside class="footnote"><p><sup><a doc-backlink>N</a></sup> txt</p></aside>
+//   definição:     <div|aside class="footnote"><p><sup><a doc-backlink>N</a></sup> txt</p></aside>
 //                  →  <p class="footnote"><sup>N</sup> txt</p>
 function reverseFootnotes(body: HTMLElement) {
     // Refs no corpo
@@ -111,8 +115,8 @@ function reverseFootnotes(body: HTMLElement) {
         while (div.firstChild) div.parentNode!.insertBefore(div.firstChild, div);
         div.remove();
     });
-    // Definições: <aside class="footnote"> → <p class="footnote">
-    body.querySelectorAll('aside.footnote').forEach(aside => {
+    // Definições: <div|aside class="footnote"> → <p class="footnote">
+    body.querySelectorAll('aside.footnote, div.footnote').forEach(aside => {
         aside.querySelectorAll('a[role="doc-backlink"]').forEach(a => {
             const sup = a.closest('sup');
             if (sup) { // <sup>N</sup> simples (linkFootnotes); espaço que vinha dentro do <sup> passa para fora
@@ -171,14 +175,14 @@ async function reverseImages(
 ): Promise<boolean> {
     let removedCover = false;
     for (const img of Array.from(body.querySelectorAll('img'))) {
-        const src = img.getAttribute('src') || '';
+        const src = decodeHref(img.getAttribute('src') || '');
         const m = src.match(/([^/]+)\.([A-Za-z0-9]+)$/);
         if (!m) continue;
         const [, rawId, ext] = m;
         if (skipIds.has(rawId)) { img.remove(); removedCover = true; continue; } // capa → fora da galeria
         const id = toNCName(rawId); // id vira atributo XML "id" (NCName) no OPF (ex.: "001.png")
         if (!images.has(id)) {
-            const entry = zip.file(resolvePath(docDir, src));
+            const entry = zip.file(resolvePath(docDir, img.getAttribute('src')!));
             if (entry) {
                 const buf = await entry.async('arraybuffer');
                 if (buf.byteLength > MAX_IMAGE_BYTES) { img.remove(); continue; } // > limite → saltar
@@ -336,14 +340,16 @@ async function openEpub(file: File) {
 const isLegacyEpub = (spineHrefs: string[]) =>
     spineHrefs.length > 0 && !spineHrefs[0].toLowerCase().endsWith('.xhtml');
 
-// Junta todos os stylesheets do zip e devolve o conjunto de classes "pequenas" (font-size<1em).
-async function collectSmallClasses(zip: JSZip): Promise<Set<string>> {
+// Todos os stylesheets do zip, juntos.
+async function collectCss(zip: JSZip): Promise<string> {
     let css = '';
     for (const [name, entry] of Object.entries(zip.files)) {
         if (name.toLowerCase().endsWith('.css')) css += await entry.async('text') + '\n';
     }
-    return parseSmallClasses(css);
+    return css;
 }
+// Conjunto de classes "pequenas" (font-size<1em).
+const collectSmallClasses = async (zip: JSZip) => parseSmallClasses(await collectCss(zip));
 
 export interface EpubClassInfo {
     name: string;      // classe legacy encontrada no corpo
@@ -489,5 +495,6 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
 
     const fallbackIsbn = file.name.replace(/\.epub$/i, '');
     const metadata = parseOpfMetadata(opfXml, fallbackIsbn);
-    return { html, images, metadata, cover };
+    const css = await collectCss(zip);
+    return { html, images, metadata, cover, ...(customStyleClasses(css).length ? { customCss: css } : {}) };
 }

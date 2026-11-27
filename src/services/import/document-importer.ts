@@ -12,6 +12,7 @@ export interface ExtractedDocument {
     figuresPlaced?: number; // figuras imagem+legenda colocadas por referência (IDML)
     metadata?: EpubMetadata; // Dublin Core do OPF (só no import de EPUB)
     cover?: Blob; // imagem de capa do EPUB (OPF ou página de capa) → capa do ebook
+    customCss?: string; // CSS do EPUB, só quando traz estilos personalizados do editor
     printPdf?: ArrayBuffer; // PDF de impressão do zip IDML (viewer lado a lado no editor)
 }
 

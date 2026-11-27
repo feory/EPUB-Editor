@@ -5,7 +5,11 @@
 // direita/esquerda como o editor o grava (style inline). Tira o lixo do InDesign e converte notas/quebras
 // de página para o modelo da app.
 //   bun .claude/skills/epub-indesign/optimize.ts analyze <livro.epub>  → mapa sugerido (regras da casa + heurística)
-//   bun .claude/skills/epub-indesign/optimize.ts convert <livro.epub> [--juntar-br]  → <dir>/optimizados/<livro>.epub + verificação
+//   bun .claude/skills/epub-indesign/optimize.ts convert <livro.epub> [--juntar-br] [--mover-notas] [--estilo=<classe>] [--altura-imagens=<1-100>]  → <dir>/optimizados/<livro>.epub + verificação + validação
+//   bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub> → notas, EPUBCheck e ACE
+//     --mover-notas: notas do fim do livro → fim de cada capítulo — SÓ depois de o utilizador aceitar (ver analyze)
+//     --estilo=<classe> (repetível): p.<classe> fica estilo próprio do livro, com o mesmo nome e propriedades
+//     --altura-imagens=<1-100>: imagens com essa % da altura do ecrã (no Adobe Digital Editions ficam grandes demais)
 //     --juntar-br: junta as quebras de linha do paginador — SÓ depois de o utilizador aceitar (ver analyze)
 // Decisões por livro fazem-se no modal da Importação InDesign da app (não são guardadas); aqui só o mapa sugerido.
 // Ver SKILL.md.
@@ -16,8 +20,9 @@ import '../../../src/services/indesign/happy-dom'; // DOMParser/XMLSerializer no
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
-import { analyzeBook, optimizeBook } from './commands';
+import { analyzeBook, optimizeBook, OWN_STYLE } from './commands';
 import { editorExportCss } from './editor';
+import { validate } from './validate';
 
 const optimizedPathFor = (epub: string) => join(dirname(epub), 'optimizados', basename(epub));
 
@@ -30,7 +35,7 @@ function analyzeFile(epubPath: string) {
 }
 
 async function analyze(epubPath: string) {
-    const { map, bodySize, alreadyOptimized, lineBreaks } = await analyzeFile(epubPath);
+    const { map, bodySize, alreadyOptimized, lineBreaks, endnotes } = await analyzeFile(epubPath);
     console.log(`Texto base ${bodySize}em\n`);
     if (alreadyOptimized) console.log('  ℹ EPUB já optimizado (formato da app) — o convert copia-o sem alterações.\n');
     for (const [k, e] of Object.entries(map.classes)) {
@@ -41,18 +46,31 @@ async function analyze(epubPath: string) {
         console.log(`\n  <br/> do paginador em parágrafos/notas: ${lineBreaks.reduce((n, l) => n + l.count, 0)} — PERGUNTAR antes de juntar`);
         for (const l of lineBreaks) console.log(`${String(l.count).padStart(6)}  ${l.label}\n          ${l.before}  →  ${l.after}`);
     }
+    if (endnotes) {
+        // perguntar ao utilizador antes de usar convert --mover-notas
+        console.log(endnotes.ok
+            ? `\n  Notas no fim do livro: ${endnotes.notes} — PERGUNTAR antes de mover para os capítulos`
+              + (endnotes.unlinked.length ? `\n          sem chamada no texto: ${endnotes.unlinked.join(', ')}` : '')
+            : `\n  ⚠ Notas no fim do livro que não é possível mover: ${endnotes.reason}`);
+    }
 }
 
-async function convert(epubPath: string, joinLineBreaks: boolean) {
+async function convert(epubPath: string, joinLineBreaks: boolean, moveEndnotes: boolean, ownStyles: string[], imageHeight?: number) {
     const { map } = await analyzeFile(epubPath);
-    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, editorExportCss(DEFAULT_CSS), { joinLineBreaks });
+    for (const cls of ownStyles) {
+        const entry = map.classes[`p.${cls}`];
+        if (!entry) throw new Error(`--estilo=${cls}: o livro não tem p.${cls}`);
+        entry.target = OWN_STYLE;
+    }
+    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, editorExportCss(DEFAULT_CSS), { joinLineBreaks, moveEndnotes, imageHeight });
     const outPath = optimizedPathFor(epubPath);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, bytes);
 
     console.log(`✓ ${outPath}`);
-    if (report.alreadyOptimized) { console.log('  ℹ EPUB já optimizado (formato da app) — copiado sem alterações'); return; }
+    if (report.alreadyOptimized) { console.log('  ℹ EPUB já optimizado (formato da app) — copiado sem alterações'); return validate(outPath); }
     console.log(`  ${report.documents} documentos, ${report.notes} notas convertidas, corpo do texto ${report.bodySize}em`);
+    for (const [from, to] of report.renamedImages) console.log(`  imagem renomeada: ${from} → ${to}`);
     if (report.missing.length) console.log(`  ⚠ classes fora do mapa: ${report.missing.join(', ')}`);
     console.log('\n  Estilo original → estilo do editor');
     for (const { original, count, editor } of report.styles) {
@@ -68,12 +86,22 @@ async function convert(epubPath: string, joinLineBreaks: boolean) {
     for (const p of problems) console.log(`  ✗ ${p.message}`);
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
     if (!problems.length && !warnings.length) console.log('  verificação ✓ (texto, imagens, quebras, notas, intenção, classes só do editor)');
+    await validate(outPath);
 }
 
 const [cmd, file, ...flags] = process.argv.slice(2);
-if (!file || !['analyze', 'convert'].includes(cmd)) {
-    console.error('uso: bun optimize.ts analyze <livro.epub> | convert <livro.epub> [--juntar-br]');
+if (!file || !['analyze', 'convert', 'validate'].includes(cmd)) {
+    console.error('uso: bun optimize.ts analyze <livro.epub> | convert <livro.epub> [--juntar-br] [--mover-notas] [--estilo=<classe>] [--altura-imagens=<1-100>] | validate <livro.epub>');
     process.exit(1);
 }
 if (cmd === 'analyze') await analyze(file);
-else await convert(file, flags.includes('--juntar-br'));
+else if (cmd === 'validate') await validate(file);
+else {
+    const values = (name: string) => flags.filter(f => f.startsWith(`--${name}=`)).map(f => f.slice(name.length + 3));
+    const [height] = values('altura-imagens');
+    if (height !== undefined && !(Number(height) >= 1 && Number(height) <= 100)) {
+        console.error('--altura-imagens: percentagem da altura do ecrã, de 1 a 100');
+        process.exit(1);
+    }
+    await convert(file, flags.includes('--juntar-br'), flags.includes('--mover-notas'), values('estilo'), height === undefined ? undefined : Number(height));
+}

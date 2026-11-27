@@ -1,8 +1,10 @@
 import type { ebooksApi } from '../../api/ebooks-api';
 import { extractFile, finalizeImport } from './import-file';
 import { compressHtmlAsync } from '../../utils/compression';
+import { createCustomStyle, customStyleClasses, readCustomStyle } from '../../utils/book-css';
+import { DEFAULT_CSS } from '../../context/StyleContext';
 
-export type ImportEpubApi = Pick<typeof ebooksApi, 'create' | 'uploadCover' | 'uploadImages' | 'saveContent' | 'updateMetadata'>;
+export type ImportEpubApi = Pick<typeof ebooksApi, 'create' | 'uploadCover' | 'uploadImages' | 'saveContent' | 'updateMetadata' | 'saveStyle'>;
 
 // O servidor guarda a capa como cover.jpg e recusa > 3 MB: JPEG pequeno passa tal e qual; o resto
 // (PNG, ou JPEG grande — ex. capas de 5 MB do InDesign) é reduzido para JPEG no browser.
@@ -47,6 +49,16 @@ export async function importEpub(file: File, mapping: Record<string, string> | u
     const { html: finalHtml } = await finalizeImport(extracted, {}, { isbn, uploadImages: fd => api.uploadImages(isbn, fd) });
     onStep('A guardar o conteúdo…');
     await api.saveContent(isbn, await compressHtmlAsync(finalHtml));
+    // estilos personalizados do EPUB → folha de estilos do livro novo
+    const { customCss } = extracted;
+    if (customCss) {
+        let css = DEFAULT_CSS;
+        for (const cls of customStyleClasses(customCss)) {
+            const created = createCustomStyle(css, cls, readCustomStyle(customCss, cls));
+            if ('css' in created) css = created.css;
+        }
+        await api.saveStyle(isbn, css);
+    }
     if (metadata) await api.updateMetadata(isbn, {
         title, author, description: metadata.description,
         publisher: metadata.publisher, language: metadata.language, subjects: metadata.subjects,

@@ -1,15 +1,17 @@
 // Os três comandos do skill, sem disco nem consola: dados entram, dados saem.
-//   analyzeBook(bytes, { baseStyles })              → { map, bodySize, alreadyOptimized, lineBreaks }
+//   analyzeBook(bytes, { baseStyles })              → { map, bodySize, alreadyOptimized, lineBreaks, endnotes }
 //   convertBook(bytes, map, editorCss)              → { bytes, report }
 //   verifyBook(originalBytes, optimizedBytes)       → VerifyReport
 //   optimizeBook(bytes, map, editorCss, opts?)      → convert + verify + política: { bytes, report, verify, problems, warnings }
 // Adapters: a importação InDesign da app (HomePage) e a CLI do skill (.claude/skills/epub-indesign/optimize.ts).
 // Os testes (tests/commands.test.ts) usam EPUBs mínimos construídos em memória.
 import JSZip from 'jszip';
-import { openBook, serialize, type Resolve } from './book';
+import { openBook, packEpub, serialize, type Resolve } from './book';
 import { indesignTitle } from './titles';
 import { chapterTitleOf } from '../../utils/chapter-title';
 import { editorVocabulary } from './editor';
+import { createCustomStyle } from '../../utils/book-css';
+import { moveEndnotes, type Endnotes } from './endnotes';
 import { intentOf, isBold, isItalic, preservedOf, translateParagraph, translateSpan, type Props } from './translate';
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -17,6 +19,16 @@ const EPUB_NS = 'http://www.idpf.org/2007/ops';
 const BLOCK_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 type MapEntry = { target: string; origem?: string; count?: number; sample?: string; css?: string };
 export type BookMap = { classes: Record<string, MapEntry> };
+/** Target do mapa: o parágrafo fica com um estilo próprio do livro, com o nome e as propriedades do original. */
+export const OWN_STYLE = '__own__';
+
+// nome da classe do estilo próprio: sem acentos nem símbolos; os prefixos c-/b- são dos estilos de carácter/caixa do editor
+const ownStyleName = (cls: string) => {
+    const name = cls.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-');
+    return /^([cb]-|[\d-])/.test(name) ? `p-${name}` : name;
+};
+// as fontes do InDesign saem do EPUB, por isso o font-family não vai
+const ownStyleBody = (p: Props) => Object.entries(p).filter(([k]) => k !== 'font-family').map(([k, v]) => `${k}: ${v};`).join(' ');
 
 // só valores em `em` (ex. 1.5em); % e px de overrides do InDesign não contam como corpo de título
 const em = (v?: string) => {
@@ -109,7 +121,8 @@ export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<
         }
     }
     const lineBreaks = [...breaks.values()].sort((p, q) => q.count - p.count);
-    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks };
+    const { endnotes } = await moveEndnotes(bytes); // ensaio: o resultado só se aplica no optimizeBook, a pedido
+    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes };
 }
 
 // ---------- convert ----------
@@ -200,8 +213,11 @@ function rename(el: Element, tag: string): Element {
     return n;
 }
 
+const NOTE = 'aside, div.footnote'; // nota já convertida
+
 // Notas InDesign (a._idFootnoteLink + section._idFootnotes > li) → modelo da app:
-// sup>a[noteref] no corpo; div.footnotes-section > aside.footnote no fim (o importador lê ambos).
+// sup>a[noteref] no corpo; div.footnotes-section > div.footnote no fim (o importador lê ambos).
+// <div> e não <aside>: leitores como o Apple Books escondem <aside epub:type="footnote">.
 function convertFootnotes(doc: Document, body: Element): number {
     const swap = (old: Element, attrs: Record<string, string>) => {
         const a = doc.createElementNS(XHTML_NS, 'a');
@@ -220,13 +236,13 @@ function convertFootnotes(doc: Document, body: Element): number {
         wrap.setAttribute('class', 'footnotes-section');
         for (const li of Array.from(section.querySelectorAll('li._idFootnote'))) {
             li.querySelectorAll('a._idFootnoteAnchor').forEach(a => swap(a, { role: 'doc-backlink' }));
-            const aside = doc.createElementNS(XHTML_NS, 'aside');
-            aside.setAttribute('id', li.getAttribute('id') ?? '');
-            aside.setAttributeNS(EPUB_NS, 'epub:type', 'footnote');
-            aside.setAttribute('role', 'doc-footnote');
-            aside.setAttribute('class', 'footnote');
-            for (const node of Array.from(li.childNodes)) if (node.nodeType === 1) aside.appendChild(node);
-            wrap.appendChild(aside);
+            const def = doc.createElementNS(XHTML_NS, 'div');
+            def.setAttribute('id', li.getAttribute('id') ?? '');
+            def.setAttributeNS(EPUB_NS, 'epub:type', 'footnote');
+            def.setAttribute('role', 'doc-footnote');
+            def.setAttribute('class', 'footnote');
+            for (const node of Array.from(li.childNodes)) if (node.nodeType === 1) def.appendChild(node);
+            wrap.appendChild(def);
             notes++;
         }
         section.replaceWith(wrap);
@@ -235,7 +251,7 @@ function convertFootnotes(doc: Document, body: Element): number {
 }
 
 function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number, front: boolean, vocabulary: Set<string>,
-    referenced: Set<string>, missing: Set<string>, used: Map<string, Map<string, number>>) {
+    referenced: Set<string>, missing: Set<string>, used: Map<string, Map<string, number>>, ownStyles: Map<string, string>) {
     const body = doc.querySelector('body')!;
     const notes = convertFootnotes(doc, body);
     const targetOf = (key: string) => {
@@ -263,12 +279,22 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
         const tag = el.localName;
         const info = own.get(el)!;
         el.removeAttribute('style');
-        if (tag === 'aside' || (tag === 'div' && el.getAttribute('class') === 'footnotes-section')) continue; // nossos
+        if (el.matches('aside, div.footnote, div.footnotes-section')) continue; // nossos (aside: EPUB já convertido antes)
 
         if (BLOCK_TAGS.has(tag)) {
+            // estilo próprio (notas e tabelas seguem o estilo do editor; nome igual a classe do editor → automático)
+            const ownToken = !el.closest(`${NOTE}, td, th`) && info.tokens.find(t => targetOf(`${tag}.${t}`) === OWN_STYLE);
+            if (ownToken && !vocabulary.has(ownStyleName(ownToken))) {
+                const name = ownStyleName(ownToken);
+                ownStyles.set(name, ownStyleBody(resolve(tag, [ownToken])));
+                el.setAttribute('class', name);
+                note(`${tag}.${info.tokens.join('.')}`, `p.${name}`);
+                if (tag !== 'p') rename(el, 'p');
+                continue;
+            }
             const r = translateParagraph(intentOf(info.full, base), {
                 targets: info.tokens.map(t => targetOf(`${tag}.${t}`)),
-                where: el.closest('aside') ? 'note' : el.closest('td, th') ? 'table' : 'body',
+                where: el.closest(NOTE) ? 'note' : el.closest('td, th') ? 'table' : 'body',
                 frontMatter: front, text: el.textContent ?? '', vocabulary,
             });
             if ('remove' in r) { el.remove(); continue; }
@@ -349,6 +375,53 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
     return notes;
 }
 
+// Imagens com altura em % do ecrã (vh): escolhida pelo utilizador num teste no Adobe Digital Editions e no Apple Books
+// (com largura em % ou max-width ficavam grandes num ou pequenas no outro). object-fit evita a deformação quando o
+// max-width corta a largura. O style passa pela importação e pelo export da app. Imagens no meio de texto não mudam.
+function sizeImages(body: Element, vh: number) {
+    for (const img of Array.from(body.querySelectorAll('img'))) {
+        if (img.closest('p, h1, h2, h3, h4, h5, h6')?.textContent?.trim()) continue;
+        img.setAttribute('style', `height: ${vh}vh; width: auto; max-width: 100%; object-fit: contain;`);
+    }
+}
+
+// Nomes de imagem com caracteres estranhos (parênteses, espaços, acentos) → só letras, números, "." "_" "-"; o ficheiro,
+// o OPF e todas as referências mudam juntos. Únicos também depois do id que a importação deles deriva ("." = "_").
+async function simplifyImageNames(zip: JSZip, opfDir: string, items: { raw: string; href: string; type: string }[], opf: string) {
+    const split = (href: string) => href.match(/^(.*\/)?([^/]*?)(\.[^./]*)?$/)!.slice(1).map(s => s ?? '');
+    const key = (base: string) => base.replace(/[^A-Za-z0-9_-]/g, '_').toLowerCase();
+    const images = items.filter(i => i.type.startsWith('image/'));
+    const taken = new Set(images.map(i => key(split(i.href)[1])));
+    const renamed = new Map<string, string>(); // caminho no zip → novo nome do ficheiro
+    const list: [string, string][] = [];
+    for (const item of images) {
+        const [dir, base, ext] = split(item.href);
+        const file = zip.file(opfDir + item.href);
+        if (!file || !/[^A-Za-z0-9._-]/.test(base)) continue;
+        const clean = base.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_')
+            .replace(/_{2,}/g, '_').replace(/^[_.]+|[_.]+$/g, '') || 'imagem';
+        let name = clean;
+        for (let n = 2; taken.has(key(name)); n++) name = `${clean}-${n}`;
+        taken.add(key(name));
+        zip.file(opfDir + dir + name + ext, await file.async('uint8array'));
+        zip.remove(opfDir + item.href);
+        renamed.set(opfDir + item.href, name + ext);
+        opf = opf.replace(item.raw, item.raw.replace(/\bhref="[^"]*"/, `href="${dir}${name}${ext}"`));
+        list.push([base + ext, name + ext]);
+    }
+    if (!renamed.size) return { opf, list };
+    for (const doc of Object.values(zip.files).filter(f => /\.(x?html|svg|ncx)$/i.test(f.name))) {
+        const text = await doc.async('text');
+        const out = text.replace(/\b(src|href)="([^"#?:]+)"/g, (all, attr: string, ref: string) => {
+            const path = new URL(ref, `file:///${encodeURI(doc.name)}`).pathname.slice(1);
+            const name = renamed.get(decodeURIComponent(path));
+            return name ? `${attr}="${ref.slice(0, ref.lastIndexOf('/') + 1)}${name}"` : all;
+        });
+        if (out !== text) zip.file(doc.name, out);
+    }
+    return { opf, list };
+}
+
 function renderXhtml(doc: Document, cssHref: string): string {
     const html = doc.documentElement;
     const lang = html.getAttribute('lang') ?? html.getAttribute('xml:lang') ?? 'pt-PT';
@@ -377,14 +450,15 @@ type ConvertReport = {
     documents: number; notes: number; bodySize: number;
     alreadyOptimized: boolean;                                         // EPUB já no formato da app → devolvido tal e qual
     missing: string[];                                                 // classes do livro que faltam no mapa
+    renamedImages: [string, string][];                                 // [nome original, nome simplificado]
     styles: { original: string; count: number; editor: [string, number][] }[]; // estilo original → estilo do editor (ordenado)
 };
 
 // editorCss = CSS do editor (a CLI lê o DEFAULT_CSS da app; os testes passam um mínimo).
-export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean } = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
+export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; imageHeight?: number } = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
     const book = await openBook(bytes);
     if (isAlreadyOptimized(book)) {
-        return { bytes, report: { documents: book.documents.length, notes: 0, bodySize: book.bodySize, alreadyOptimized: true, missing: [], styles: [] } };
+        return { bytes, report: { documents: book.documents.length, notes: 0, bodySize: book.bodySize, alreadyOptimized: true, missing: [], renamedImages: [], styles: [] } };
     }
     const { zip, opfPath, opfDir, items, resolve, bodySize: base, referencedIds: referenced, frontMatter } = book;
     const docs = new Map(book.documents.map(d => [d.href, d.doc]));
@@ -394,6 +468,7 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     const cssRel = (docHref: string) => '../'.repeat(docHref.split('/').length - 1) + STYLE_HREF; // relativo ao documento
     const missing = new Set<string>();
     const used = new Map<string, Map<string, number>>();
+    const ownStyles = new Map<string, string>(); // classe → declarações
     let notes = 0;
 
     // nav/capa (xhtml fora do conteúdo): só troca o(s) stylesheet(s) pelo novo
@@ -413,8 +488,9 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
         const hasImg = !!doc.querySelector('body img');
         const hadHeading = Array.from(doc.querySelectorAll('body p[class]')).some(p => (p.getAttribute('class') ?? '')
             .split(/\s+/).some(c => /(^|\s)h[1-6](\s|$)/.test(map.classes[`p.${c}`]?.target ?? '')));
-        notes += convertBody(doc, map, resolve, base, front, vocabulary, referenced, missing, used);
+        notes += convertBody(doc, map, resolve, base, front, vocabulary, referenced, missing, used, ownStyles);
         if (opts.joinLineBreaks) joinLineBreaks(doc.querySelector('body')!);
+        if (opts.imageHeight) sizeImages(doc.querySelector('body')!, opts.imageHeight);
         // <title> = nome do capítulo no editor; política do InDesign em titles.ts
         const titleEl = doc.querySelector('title');
         if (titleEl) {
@@ -431,10 +507,16 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
         zip.file(path, renderXhtml(doc, cssRel(href)));
     }
 
-    const style = editorCss + '\n'; // CSS = o do editor
+    // CSS = o do editor + os estilos próprios, na secção que o editor reconhece
+    let style = editorCss + '\n';
+    for (const [name, body] of ownStyles) {
+        const created = createCustomStyle(style, name, body);
+        if ('css' in created) style = created.css;
+    }
 
-    // OPF: tira o CSS (e fontes) antigos, junta o style.css; nav fora do spine
-    let opf = book.opf;
+    // OPF: nomes de imagem simplificados, tira o CSS (e fontes) antigos, junta o style.css; nav fora do spine
+    const images = await simplifyImageNames(zip, opfDir, items, book.opf);
+    let opf = images.opf;
     for (const i of items.filter(i => i.type === 'text/css' || /font|opentype|truetype|woff/i.test(i.type))) {
         opf = opf.replace(i.raw, '').replace(/\n\s*\n/g, '\n');
         zip.remove(opfDir + i.href);
@@ -446,18 +528,11 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     zip.file(opfPath, opf);
     zip.file(opfDir + STYLE_HREF, style);
 
-    // mimetype tem de ser a 1ª entrada e sem compressão
-    const out = new JSZip();
-    out.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
-    for (const f of Object.values(zip.files)) {
-        if (f.dir || f.name === 'mimetype') continue;
-        out.file(f.name, await f.async('uint8array'));
-    }
     const sum = (m: Map<string, number>) => [...m.values()].reduce((s, n) => s + n, 0);
     return {
-        bytes: await out.generateAsync({ type: 'uint8array', compression: 'DEFLATE', mimeType: 'application/epub+zip' }),
+        bytes: await packEpub(zip),
         report: {
-            documents: book.documents.length, notes, bodySize: base, alreadyOptimized: false, missing: [...missing],
+            documents: book.documents.length, notes, bodySize: base, alreadyOptimized: false, missing: [...missing], renamedImages: images.list,
             styles: [...used].sort((a, b) => sum(b[1]) - sum(a[1])).map(([original, outs]) => ({
                 original, count: sum(outs), editor: [...outs].sort((a, b) => b[1] - a[1]),
             })),
@@ -491,7 +566,7 @@ async function blocks(bytes: Uint8Array, opt: boolean) {
             // corpo do texto não é comparado → bodySize 1 chega
             const v = preservedOf(intentOf(resolve(el.localName, classes, el.getAttribute('style') ?? ''), 1));
             // notas, tabelas e títulos seguem o estilo do editor — só o texto conta
-            const skip = !!el.closest(opt ? 'aside, td, th' : 'li, td, th') || /^h[1-6]$/.test(el.localName);
+            const skip = !!el.closest(opt ? `${NOTE}, td, th` : 'li, td, th') || /^h[1-6]$/.test(el.localName);
             out.push({ key: `${el.localName}.${classes.join('.')}`, text, match: comparable(text), empty: !text && !el.querySelector('img'), v, skip });
         }
     }
@@ -559,12 +634,17 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 // é PROBLEMA (bloqueia, salvo Importação forçada); diferenças de intenção e classes fora do editor são AVISOS.
 // EPUB já optimizado: o convert devolve-o tal e qual → nada a verificar.
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
-export type Warning = { kind: 'intent' | 'classes'; message: string };
+export type Warning = { kind: 'intent' | 'classes' | 'endnotes'; message: string };
 
-export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean } = {}) {
-    const { bytes: out, report } = await convertBook(bytes, map, editorCss, opts);
+export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; moveEndnotes?: boolean; imageHeight?: number } = {}) {
+    // as notas movem-se antes: a verificação compara o convert com o livro já reordenado
+    const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(bytes) : { bytes, endnotes: null };
+    const { bytes: out, report } = await convertBook(moved.bytes, map, editorCss, opts);
     if (report.alreadyOptimized) return { bytes: out, report, verify: null, problems: [] as Problem[], warnings: [] as Warning[] };
-    const v = await verifyBook(bytes, out);
+    const v = await verifyBook(moved.bytes, out);
+    const e = moved.endnotes;
+    const endnoteWarning = !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
+        : e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : '';
     const lost = (kind: Problem['kind'], label: string, [a, b]: [number, number]): Problem[] =>
         a === b ? [] : [{ kind, message: `${label} ${a} → ${b}` }];
     const problems: Problem[] = [
@@ -573,6 +653,7 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
     ];
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
     const warnings: Warning[] = [
+        ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...(v.foreignClasses.length ? [{ kind: 'classes' as const, message: `classes fora do editor: ${v.foreignClasses.join(', ')}` }] : []),
     ];

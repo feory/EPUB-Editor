@@ -1,3 +1,8 @@
+// Links das notas, anexado no fim do CSS exportado (app e Importação InDesign): o nº (chamada e backlink) herda a
+// cor sem sublinhado; um URL dentro da nota fica sublinhado, senão não se distingue do texto (ACE link-in-text-block).
+export const NOTE_LINK_CSS = `sup a, .footnote a { text-decoration: none !important; color: inherit !important; }
+.footnote a:not([role="doc-backlink"]) { text-decoration: underline !important; }`;
+
 const INACCESSIBLE_COLORS_TO_REMOVE = [
     '#ff0000', '#ffff00', '#00ff00', '#ff00ff', '#00ffff',
 ];

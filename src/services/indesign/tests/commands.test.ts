@@ -4,7 +4,7 @@ import { test, expect } from 'bun:test';
 import '../happy-dom';
 import JSZip from 'jszip';
 import { parseXml } from '../book';
-import { analyzeBook, convertBook, optimizeBook, verifyBook, type BookMap } from '../commands';
+import { analyzeBook, convertBook, optimizeBook, verifyBook, OWN_STYLE, type BookMap } from '../commands';
 
 type Doc = { href: string; title: string; body: string };
 
@@ -62,7 +62,7 @@ test('notas: chamada em <sup><a noteref>, nota com vários parágrafos inteira e
     const doc = await readDoc(bytes, 'c1.xhtml');
     expect(report.notes).toBe(1);
     expect(doc.querySelector('sup > a[role="doc-noteref"]')?.textContent).toBe('1');
-    const aside = doc.querySelector('div.footnotes-section > aside.footnote')!;
+    const aside = doc.querySelector('div.footnotes-section > div.footnote')!;
     expect(aside.getAttribute('id')).toBe('fn1');
     expect(Array.from(aside.querySelectorAll('p')).map(p => p.textContent?.trim())).toEqual(['1 primeiro', 'segundo']);
     expect(aside.querySelectorAll('p')[1].firstElementChild?.getAttribute('aria-label')).toBe('9'); // quebra no início do 2.º parágrafo
@@ -151,7 +151,7 @@ test('verify: EPUB já optimizado (notas no formato da app) conta as notas do or
         '<p class="TXT">texto<span class="Subido"><a class="_idFootnoteLink" id="fn1-back" href="#fn1" epub:type="noteref">1</a></span></p>' +
         '<section class="_idFootnotes"><ol class="_listStyleNone"><li class="_idFootnote" id="fn1">' +
         '<p class="NOTAS"><a class="_idFootnoteAnchor" href="#fn1-back">1</a> nota</p></li></ol></section>' }]);
-    const once = (await convert(epub)).bytes;          // já no formato da app (aside.footnote)
+    const once = (await convert(epub)).bytes;          // já no formato da app (div.footnote)
     const twice = (await convert(once)).bytes;         // escolher um EPUB já optimizado na Importação InDesign
     expect((await verifyBook(once, twice)).notes).toEqual([1, 1]);
 });
@@ -201,4 +201,42 @@ test('<br/> do paginador: analyze conta por tipo com exemplo; convert só junta 
 
     const kept = await optimizeBook(epub, map, EDITOR_CSS); // sem resposta do utilizador → não mexe
     expect((await readDoc(kept.bytes, 'c1.xhtml')).querySelectorAll('p br').length).toBe(5);
+});
+
+test('estilo próprio: mesma classe, mesmas propriedades na folha de estilos, sem diferenças na verificação', async () => {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">texto</p><p class="NOTAS">Contexto</p>' }]);
+    const map: BookMap = { classes: { ...MAP.classes, 'p.NOTAS': { target: OWN_STYLE } } };
+    const { bytes, verify, problems, warnings } = await optimizeBook(epub, map, EDITOR_CSS);
+    expect((await readDoc(bytes, 'c1.xhtml')).querySelectorAll('body p')[1].getAttribute('class')).toBe('NOTAS');
+    const css = await (await JSZip.loadAsync(bytes)).file('OEBPS/css/style.css')!.async('text');
+    expect(css).toContain('.NOTAS { font-size: 0.75em; }');
+    expect(verify!.foreignClasses).toEqual([]);
+    expect([problems, warnings.filter(w => w.kind === 'classes')]).toEqual([[], []]);
+});
+
+test('altura das imagens: vh só nas imagens sozinhas; sem a opção não há style', async () => {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body:
+        '<div><img src="a.png" alt=""/></div><p class="TXT">texto <img src="b.png" alt=""/></p>' }]);
+    const styles = async (bytes: Uint8Array) => Array.from((await readDoc(bytes, 'c1.xhtml')).querySelectorAll('img')).map(i => i.getAttribute('style'));
+    expect(await styles((await convertBook(epub, MAP, EDITOR_CSS, { imageHeight: 60 })).bytes)).toEqual(['height: 60vh; width: auto; max-width: 100%; object-fit: contain;', null]);
+    expect(await styles((await convert(epub)).bytes)).toEqual([null, null]);
+});
+
+test('nomes de imagem com caracteres estranhos: simplificados no zip, OPF e referências, sem colisões', async () => {
+    const base = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body:
+        '<img src="image/Capa%C3%A7%20%281%29.png" alt=""/><img src="image/Capac_1.png" alt=""/>' }]);
+    const zip = await JSZip.loadAsync(base);
+    zip.file('OEBPS/image/Capaç (1).png', 'a');
+    zip.file('OEBPS/image/Capac_1.png', 'b');
+    const opf = await zip.file('OEBPS/content.opf')!.async('text');
+    zip.file('OEBPS/content.opf', opf.replace('</manifest>',
+        '<item id="a" href="image/Capa%C3%A7%20%281%29.png" media-type="image/png"/><item id="b" href="image/Capac_1.png" media-type="image/png"/></manifest>'));
+    const { bytes, report } = await convert(await zip.generateAsync({ type: 'uint8array' }));
+    const out = await JSZip.loadAsync(bytes);
+    expect(report.renamedImages).toEqual([['Capaç (1).png', 'Capac_1-2.png']]);
+    expect(await out.file('OEBPS/image/Capac_1-2.png')!.async('text')).toBe('a');
+    expect(out.file('OEBPS/image/Capaç (1).png')).toBeNull();
+    expect(await out.file('OEBPS/content.opf')!.async('text')).toContain('href="image/Capac_1-2.png"');
+    expect(Array.from((await readDoc(bytes, 'c1.xhtml')).querySelectorAll('img')).map(i => i.getAttribute('src')))
+        .toEqual(['image/Capac_1-2.png', 'image/Capac_1.png']);
 });

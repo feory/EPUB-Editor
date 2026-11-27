@@ -3,7 +3,7 @@ import { saveAs } from 'file-saver';
 import { ebooksApi } from '../../api/ebooks-api';
 import { linkFootnotes } from '../notes/notes';
 import { cleanHtmlForXhtml, linkUrls } from './epub/html-utils';
-import { removeInaccessibleColors, removeInaccessibleCssColors } from './epub/color-utils';
+import { removeInaccessibleColors, removeInaccessibleCssColors, NOTE_LINK_CSS } from './epub/color-utils';
 import { replaceImageUrlsInContent, stripPlaceholderImages, addImagesToArchive } from './epub/image-utils';
 import { buildSections } from './epub/chapters';
 import { generateNavXhtml, generateContentOpf, generateTocNcx, type CoverAssets } from './epub/assets';
@@ -157,7 +157,7 @@ const exportCss = (css: string): string => {
     // cor azul default do browser (#0000ee) que falha o contraste/distinguibilidade
     // do ACE (link-in-text-block). Anexar (em vez de um guard por presença)
     // garante o `color: inherit` independentemente do css por livro.
-    out += '\nsup a, .footnote a { text-decoration: none !important; color: inherit !important; }';
+    out += `\n${NOTE_LINK_CSS}`;
     // Marcador da nota (e backlink, já em <sup>) elevado — livros antigos podem
     // não ter a regra `sup` no style.css por livro, exportando o número em
     // tamanho normal (sem superscript). Anexar incondicional garante a elevação.
@@ -237,7 +237,8 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
         const asideBlocks: string[] = [];
         const mainContent = linkUrls(convertIndexLinks(convertPageBreaks(sectionLinked.replace(
             /<div class="footnotes-section">([\s\S]*?)<\/div>/g,
-            (_, inner) => { asideBlocks.push(inner.trim()); return ''; },
+            // <aside epub:type="footnote"> fica escondido em leitores como o Apple Books; em <div> a nota vê-se no fim do capítulo.
+            (_, inner) => { asideBlocks.push(inner.trim().replace(/<(\/?)aside\b/g, '<$1div')); return ''; },
         ).trim(), i + 1, pageEntries), idToSection, i + 1));
         const hasFootnotes = asideBlocks.length > 0 && asideBlocks.some(b => b.trim().length > 0);
 

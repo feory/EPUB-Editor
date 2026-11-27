@@ -26,6 +26,7 @@ import { AccountModal } from './home/AccountModal';
 import { EpubMappingModal } from './EpubMappingModal';
 import { IndesignImportModal } from './IndesignImportModal';
 import { analyzeBook, optimizeBook, type BookMap, type LineBreakSummary } from '../services/indesign/commands';
+import type { Endnotes } from '../services/indesign/endnotes';
 import { editorExportCss } from '../services/indesign/editor';
 import baseStyles from '../services/indesign/estilos-base.json';
 import { DEFAULT_CSS } from '../context/StyleContext';
@@ -126,7 +127,7 @@ export function HomePage() {
     // estilos do editor (src/services/indesign) → verifica contra o original → importa como EPUB normal.
     // A mesma lógica corre na CLI do skill .claude/skills/epub-indesign.
     const indesignInputRef = useRef<HTMLInputElement>(null);
-    const [indesign, setIndesign] = useState<{ file: File; bytes: Uint8Array; map: BookMap; lineBreaks: LineBreakSummary[] } | null>(null);
+    const [indesign, setIndesign] = useState<{ file: File; bytes: Uint8Array; map: BookMap; lineBreaks: LineBreakSummary[]; endnotes: Endnotes | null } | null>(null);
     const [indesignBusy, setIndesignBusy] = useState(false);
     const handleImportIndesign = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -136,27 +137,27 @@ export function HomePage() {
         setImportStep('A analisar o EPUB do InDesign…');
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
-            const { map, alreadyOptimized, lineBreaks } = await analyzeBook(bytes, { baseStyles });
+            const { map, alreadyOptimized, lineBreaks, endnotes } = await analyzeBook(bytes, { baseStyles });
             // já no formato da app (ex. ficheiro de optimizados/): nada a decidir nem a optimizar → importa direto
             if (alreadyOptimized) {
                 showNotification('success', 'EPUB já optimizado — importado sem alterações.', 4000);
                 importEpubMutation.mutate({ file });
                 return;
             }
-            setIndesign({ file, bytes, map, lineBreaks });
+            setIndesign({ file, bytes, map, lineBreaks, endnotes });
         } catch {
             showNotification('error', 'Não foi possível ler o EPUB do InDesign.');
         } finally {
             setIndesignBusy(false);
         }
     };
-    const confirmIndesign = async (map: BookMap, force: boolean, joinLineBreaks: boolean) => {
+    const confirmIndesign = async (map: BookMap, force: boolean, joinLineBreaks: boolean, moveEndnotes: boolean) => {
         if (!indesign) return;
         setIndesignBusy(true);
         setImportStep('A optimizar para os estilos do editor…');
         try {
             // Política (o que bloqueia / o que só avisa) vive em optimizeBook — igual à CLI.
-            const { bytes, problems, warnings } = await optimizeBook(indesign.bytes, map, editorExportCss(DEFAULT_CSS), { joinLineBreaks });
+            const { bytes, problems, warnings } = await optimizeBook(indesign.bytes, map, editorExportCss(DEFAULT_CSS), { joinLineBreaks, moveEndnotes });
             const listed = problems.map(p => p.message).join(' · ');
             if (problems.length && !force) {
                 showNotification('error', `Importação InDesign bloqueada: ${listed}`, 10000);
@@ -602,6 +603,7 @@ export function HomePage() {
                     fileName={indesign.file.name}
                     map={indesign.map}
                     lineBreaks={indesign.lineBreaks}
+                    endnotes={indesign.endnotes}
                     pending={indesignBusy}
                     onConfirm={confirmIndesign}
                     onClose={() => setIndesign(null)}

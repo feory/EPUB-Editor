@@ -1,4 +1,4 @@
-import { test, expect, beforeAll } from 'bun:test';
+import { test, expect, beforeAll, mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import JSZip from 'jszip';
 import { extractEpub, parseOpfMetadata } from './epub-importer';
@@ -56,4 +56,15 @@ test('parseOpfMetadata: ISBN vem do identificador que não é urn:uuid (EPUB exp
     const uuid = '<dc:identifier id="BookId">urn:uuid:123e4567-e89b-12d3-a456-426614174000</dc:identifier>';
     expect(parseOpfMetadata(bare(uuid + '<dc:identifier id="isbn-id">978-972-44-3000-3</dc:identifier>'), 'x').ebook_isbn).toBe('978-972-44-3000-3');
     expect(parseOpfMetadata(bare(uuid), 'fallback').ebook_isbn).toBe('fallback');
+});
+
+test('notas exportadas vão em <div> (visíveis no leitor) no fim do capítulo e voltam a p.footnote ao importar', async () => {
+    mock.module('file-saver', () => ({ saveAs: () => {} })); // exige DOM real só ao importar
+    const { generateEpubBlob } = await import('../export/epub-service');
+    const blob = await generateEpubBlob('<h1>Um</h1><p>texto<sup>1</sup></p><p class="footnote"><sup>1</sup> Nota um</p><p>fim</p>', { title: 'Livro', author: 'Autor' });
+    const xhtml = await (await JSZip.loadAsync(await blob.arrayBuffer())).file('OEBPS/section1.xhtml')!.async('string');
+    expect(xhtml).not.toContain('<aside');
+    expect(xhtml).toMatch(/fim[\s\S]*<div id="[^"]+" epub:type="footnote" role="doc-footnote" class="footnote">/);
+    const { html } = await extractEpub(new File([await blob.arrayBuffer()], 'livro.epub'));
+    expect(html).toContain('<p class="footnote"><sup>1</sup> Nota um</p>');
 });

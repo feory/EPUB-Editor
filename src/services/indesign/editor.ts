@@ -1,3 +1,5 @@
+import { removeInaccessibleCssColors, NOTE_LINK_CSS } from '../export/epub/color-utils';
+
 // Vocabulário do editor = classes definidas no CSS do editor (o DEFAULT_CSS da app, passado pela CLI,
 // ou o style.css de um EPUB optimizado). Uma classe nova no editor passa a valer no skill sem listas à mão.
 export function editorVocabulary(css: string): Set<string> {
@@ -9,9 +11,11 @@ export function editorVocabulary(css: string): Set<string> {
     return classes;
 }
 
-// CSS que o EPUB leva = DEFAULT_CSS do editor sem a secção editor-only nem @font-face — o mesmo que a app exporta.
+// CSS que o EPUB leva = DEFAULT_CSS do editor sem a secção editor-only nem @font-face, e sem as cores só de ecrã
+// (as notas são vermelhas no editor); links das notas como no export da app.
 export function editorExportCss(defaultCss: string): string {
     const cut = defaultCss.indexOf('/* === EDITOR (não exportado para EPUB) === */');
     const css = cut === -1 ? defaultCss : defaultCss.slice(0, cut);
-    return css.replace(/@font-face\s*\{[^}]*\}/g, '').replace(/^ {4}/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    const out = removeInaccessibleCssColors(css).replace(/@font-face\s*\{[^}]*\}/g, '').replace(/^ {4}/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    return `${out}\n${NOTE_LINK_CSS}`;
 }

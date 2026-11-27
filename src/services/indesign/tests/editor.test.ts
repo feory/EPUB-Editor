@@ -1,6 +1,6 @@
 // Correr: bun test src/services/indesign
 import { test, expect } from 'bun:test';
-import { editorVocabulary } from '../editor';
+import { editorVocabulary, editorExportCss } from '../editor';
 
 test('editorVocabulary: classes dos selectores, não de valores nem comentários', () => {
     const css = `/* .comentario */
@@ -18,4 +18,9 @@ test('editorVocabulary: o DEFAULT_CSS real da app tem todas as classes que a tra
     for (const c of ['p-indent', 'p-top', 'p-space', 'p-bottom', 'p-center', 'p-small', 'p-legendas', 'p-quote',
         'p-bold', 'p-italic', 'p-bold-italic', 'p-uppercase', 'p-asterisk', 'p-border-top', 'p-border-bottom',
         'alinea', 'drop-cap', 'small-caps', 'footnote', 'footnotes-section']) expect(vocab.has(c)).toBe(true);
+});
+
+test('editorExportCss: o vermelho das notas no editor não sai no EPUB', () => {
+    expect(editorExportCss('.footnote { color: red; }')).toStartWith('.footnote { color: #1a1a1a; }\n');
+    expect(editorExportCss('')).toContain('.footnote a:not([role="doc-backlink"]) { text-decoration: underline !important; }');
 });

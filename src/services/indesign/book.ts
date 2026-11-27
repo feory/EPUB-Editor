@@ -41,6 +41,17 @@ async function openPackage(bytes: Uint8Array) {
     return { zip, opfPath, opfDir, opf, items, content, css };
 }
 
+// mimetype tem de ser a 1ª entrada e sem compressão
+export async function packEpub(zip: JSZip): Promise<Uint8Array> {
+    const out = new JSZip();
+    out.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
+    for (const f of Object.values(zip.files)) {
+        if (f.dir || f.name === 'mimetype') continue;
+        out.file(f.name, await f.async('uint8array'));
+    }
+    return out.generateAsync({ type: 'uint8array', compression: 'DEFLATE', mimeType: 'application/epub+zip' });
+}
+
 // ---------- CSS ----------
 const cssRules = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
     .map(m => ({ sel: m[1].trim(), body: m[2] }));

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, FileUp, Info, Loader2, WrapText } from 'lucide-react';
-import type { BookMap, LineBreakSummary } from '../services/indesign/commands';
+import { OWN_STYLE, type BookMap, type LineBreakSummary } from '../services/indesign/commands';
+import type { Endnotes } from '../services/indesign/endnotes';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 
@@ -8,14 +9,16 @@ interface IndesignImportModalProps {
     fileName: string;
     map: BookMap;
     lineBreaks: LineBreakSummary[];   // <br/> do paginador por tipo — o utilizador decide se junta
+    endnotes: Endnotes | null;        // notas no fim do livro — o utilizador decide se vão para os capítulos
     pending: boolean;
-    onConfirm: (map: BookMap, force: boolean, joinLineBreaks: boolean) => void;   // force = importar mesmo com erros na verificação
+    onConfirm: (map: BookMap, force: boolean, joinLineBreaks: boolean, moveEndnotes: boolean) => void;   // force = importar mesmo com erros na verificação
     onClose: () => void;
 }
 
 // Alvos do mapa (ver src/services/indesign/translate.ts). "" = automático pelo CSS original.
 const PARAGRAPH_OPTIONS: { value: string; label: string }[] = [
     { value: '', label: 'Automático' },
+    { value: OWN_STYLE, label: 'Estilo próprio (igual ao original)' },
     { value: 'h1', label: 'Capítulo (h1)' },
     { value: 'h2', label: 'Sub-capítulo (h2)' },
     { value: 'h3', label: 'Subtítulo (h3)' },
@@ -49,7 +52,7 @@ function doubtOf(key: string, target: string, count: number): string {
     return '';
 }
 
-const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ fileName, map, lineBreaks, pending, onConfirm, onClose }) => {
+const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ fileName, map, lineBreaks, endnotes, pending, onConfirm, onClose }) => {
     useBodyScrollLock();
     const [targets, setTargets] = useState<Record<string, string>>(
         () => Object.fromEntries(Object.entries(map.classes).map(([k, e]) => [k, e.target])),
@@ -61,6 +64,7 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
     const doubts = rows.filter(r => r.doubt).length;
     const [force, setForce] = useState(false);
     const [joinBreaks, setJoinBreaks] = useState(false); // nunca por omissão: perguntar sempre
+    const [moveNotes, setMoveNotes] = useState(false); // nunca por omissão: perguntar sempre
     const breakTotal = lineBreaks.reduce((n, l) => n + l.count, 0);
 
     const confirm = () => onConfirm({
@@ -68,7 +72,7 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
             const target = targets[k] ?? e.target;
             return [k, target === e.target ? e : { ...e, target, origem: 'revisto' }];
         })),
-    }, force, joinBreaks);
+    }, force, joinBreaks, moveNotes);
 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
@@ -172,6 +176,25 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
                             Juntar as {breakTotal} quebras de linha
                             <span className="font-normal text-text-muted">{joinBreaks ? '— vão ser juntadas' : '— ficam como no original'}</span>
                         </label>
+                    </section>
+                )}
+
+                {endnotes && (
+                    <section className="mx-6 mb-4 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                        <h3 className="text-sm font-bold text-text-main">Notas no fim do livro</h3>
+                        {endnotes.ok ? (
+                            <>
+                                {endnotes.unlinked.length > 0 && (
+                                    <p className="mt-0.5 text-xs text-amber-800">Sem chamada no texto: {endnotes.unlinked.join(', ')}.</p>
+                                )}
+                                <label className="mt-2 flex items-center gap-2 text-sm font-medium text-text-main cursor-pointer select-none">
+                                    <input type="checkbox" checked={moveNotes} disabled={pending} onChange={ev => setMoveNotes(ev.target.checked)} className="h-4 w-4 accent-emerald-700" />
+                                    Mover as {endnotes.notes} notas para o fim de cada capítulo
+                                </label>
+                            </>
+                        ) : (
+                            <p className="mt-0.5 text-xs text-text-muted">Não é possível movê-las automaticamente: {endnotes.reason}.</p>
+                        )}
                     </section>
                 )}
 
