@@ -24,6 +24,7 @@ export type ParagraphContext = {
     targets: string[];              // targets do mapa, em bruto (ex. "h3", "p-legendas p-bold", "__remove__")
     where: 'body' | 'note' | 'table';
     frontMatter: boolean;           // página antes do Índice: não há capítulos
+    toc?: boolean;                  // página do Índice/Sumário: recuo de bloco = subentrada, não citação
     text: string;                   // texto do parágrafo (para reconhecer separadores *)
     vocabulary: Set<string>;        // classes do editor (editorVocabulary do CSS do editor)
 };
@@ -115,6 +116,10 @@ export function translateParagraph(intent: Intent, ctx: ParagraphContext): Parag
     else if (heading) classes = auto.filter(c => c === 'p-center');      // títulos: só o alinhamento
     // classes forçadas no mapa substituem só a "forma"; espaços, alinhamento e peso vêm do CSS original
     else classes = forced.length ? [...new Set([...auto.filter(c => !SHAPE.has(c)), ...forced])] : auto;
+    // no Índice o recuo é o nível da entrada (a não ser que o mapa peça citação)
+    if (ctx.toc && classes.includes('p-quote') && !forced.includes('p-quote') && ctx.vocabulary.has('p-indice-sub')) {
+        classes = [...classes.filter(c => !['p-quote', 'p-indent'].includes(c)), 'p-indice-sub'];
+    }
     if (classes.includes('p-legendas')) classes = classes.filter(c => !['p-small', 'p-bottom', 'p-indent'].includes(c));
     // direita/esquerda: como o editor grava os botões de alinhamento (style inline); títulos à esquerda = padrão
     const side = intent.align === 'left' || intent.align === 'right' ? intent.align : undefined;

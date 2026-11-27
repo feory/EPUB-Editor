@@ -6,7 +6,7 @@
 // Adapters: a importação InDesign da app (HomePage) e a CLI do skill (.claude/skills/epub-indesign/optimize.ts).
 // Os testes (tests/commands.test.ts) usam EPUBs mínimos construídos em memória.
 import JSZip from 'jszip';
-import { openBook, packEpub, serialize, type Resolve } from './book';
+import { isToc, openBook, packEpub, serialize, type Resolve } from './book';
 import { indesignTitle } from './titles';
 import { chapterTitleOf } from '../../utils/chapter-title';
 import { editorVocabulary } from './editor';
@@ -253,7 +253,7 @@ function convertFootnotes(doc: Document, body: Element): number {
 }
 
 function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number, front: boolean, vocabulary: Set<string>,
-    referenced: Set<string>, missing: Set<string>, used: Map<string, Map<string, number>>, ownStyles: Map<string, string>) {
+    referenced: Set<string>, missing: Set<string>, used: Map<string, Map<string, number>>, ownStyles: Map<string, string>, toc: boolean) {
     const body = doc.querySelector('body')!;
     const notes = convertFootnotes(doc, body);
     const targetOf = (key: string) => {
@@ -297,7 +297,7 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
             const r = translateParagraph(intentOf(info.full, base), {
                 targets: info.tokens.map(t => targetOf(`${tag}.${t}`)),
                 where: el.closest(NOTE) ? 'note' : el.closest('td, th') ? 'table' : 'body',
-                frontMatter: front, text: el.textContent ?? '', vocabulary,
+                frontMatter: front, toc, text: el.textContent ?? '', vocabulary,
             });
             if ('remove' in r) { el.remove(); continue; }
             if (r.classes.length) el.setAttribute('class', r.classes.join(' ')); else el.removeAttribute('class');
@@ -545,13 +545,13 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     }
     // conteúdo pela ordem de leitura (spine) — o 1.º de cada <title> repetido é o que conta (ver abaixo)
     const seenTitles = new Set<string>();
-    for (const { href, doc } of book.documents) {
+    for (const { href, doc, raw } of book.documents) {
         const path = opfDir + href;
         const front = frontMatter.has(href);
         const hasImg = !!doc.querySelector('body img');
         const hadHeading = Array.from(doc.querySelectorAll('body p[class]')).some(p => (p.getAttribute('class') ?? '')
             .split(/\s+/).some(c => /(^|\s)h[1-6](\s|$)/.test(map.classes[`p.${c}`]?.target ?? '')));
-        notes += convertBody(doc, map, resolve, base, front, vocabulary, referenced, missing, used, ownStyles);
+        notes += convertBody(doc, map, resolve, base, front, vocabulary, referenced, missing, used, ownStyles, isToc(raw));
         if (opts.joinLineBreaks) joinLineBreaks(doc.querySelector('body')!);
         if (opts.imageHeight) sizeImages(doc.querySelector('body')!, opts.imageHeight);
         if (opts.alts) applyAlts(doc.querySelector('body')!, href, opts.alts);
@@ -674,6 +674,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
         for (const prop of Object.keys(want) as (keyof Preserved)[]) {
             if (want[prop] === b.v[prop]) continue;
             if (prop === 'below' && /p-legendas/.test(b.key)) continue; // espaço abaixo faz parte do estilo Legenda do editor
+            if ((prop === 'align' || prop === 'indent') && /p-indice-sub/.test(b.key)) continue; // idem na subentrada do Índice
             const key = [o.key, prop, want[prop], b.v[prop], b.key].join('\u0000');
             const d = diffs.get(key) ?? { original: o.key, prop, want: String(want[prop]), got: String(b.v[prop]), optimized: b.key, count: 0, example: o.text.slice(0, 50) };
             d.count++;
@@ -714,7 +715,8 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
     const v = await verifyBook(moved.bytes, out);
     const e = moved.endnotes;
     const endnoteWarning = !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
-        : e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : '';
+        : [e.recovered ? `chamadas sem expoente ligadas (${e.recovered.join(', ')})` : '',
+            e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : ''].filter(Boolean).join(' · ');
     const lost = (kind: Problem['kind'], label: string, [a, b]: [number, number]): Problem[] =>
         a === b ? [] : [{ kind, message: `${label} ${a} → ${b}` }];
     const problems: Problem[] = [

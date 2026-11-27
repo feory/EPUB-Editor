@@ -146,13 +146,18 @@ function bodySizeOf(documents: BookDocument[], resolve: Resolve) {
 const TOC_TITLE = /^([íi]ndice|sum[áa]rio)$/i;
 const TOC_START = /^([íi]ndice(?!\s+(remissivo|onom[áa]stico|anal[íi]tico))|sum[áa]rio(?!\s+executivo))\b/i;
 
+/** O documento é o Índice (ou Sumário) inicial: pelo `<title>` ou pelo começo do texto. */
+export function isToc(raw: string) {
+    const title = (raw.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '').trim();
+    const first = (raw.split(/<body[^>]*>/)[1] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return TOC_TITLE.test(title) || TOC_START.test(first);
+}
+
 // Páginas antes do Índice (rosto, ficha técnica…) — vazio se o livro não tiver Índice
 function frontMatterOf(documents: BookDocument[]) {
     const front = new Set<string>();
     for (const { href, raw } of documents) {
-        const title = (raw.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '').trim();
-        const first = (raw.split(/<body[^>]*>/)[1] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        if (TOC_TITLE.test(title) || TOC_START.test(first)) break;
+        if (isToc(raw)) break;
         front.add(href);
     }
     if (front.size === documents.length) front.clear(); // sem Índice → regra não se aplica

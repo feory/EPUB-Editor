@@ -57,6 +57,7 @@ async function analyze(epubPath: string) {
         // perguntar ao utilizador antes de usar convert --mover-notas
         console.log(endnotes.ok
             ? `\n  Notas no fim do livro: ${endnotes.notes} — PERGUNTAR antes de mover para os capítulos`
+              + (endnotes.recovered ? `\n          chamada sem expoente que passa a chamada: ${endnotes.recovered.join(', ')}` : '')
               + (endnotes.unlinked.length ? `\n          sem chamada no texto: ${endnotes.unlinked.join(', ')}` : '')
             : `\n  ⚠ Notas no fim do livro que não é possível mover: ${endnotes.reason}`);
     }

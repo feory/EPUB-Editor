@@ -10,7 +10,8 @@ import { isExponent } from '../notes/read-notes';
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
 const EPUB_NS = 'http://www.idpf.org/2007/ops';
 
-export type Endnotes = { ok: false; reason: string } | { ok: true; notes: number; unlinked: string[] };
+export type Endnotes = { ok: false; reason: string }
+    | { ok: true; notes: number; unlinked: string[]; recovered?: string[] }; // recovered: chamadas sem expoente ligadas
 type Note = { lead: Element; paragraphs: Element[] };
 
 const fileName = (href: string) => decodeURIComponent(href.split('#')[0].split('/').pop()!);
@@ -42,6 +43,26 @@ function callsOf(doc: Document, resolve: Resolve) {
         calls.set(n, el);
     }
     return calls;
+}
+
+// Chamada que o InDesign deixou sem expoente (ex. "…na Terra76" em versaletes): só se houver UMA candidata com esse nº,
+// colada a uma palavra ou pontuação, sem letras/números a seguir, e depois da chamada de uma nota anterior (não se exige
+// que venha antes da seguinte: legendas de figuras ficam mais à frente no ficheiro). Em dúvida: null.
+function flatCall(doc: Document, calls: Map<number, Element>, n: number, resolve: Resolve): Element | null {
+    const all = Array.from(doc.querySelectorAll('body *'));
+    const before = [...calls].sort((a, b) => a[0] - b[0]).filter(([k]) => k < n).at(-1)?.[1];
+    if (!before) return null;
+    const found = all.slice(all.indexOf(before) + 1).filter(el => {
+        if (!/^(span|sup)$/.test(el.localName) || el.textContent !== String(n) || isRaised(el, resolve)
+            || el.closest('a[href], section._idFootnotes') || el.querySelector('a[href]')) return false;
+        const left = textBefore(el);
+        let right = '';
+        for (let node: Node = el; node.parentNode && !/^(p|li|body)$/i.test(node.nodeName); node = node.parentNode) {
+            for (let s = node.nextSibling; s; s = s.nextSibling) right += s.textContent ?? '';
+        }
+        return /[\p{L}\p{P}]$/u.test(left) && !/^[\p{L}\p{N}]/u.test(right) && !isExponent(left.slice(-120), String(n));
+    });
+    return found.length === 1 ? found[0] : null;
 }
 
 // grupos de notas (um por capítulo). Parágrafo sem nº: da mesma classe das notas = continuação da anterior;
@@ -114,7 +135,7 @@ export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
     source.doc.querySelectorAll('[role="doc-pagebreak"]').forEach(unwrap);
 
     const changed = new Set<(typeof documents)[number]['doc']>();
-    const unlinked: string[] = [];
+    const unlinked: string[] = [], recovered: string[] = [];
     chapters.forEach((chapter, c) => {
         const doc = chapter.doc;
         const make = (tag: string, attrs: Record<string, string> = {}) => {
@@ -128,7 +149,15 @@ export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
         section.appendChild(list);
         groups[c].forEach(({ lead, paragraphs }, i) => {
             const n = String(i + 1), id = `nota-${c + 1}-${n}`;
-            const call = chapter.calls.get(i + 1);
+            let call = chapter.calls.get(i + 1);
+            const flat = call ? null : flatCall(doc, chapter.calls, i + 1, resolve);
+            if (flat) { // passa a <sup>: sem as classes que a deixavam ao nível do texto
+                recovered.push(`${chapter.href}: ${n} («…${textBefore(flat).slice(-30)}${n}»)`);
+                call = make('sup');
+                call.append(...Array.from(flat.childNodes));
+                flat.replaceWith(call);
+                chapter.calls.set(i + 1, call);
+            }
             const number = call ? make('a', { class: '_idFootnoteAnchor', role: 'doc-backlink', href: `#${id}-ref` }) : make('sup');
             number.textContent = n;
             if (call) {
@@ -184,5 +213,5 @@ export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
         .replace(/\s*<reference\b[^>]*href="([^"]*)"[^>]*\/>/g, (m, href) => fileName(href) === target ? '' : m));
     zip.remove(opfDir + source.href);
 
-    return { bytes: await packEpub(zip), endnotes: { ok: true, notes: groups.reduce((s, g) => s + g.length, 0), unlinked } };
+    return { bytes: await packEpub(zip), endnotes: { ok: true, notes: groups.reduce((s, g) => s + g.length, 0), unlinked, ...(recovered.length ? { recovered } : {}) } };
 }

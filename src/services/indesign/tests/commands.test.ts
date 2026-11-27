@@ -328,3 +328,24 @@ test('acessibilidade em falta (alt, índice ou língua): a conformidade sai do O
     const kept = await accessibilityRun(LANG + '<meta property="schema:accessibilitySummary">Texto adaptável. Cumpre WCAG 2.0 AA.</meta>', '<p class="TXT">t <img src="a.png"/></p>');
     expect(kept.opf).toContain('>Texto adaptável.</meta>');
 });
+
+test('Índice: entradas recuadas viram p-indice-sub (não p-quote), sem avisos; fora do Índice continuam citação', async () => {
+    const css = EDITOR_CSS + '\n.p-quote { margin-left: 4.5em !important; }\n.p-indice-sub { margin: 0 0 0 2.4em !important; text-indent: -1.2em !important; text-align: left !important; }';
+    const body = '<p class="TXT">Contexto</p><p class="RECUADO">Subentrada</p>';
+    const epub = await makeEpub([
+        { href: 'i.xhtml', title: 'Índice', body },
+        { href: 'c.xhtml', title: 'Um', body },
+    ]);
+    const zip = await JSZip.loadAsync(epub);
+    zip.file('OEBPS/css/idGeneratedStyles.css', CSS + '\np.RECUADO { text-align: justify; font-size: 0.8em; margin-left: 1.4em; }');
+    const source = await zip.generateAsync({ type: 'uint8array' });
+    const map: BookMap = { classes: { ...MAP.classes, 'p.RECUADO': { target: '' } } };
+    const { bytes, verify } = await optimizeBook(source, map, css);
+    const classOf = async (href: string) => (await readDoc(bytes, href)).querySelectorAll('body p')[1].getAttribute('class');
+    expect(await classOf('i.xhtml')).toBe('p-indice-sub');
+    expect(await classOf('c.xhtml')).toBe('p-quote');
+    expect(verify!.diffs.filter(d => d.optimized === 'p.p-indice-sub')).toEqual([]);
+    // citação escolhida no mapa manda
+    const forced = await convertBook(source, { classes: { ...map.classes, 'p.RECUADO': { target: 'p-quote' } } }, css);
+    expect((await readDoc(forced.bytes, 'i.xhtml')).querySelectorAll('body p')[1].getAttribute('class')).toContain('p-quote');
+});

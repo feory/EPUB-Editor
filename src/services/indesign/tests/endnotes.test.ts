@@ -109,3 +109,41 @@ test('analyze informa; optimizeBook só move a pedido e a verificação passa', 
     expect(c1.querySelectorAll('sup sup').length).toBe(0);
     expect(c1.querySelectorAll('div.footnote sup > a[role="doc-backlink"]').length).toBe(2);
 });
+
+// chamada que o InDesign deixou sem expoente (ex. "…na Terra76" numa legenda em versaletes)
+const flat = (n: number) => `<span class="Versalete">${n}</span>`;
+const THREE = head('Um') + note(1, 'a') + note(2, 'b') + note(3, 'c');
+
+test('chamada sem expoente, colada ao texto e entre as vizinhas: passa a chamada em <sup> e é reportada', async () => {
+    for (const body of [
+        `<p class="TXT">um${sup(1)}</p><p class="TXT"><span>Fig. na Terra</span>${flat(2)}</p><p class="TXT">três${sup(3)}</p>`,
+        `<p class="TXT">um${sup(1)} dois${sup(2)}</p><p class="TXT">fim.${flat(3)} Depois</p>`,
+        `<p class="TXT">um${sup(1)} três${sup(3)}</p><p class="TXT"><span>Biomassa na Terra</span>${flat(2)}</p>`, // legenda mais à frente
+    ]) {
+        const n = body.includes('fim.') ? 3 : 2;
+        const r = await moveEndnotes(await book(THREE, { 'c1.xhtml': body }));
+        expect(r.endnotes).toEqual({ ok: true, notes: 3, unlinked: [], recovered: [expect.stringContaining(`c1.xhtml: ${n}`)] });
+        const c1 = await (await open(r.bytes)).doc('c1.xhtml');
+        const call = Array.from(c1.querySelectorAll('a._idFootnoteLink')).find(a => a.textContent === String(n))!;
+        expect([call.textContent, call.parentElement!.localName, call.parentElement!.getAttribute('class')]).toEqual([String(n), 'sup', null]);
+        expect(c1.querySelectorAll('li a._idFootnoteAnchor')).toHaveLength(3);
+        if (body.includes('Biomassa')) expect(call.textContent).toBe('2');
+        const { problems } = await optimizeBook(await book(THREE, { 'c1.xhtml': body }), (await analyzeBook(await book(THREE, { 'c1.xhtml': body }), { baseStyles: {} })).map, 'p { margin: 0; }', { moveEndnotes: true });
+        expect(problems).toEqual([]);
+    }
+});
+
+test('chamada sem expoente em dúvida fica por ligar: solta, antes da anterior, repetida, expoente ou colada a um número', async () => {
+    const around = (mid: string) => `<p class="TXT">um${sup(1)}</p>${mid}<p class="TXT">três${sup(3)}</p>`;
+    for (const body of [
+        around(`<p class="TXT">capítulo ${flat(2)}</p>`),                                   // solta
+        around(`<p class="TXT">19${flat(2)}</p>`),                                          // colada a um número
+        around(`<p class="TXT">Terra${flat(2)}0</p>`),                                      // faz parte de outro
+        around(`<p class="TXT">km${flat(2)}</p>`),                                          // expoente
+        around(`<p class="TXT">a${flat(2)}</p><p class="TXT">b${flat(2)}</p>`),             // duas candidatas
+        `<p class="TXT">Terra${flat(2)}</p><p class="TXT">um${sup(1)} três${sup(3)}</p>`,   // antes da nota 1
+    ]) {
+        const r = await moveEndnotes(await book(THREE, { 'c1.xhtml': body }));
+        expect(r.endnotes).toEqual({ ok: true, notes: 3, unlinked: ['c1.xhtml: 2'] });
+    }
+});

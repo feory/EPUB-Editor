@@ -184,6 +184,9 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
                         <h3 className="text-sm font-bold text-text-main">Notas no fim do livro</h3>
                         {endnotes.ok ? (
                             <>
+                                {endnotes.recovered && (
+                                    <p className="mt-0.5 text-xs text-text-muted">Chamadas sem expoente que passam a chamada: {endnotes.recovered.join(', ')}.</p>
+                                )}
                                 {endnotes.unlinked.length > 0 && (
                                     <p className="mt-0.5 text-xs text-amber-800">Sem chamada no texto: {endnotes.unlinked.join(', ')}.</p>
                                 )}
