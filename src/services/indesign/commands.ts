@@ -78,6 +78,41 @@ function isAlreadyOptimized(book: Awaited<ReturnType<typeof openBook>>) {
         .every(el => (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean).every(c => vocabulary.has(c))));
 }
 
+const escapeXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const unescapeXml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const DC = (name: string) => new RegExp(`(<dc:${name}\\b[^>]*>)([\\s\\S]*?)(</dc:${name}>)`);
+// o identificador que é o ISBN: o 1.º que não é urn:uuid e tem dígitos (a mesma leitura da importação)
+const ISBN_ID = /(<dc:identifier\b[^>]*>)(?!\s*urn:uuid:)([^<]*\d{8}[^<]*|[^<]*\d[\d-]{8,}[^<]*)(<\/dc:identifier>)/i;
+const metadataOf = (opf: string) => {
+    const dc = (name: string) => unescapeXml(opf.match(DC(name))?.[2].trim() ?? '');
+    return { title: dc('title'), author: dc('creator'), publisher: dc('publisher'), isbn: opf.match(ISBN_ID)?.[2].trim() ?? '' };
+};
+// e-ISBN escrito na ficha técnica (sugestão quando o OPF não o traz)
+function isbnInText(documents: { doc: Document }[]) {
+    for (const { doc } of documents) {
+        const found = doc.querySelector('body')!.textContent!.match(/e-?ISBN\W*(97[89][\d -]{10,16})/i)?.[1].replace(/\D/g, '');
+        if (found?.length === 13) return found;
+    }
+    return '';
+}
+type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string };
+// metadados pedidos pelo utilizador (o InDesign põe o nome do ficheiro como título e não traz autor, editora nem ISBN);
+// pageBreakSource sai sempre sem o espaço que o InDesign mete em "urn:isbn: 978…"
+function setMetadata(source: string, { title, author, publisher, isbn }: BookMetadataChange) {
+    const opf = source.replace(/(property="pageBreakSource"[^>]*>\s*urn:isbn:)\s+/i, '$1');
+    const put = (out: string, name: string, value: string) => DC(name).test(out)
+        ? out.replace(DC(name), (_, open: string, __, close: string) => open + escapeXml(value) + close)
+        : out.replace('</metadata>', `  <dc:${name}>${escapeXml(value)}</dc:${name}>\n  </metadata>`);
+    let out = title ? put(opf, 'title', title) : opf;
+    if (author) out = put(out, 'creator', author);
+    if (publisher) out = put(out, 'publisher', publisher);
+    if (isbn) {
+        out = ISBN_ID.test(out) ? out.replace(ISBN_ID, (_, open: string, __, close: string) => open + isbn + close)
+            : out.replace('</metadata>', `  <dc:identifier id="isbn-id">${isbn}</dc:identifier>\n  </metadata>`);
+    }
+    return out;
+}
+
 export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<string, string> }) {
     const book = await openBook(bytes);
     const { documents, resolve, bodySize: base } = book;
@@ -124,7 +159,7 @@ export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<
     }
     const lineBreaks = [...breaks.values()].sort((p, q) => q.count - p.count);
     const { endnotes } = await moveEndnotes(bytes); // ensaio: o resultado só se aplica no optimizeBook, a pedido
-    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes };
+    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents) } };
 }
 
 // ---------- convert ----------
@@ -517,8 +552,10 @@ type ConvertReport = {
     styles: { original: string; count: number; editor: [string, number][] }[]; // estilo original → estilo do editor (ordenado)
 };
 
+type ConvertOptions = { joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } & BookMetadataChange;
+
 // editorCss = CSS do editor (a CLI lê o DEFAULT_CSS da app; os testes passam um mínimo).
-export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
+export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
     const book = await openBook(bytes);
     if (isAlreadyOptimized(book)) {
         return { bytes, report: { documents: book.documents.length, notes: 0, bodySize: book.bodySize, alreadyOptimized: true, missing: [], renamedImages: [], accessibility: [], styles: [] } };
@@ -534,6 +571,13 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     const ownStyles = new Map<string, string>(); // classe → declarações
     let notes = 0;
 
+    // capa: texto alternativo aprovado
+    if (opts.alts) {
+        for (const { href, doc } of book.covers) {
+            applyAlts(doc.querySelector('body')!, href, opts.alts);
+            zip.file(opfDir + href, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n${serialize(doc.documentElement).replace(/&nbsp;/g, '&#160;')}\n`);
+        }
+    }
     // nav/capa (xhtml fora do conteúdo): só troca o(s) stylesheet(s) pelo novo
     for (const item of items.filter(i => i.type === 'application/xhtml+xml' && !docs.has(i.href))) {
         const path = opfDir + item.href;
@@ -592,9 +636,14 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     const nav = items.find(i => i.props.split(/\s+/).includes('nav'));
     if (nav) opf = opf.replace(new RegExp(`\\s*<itemref\\b[^>]*idref="${nav.id}"[^>]*/>`), '');
     const navText = nav ? await zip.file(opfDir + nav.href)!.async('text') : '';
-    const check = checkAccessibility(book.documents.map(d => d.doc.querySelector('body')!), opf, navText);
+    const check = checkAccessibility([...book.covers, ...book.documents].map(d => d.doc.querySelector('body')!), opf, navText);
     const a11y = accessibilityMetadata(opf, check);
-    zip.file(opfPath, a11y.opf);
+    zip.file(opfPath, setMetadata(a11y.opf, opts));
+    const ncx = items.find(i => i.type === 'application/x-dtbncx+xml');
+    if (opts.title && ncx) {
+        const text = await zip.file(opfDir + ncx.href)!.async('text');
+        zip.file(opfDir + ncx.href, text.replace(/(<docTitle>\s*<text>)[\s\S]*?(<\/text>)/, (_, open: string, close: string) => open + escapeXml(opts.title!) + close));
+    }
     zip.file(opfDir + STYLE_HREF, style);
 
     const sum = (m: Map<string, number>) => [...m.values()].reduce((s, n) => s + n, 0);
@@ -675,6 +724,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
             if (want[prop] === b.v[prop]) continue;
             if (prop === 'below' && /p-legendas/.test(b.key)) continue; // espaço abaixo faz parte do estilo Legenda do editor
             if ((prop === 'align' || prop === 'indent') && /p-indice-sub/.test(b.key)) continue; // idem na subentrada do Índice
+            if (prop !== 'align' && /p-asterisk/.test(b.key)) continue; // o separador do editor tem itálico e espaços próprios
             const key = [o.key, prop, want[prop], b.v[prop], b.key].join('\u0000');
             const d = diffs.get(key) ?? { original: o.key, prop, want: String(want[prop]), got: String(b.v[prop]), optimized: b.key, count: 0, example: o.text.slice(0, 50) };
             d.count++;
@@ -707,7 +757,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
 export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility'; message: string };
 
-export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; moveEndnotes?: boolean; imageHeight?: number; alts?: Alts } = {}) {
+export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions & { moveEndnotes?: boolean } = {}) {
     // as notas movem-se antes: a verificação compara o convert com o livro já reordenado
     const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(bytes) : { bytes, endnotes: null };
     const { bytes: out, report } = await convertBook(moved.bytes, map, editorCss, opts);

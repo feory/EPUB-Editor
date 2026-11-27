@@ -5,6 +5,7 @@ import '../happy-dom';
 import JSZip from 'jszip';
 import { parseXml } from '../book';
 import { analyzeBook, convertBook, optimizeBook, verifyBook, OWN_STYLE, type BookMap } from '../commands';
+import { parseOpfMetadata } from '../../import/epub-importer';
 
 type Doc = { href: string; title: string; body: string };
 
@@ -348,4 +349,53 @@ test('Índice: entradas recuadas viram p-indice-sub (não p-quote), sem avisos; 
     // citação escolhida no mapa manda
     const forced = await convertBook(source, { classes: { ...map.classes, 'p.RECUADO': { target: 'p-quote' } } }, css);
     expect((await readDoc(forced.bytes, 'i.xhtml')).querySelectorAll('body p')[1].getAttribute('class')).toContain('p-quote');
+});
+
+test('separador de ornamentos centrado → p-asterisk, sem avisos; "[…]" e ornamentos não centrados ficam como estão', async () => {
+    const css = EDITOR_CSS + '\n.p-asterisk { text-align: center !important; font-style: italic; margin-top: 1.5em; margin-bottom: 1.5em; }';
+    const zip = await JSZip.loadAsync(await makeEpub([{ href: 'c1.xhtml', title: 'Um', body:
+        '<p class="TXT">texto</p><p class="ESTRELA">✻</p><p class="ESTRELA">* * *</p><p class="ESTRELA">[…]</p><p class="TXT">✻</p>' }]));
+    zip.file('OEBPS/css/idGeneratedStyles.css', CSS + '\np.ESTRELA { text-align: center; margin-top: 1.25em; margin-bottom: 1.25em; }');
+    const { bytes, verify } = await optimizeBook(await zip.generateAsync({ type: 'uint8array' }), { classes: { ...MAP.classes, 'p.ESTRELA': { target: '' } } }, css);
+    const classes = Array.from((await readDoc(bytes, 'c1.xhtml')).querySelectorAll('body p')).map(p => p.getAttribute('class') ?? '');
+    expect(classes.slice(1, 3)).toEqual(['p-asterisk', 'p-asterisk']);
+    expect(classes[3]).toContain('p-center');
+    expect(classes[4]).not.toContain('p-asterisk');
+    expect(verify!.diffs.filter(d => d.optimized === 'p.p-asterisk')).toEqual([]);
+});
+
+test('título e autor: substituídos no OPF e no ncx, com escape; autor em falta é acrescentado; sem opção nada muda', async () => {
+    const base = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">texto</p>' }], '', '<dc:title>LIVRO_ebook</dc:title>');
+    const zip = await JSZip.loadAsync(base);
+    zip.file('OEBPS/toc.ncx', '<ncx><docTitle><text>LIVRO_ebook</text></docTitle><navMap/></ncx>');
+    const manifest = await zip.file('OEBPS/content.opf')!.async('text');
+    zip.file('OEBPS/content.opf', manifest.replace('</manifest>', '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/></manifest>'));
+    const source = await zip.generateAsync({ type: 'uint8array' });
+    const read = async (bytes: Uint8Array, f: string) => (await JSZip.loadAsync(bytes)).file(`OEBPS/${f}`)!.async('text');
+    const { bytes } = await convertBook(source, MAP, EDITOR_CSS, { title: 'Progresso & <Fim> $1', author: 'Samuel McDonald' });
+    const opf = await read(bytes, 'content.opf');
+    expect(opf).toContain('<dc:title>Progresso &amp; &lt;Fim&gt; $1</dc:title>');
+    expect(opf).toContain('<dc:creator>Samuel McDonald</dc:creator>');
+    expect(await read(bytes, 'toc.ncx')).toContain('<docTitle><text>Progresso &amp; &lt;Fim&gt; $1</text></docTitle>');
+    expect((await analyzeBook(bytes, { baseStyles: {} })).metadata.author).toBe('Samuel McDonald');
+    expect((await analyzeBook(source, { baseStyles: {} })).metadata).toEqual({ title: 'LIVRO_ebook', author: '', publisher: '', isbn: '', isbnInText: '' });
+    expect(await read((await convert(source)).bytes, 'content.opf')).toContain('<dc:title>LIVRO_ebook</dc:title>');
+});
+
+test('ISBN e editora: acrescentados ao OPF e lidos pela importação; pageBreakSource sem espaço; e-ISBN da ficha sugerido', async () => {
+    const source = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">e-ISBN: 978-972-44-2975-5</p>' }], '',
+        '<dc:identifier id="bookid">urn:uuid:29d919dd-24f5-4384-be78-b447c9dc299b</dc:identifier><meta property="pageBreakSource">urn:isbn: 9789724429748</meta>');
+    expect((await analyzeBook(source, { baseStyles: {} })).metadata).toMatchObject({ isbn: '', isbnInText: '9789724429755' });
+    const { bytes } = await convertBook(source, MAP, EDITOR_CSS, { publisher: 'Edições 70', isbn: '9789724429755' });
+    const opf = await (await JSZip.loadAsync(bytes)).file('OEBPS/content.opf')!.async('text');
+    expect(opf).toContain('<dc:identifier id="isbn-id">9789724429755</dc:identifier>');
+    expect(opf).toContain('urn:uuid:29d919dd-24f5-4384-be78-b447c9dc299b');
+    expect(opf).toContain('<meta property="pageBreakSource">urn:isbn:9789724429748</meta>');
+    expect(parseOpfMetadata(opf, 'x')).toMatchObject({ ebook_isbn: '9789724429755', physical_isbn: '9789724429748', publisher: 'Edições 70' });
+    // um ISBN já presente é substituído, não duplicado
+    const again = await convertBook(await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">t</p>' }], '',
+        '<dc:identifier id="bookid">9780000000002</dc:identifier>'), MAP, EDITOR_CSS, { isbn: '9789724429755' });
+    const other = await (await JSZip.loadAsync(again.bytes)).file('OEBPS/content.opf')!.async('text');
+    expect(other.match(/<dc:identifier/g)).toHaveLength(1);
+    expect(other).toContain('<dc:identifier id="bookid">9789724429755</dc:identifier>');
 });

@@ -1,14 +1,17 @@
 // Opções da CLI do skill (.claude/skills/epub-indesign): erro antes de ler ou gravar, nunca ignorar.
 import { test, expect } from 'bun:test';
-import { parseArgs, applyTargets } from '../../../../.claude/skills/epub-indesign/args';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseArgs, applyTargets, readAlts } from '../../../../.claude/skills/epub-indesign/args';
 import { OWN_STYLE, type BookMap } from '../commands';
 
 const map = (): BookMap => ({ classes: { 'p.subtitulo': { target: '' }, 'span.Italico': { target: '' } } });
 const VOCAB = new Set(['p-center', 'p-bold']);
 
 test('parseArgs: lê as opções do convert', () => {
-    expect(parseArgs(['convert', 'a.epub', '--mover-notas', '--juntar-br', '--estilo=x', '--alvo=p.y=p-center p-bold', '--alvo=p.z=', '--altura-imagens=60', '--alt=a.json']))
-        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, joinLineBreaks: true, imageHeight: 60, altFile: 'a.json', extra: undefined,
+    expect(parseArgs(['convert', 'a.epub', '--mover-notas', '--juntar-br', '--estilo=x', '--alvo=p.y=p-center p-bold', '--alvo=p.z=', '--altura-imagens=60', '--alt=a.json', '--titulo=O Livro: a=b', '--autor=Ana', '--editora=Edições 70', '--isbn=978-972-44-2975-5']))
+        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, joinLineBreaks: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
             targets: [['p.x', OWN_STYLE], ['p.y', 'p-center p-bold'], ['p.z', '']] });
 });
 
@@ -16,7 +19,7 @@ test('parseArgs: opção desconhecida, mal escrita ou fora do convert dá erro',
     for (const argv of [['convert', 'a.epub', '--mover-nota'], ['convert', 'a.epub', '--juntar-br=1'], ['convert', 'a.epub', 'p.x=h3'],
         ['convert', 'a.epub', '--alvo=p.x'], ['convert', 'a.epub', '--estilo='], ['convert', 'a.epub', '--altura-imagens=0'],
         ['convert', 'a.epub', '--altura-imagens=abc'], ['analyze', 'a.epub', '--mover-notas'], ['convert'], ['apagar', 'a.epub'],
-        ['convert', 'a.epub', '--alt='], ['images', 'a.epub'], ['alt', 'a.epub', '--x'], ['alt', 'a.epub', 's.json', 'x']]) {
+        ['convert', 'a.epub', '--alt='], ['convert', 'a.epub', '--titulo='], ['convert', 'a.epub', '--autor= '], ['convert', 'a.epub', '--editora='], ['convert', 'a.epub', '--isbn=9789724429756'], ['convert', 'a.epub', '--isbn=123'], ['images', 'a.epub'], ['alt', 'a.epub', '--x'], ['alt', 'a.epub', 's.json', 'x']]) {
         expect(() => parseArgs(argv)).toThrow();
     }
 });
@@ -24,6 +27,15 @@ test('parseArgs: opção desconhecida, mal escrita ou fora do convert dá erro',
 test('parseArgs: images e alt levam um 2.º argumento', () => {
     expect(parseArgs(['images', 'a.epub', 'pasta']).extra).toBe('pasta');
     expect(parseArgs(['alt', 'a.epub', 's.json']).extra).toBe('s.json');
+});
+
+test('readAlts: ficheiro em falta ou inválido dá uma frase clara', () => {
+    expect(() => readAlts('/nao/existe.alt.json')).toThrow('/nao/existe.alt.json: o ficheiro não existe');
+    for (const bad of ['{', '[]', 'null', '{"a.png":"texto"}']) {
+        const file = join(mkdtempSync(join(tmpdir(), 'alt-')), 'x.alt.json');
+        writeFileSync(file, bad);
+        expect(() => readAlts(file)).toThrow('não é um ficheiro de textos alternativos válido');
+    }
 });
 
 test('applyTargets: aplica ao mapa; classe ou alvo inexistente dá erro', () => {

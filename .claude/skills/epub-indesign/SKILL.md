@@ -11,8 +11,7 @@ Correr da raiz do projeto, com `S=.claude/skills/epub-indesign/optimize.ts`. O `
 
 ## 1. Analisar
 
-- `bun $S analyze <livro.epub>` → mapa sugerido, `<br/>` do paginador, notas no fim do livro, "já optimizado". Não grava.
-- `bun $S images <livro.epub> <pasta temporária>` → imagens do conteúdo, com o `alt` atual, e `imagens.json`.
+- `bun $S analyze <livro.epub>` → título, autor, editora, ISBN, mapa sugerido, `<br/>` do paginador, notas no fim do livro, imagens sem texto alternativo (capa incluída), "já optimizado". Não grava.
 - "Já optimizado" → o `convert` devolve-o igual: pedir o EPUB original.
 
 Feito quando cada linha do mapa foi revista contra a checklist:
@@ -29,6 +28,7 @@ AskUserQuestion, tudo junto, com amostras e recomendação. Se o livro já foi c
 | notas no fim do livro | mover? dizer o total, as sem chamada e as chamadas sem expoente que passam a chamada | `--mover-notas` |
 | `<br/>` do paginador | juntar? total, contagem e 1 exemplo de cada tipo | `--juntar-br` |
 | imagens sem `alt` | preencher? | `--alt=` (passo 3) |
+| título, autor, editora ou ISBN marcados "PERGUNTAR" | quais? sugerir pelo Rosto/Ficha Técnica (o `analyze` mostra o e-ISBN encontrado) | `--titulo=`, `--autor=`, `--editora=`, `--isbn=` |
 | `h1` em muitas linhas, `<title>` estranhos, dúvida entre citação/alínea/legenda | que alvo? | `--alvo=<tag.classe>=<alvo>` |
 | `__remove__` | apagar? | `--alvo=…=__remove__` |
 

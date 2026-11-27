@@ -7,9 +7,10 @@
 //   bun .claude/skills/epub-indesign/optimize.ts analyze <livro.epub>  → mapa sugerido (regras da casa + heurística)
 //   bun .claude/skills/epub-indesign/optimize.ts convert <livro.epub> [opções]  → <dir>/optimizados/<livro>.epub + verificação + validação
 //   bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub> → notas, EPUBCheck e ACE
-//   bun .claude/skills/epub-indesign/optimize.ts images <livro.epub> <pasta> → imagens do conteúdo + imagens.json (para sugerir o texto)
+//   bun .claude/skills/epub-indesign/optimize.ts images <livro.epub> <pasta> → capa e imagens do conteúdo + imagens.json (para sugerir o texto)
 //   bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json> → página local de aprovação → <dir>/optimizados/<livro>.alt.json
 //     --alt=<aprovados.json>: escreve nas imagens o texto alternativo aprovado
+//     --titulo= --autor= --editora= --isbn=<ISBN-13>: substituem (ou acrescentam) os do livro
 //     --mover-notas: notas do fim do livro → fim de cada capítulo — SÓ depois de o utilizador aceitar (ver analyze)
 //     --alvo=<tag.classe>=<alvo> (repetível): muda o mapa sugerido só nesta conversão (h3, p-legendas, "" = automático…)
 //     --estilo=<classe> (repetível): p.<classe> fica estilo próprio do livro, com o mesmo nome e propriedades
@@ -26,9 +27,10 @@ import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
 import { analyzeBook, optimizeBook } from './commands';
 import { editorExportCss, editorVocabulary } from './editor';
-import { applyTargets, parseArgs } from './args';
+import { applyTargets, parseArgs, readAlts } from './args';
 import { reviewAlts } from './alt';
 import { listImages, type Alts } from '../../../src/services/indesign/alt-texts';
+import { missingAlt } from '../../../src/utils/accessibility';
 import { validate } from './validate';
 
 const optimizedPathFor = (epub: string) => join(dirname(epub), 'optimizados', basename(epub));
@@ -42,7 +44,11 @@ function analyzeFile(epubPath: string) {
 }
 
 async function analyze(epubPath: string) {
-    const { map, bodySize, alreadyOptimized, lineBreaks, endnotes } = await analyzeFile(epubPath);
+    const { map, bodySize, alreadyOptimized, lineBreaks, endnotes, metadata } = await analyzeFile(epubPath);
+    const suspect = !metadata.title || /_|\.(indd|epub)$/i.test(metadata.title) || !metadata.author; // título com cara de nome de ficheiro
+    console.log(`Título: ${metadata.title || '(sem título)'} · Autor: ${metadata.author || '(sem autor)'}${suspect ? ' — PERGUNTAR' : ''}`);
+    console.log(`Editora: ${metadata.publisher || '(sem editora)'} · ISBN: ${metadata.isbn || '(sem ISBN)'}${metadata.publisher && metadata.isbn ? '' : ' — PERGUNTAR'}`
+        + (!metadata.isbn && metadata.isbnInText ? ` (e-ISBN na ficha: ${metadata.isbnInText})` : ''));
     console.log(`Texto base ${bodySize}em\n`);
     if (alreadyOptimized) console.log('  ℹ EPUB já optimizado (formato da app) — o convert copia-o sem alterações.\n');
     for (const [k, e] of Object.entries(map.classes)) {
@@ -61,9 +67,12 @@ async function analyze(epubPath: string) {
               + (endnotes.unlinked.length ? `\n          sem chamada no texto: ${endnotes.unlinked.join(', ')}` : '')
             : `\n  ⚠ Notas no fim do livro que não é possível mover: ${endnotes.reason}`);
     }
+    const images = await listImages(readFileSync(epubPath));
+    const noAlt = images.filter(i => !i.decorative && missingAlt(i.alt, basename(i.path).replace(/\.[^.]*$/, '')));
+    console.log(`\n  Imagens sem texto alternativo: ${noAlt.length} de ${images.length}${noAlt.length ? ` — PERGUNTAR\n          ${noAlt.map(i => i.path).join('\n          ')}` : ''}`);
 }
 
-const readAlts = (path: string): Alts => JSON.parse(readFileSync(path, 'utf8'));
+const altsFrom = (path: string): Alts => { try { return readAlts(path); } catch (e) { return fail(e); } };
 
 async function images(epubPath: string, dir: string) {
     mkdirSync(dir, { recursive: true });
@@ -79,29 +88,29 @@ async function images(epubPath: string, dir: string) {
 
 async function alt(epubPath: string, suggestionsPath: string) {
     const list = await listImages(readFileSync(epubPath));
-    if (!list.length) return console.log('O livro não tem imagens no conteúdo.');
+    if (!list.length) return console.log('O livro não tem imagens.');
     const outPath = optimizedPathFor(epubPath).replace(/\.epub$/i, '.alt.json');
-    const { url, done } = reviewAlts(basename(epubPath), list, readAlts(suggestionsPath), alts => {
+    const { url, done } = reviewAlts(basename(epubPath), list, altsFrom(suggestionsPath), alts => {
         mkdirSync(dirname(outPath), { recursive: true });
         writeFileSync(outPath, JSON.stringify(alts, null, 2));
-    });
+    }, existsSync(outPath) ? altsFrom(outPath) : {});
     console.log(`Aprove o texto alternativo em ${url}\nA aguardar «Guardar aprovadas»…`);
     if (process.platform === 'darwin') Bun.spawn(['open', url]);
     const alts = await done;
     console.log(`✓ ${outPath} (${Object.keys(alts).length} de ${list.length} imagens aprovadas)`);
 }
 
-async function convert({ file: epubPath, targets, joinLineBreaks, moveEndnotes, imageHeight, altFile }: ReturnType<typeof parseArgs>) {
+async function convert({ file: epubPath, targets, joinLineBreaks, moveEndnotes, imageHeight, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
     const { map } = await analyzeFile(epubPath);
     const css = editorExportCss(DEFAULT_CSS);
     try { applyTargets(map, targets, editorVocabulary(css)); } catch (e) { return fail(e); }
-    const alts = altFile ? readAlts(altFile) : undefined;
+    const alts = altFile ? altsFrom(altFile) : undefined;
     if (alts) {
         const known = new Set((await listImages(readFileSync(epubPath))).map(i => i.path));
         const unknown = Object.keys(alts).filter(path => !known.has(path));
         if (unknown.length) return fail(new Error(`${altFile}: o livro não tem ${unknown.join(', ')}`));
     }
-    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, imageHeight, alts });
+    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, imageHeight, alts, title, author, publisher, isbn });
     const outPath = optimizedPathFor(epubPath);
     mkdirSync(dirname(outPath), { recursive: true });
     writeFileSync(outPath, bytes);

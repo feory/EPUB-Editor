@@ -36,6 +36,8 @@ type SpanResult = { remove: true } | { wraps: string[]; classes: string[] };
 // "Forma" do parágrafo: o que uma classe forçada no mapa substitui (p-indent combina com p-quote)
 const SHAPE = new Set(['alinea', 'p-quote', 'p-small', 'p-legendas']);
 const INLINE_WRAPS = ['b', 'i', 'u', 'sup', 'sub']; // ordem de aninhamento (exterior → interior)
+// parágrafo só com ornamentos (✻, * * *, ⁂…); "[…]" e travessões são texto
+const ORNAMENT = /^[\s*∗⁂✢-✿❀-❋◆◇❖●○•·❧☙]+$/;
 
 export const isBold = (p: Props) => /bold/.test(p['font-weight'] ?? '') || parseInt(p['font-weight'] ?? '0') >= 600;
 export const isItalic = (p: Props) => /italic|oblique/.test(p['font-style'] ?? '');
@@ -111,6 +113,8 @@ export function translateParagraph(intent: Intent, ctx: ParagraphContext): Parag
     const heading = ctx.frontMatter ? undefined : asHeading; // antes do Índice (rosto/ficha) não há capítulos
     const auto = editorClasses(intent);
     const forced = targets.filter(t => ctx.vocabulary.has(t)); // classes do editor forçadas no mapa
+    if (ctx.where === 'body' && !forced.length && intent.align === 'center' && ctx.text.trim() && ORNAMENT.test(ctx.text)
+        && ctx.vocabulary.has('p-asterisk')) return { tag: 'p', classes: ['p-asterisk'] };
     let classes: string[];
     if (ctx.where !== 'body') classes = [];                              // notas e tabelas: estilo do editor
     else if (heading) classes = auto.filter(c => c === 'p-center');      // títulos: só o alinhamento

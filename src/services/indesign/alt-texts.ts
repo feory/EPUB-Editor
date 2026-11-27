@@ -1,5 +1,5 @@
-// Texto alternativo das imagens do conteúdo: listar (com o contexto que ajuda a descrevê-las) e aplicar o que o
-// utilizador aprovou. A capa fica de fora (não é documento de conteúdo).
+// Texto alternativo da capa e das imagens do conteúdo: listar (com o contexto que ajuda a descrevê-las) e aplicar o
+// que o utilizador aprovou.
 //   listImages(bytes)             → BookImage[] (uma por ficheiro de imagem, por ordem de leitura)
 //   applyAlts(body, href, alts)   → escreve alt / marca como decorativa as <img> do documento `href`
 import { openBook } from './book';
@@ -16,9 +16,9 @@ const pathOf = (src: string, href: string) => decodeURIComponent(new URL(src, `f
 const isDecorative = (img: Element) => /^(presentation|none)$/.test(img.getAttribute('role') ?? '');
 
 export async function listImages(bytes: Uint8Array): Promise<BookImage[]> {
-    const { zip, opfDir, items, documents } = await openBook(bytes);
+    const { zip, opfDir, items, documents, covers } = await openBook(bytes);
     const found = new Map<string, BookImage>();
-    for (const { href, doc } of documents) {
+    for (const { href, doc } of [...covers, ...documents]) {
         const nodes = Array.from(doc.querySelectorAll('body p, body h1, body h2, body h3, body h4, body h5, body h6, body img'));
         const textOf = (list: Element[]) => list.map(n => n.localName === 'img' ? '' : (n.textContent ?? '').replace(/\s+/g, ' ').trim())
             .find(Boolean)?.slice(0, 240) ?? '';

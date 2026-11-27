@@ -1,7 +1,7 @@
 // Livro InDesign aberto UMA vez: pacote (OPF, manifest, spine), cascata do CSS original, documentos do
 // spine parseados, e os factos derivados que o analyze, o convert e o verify partilham.
 //
-//   openBook(bytes) → { zip, opfPath, opfDir, opf, items, documents, resolve, css, bodySize, referencedIds, frontMatter }
+//   openBook(bytes) → { zip, opfPath, opfDir, opf, items, documents, covers, resolve, css, bodySize, referencedIds, frontMatter }
 //
 // Os factos são calculados ao abrir — ANTES de o convert alterar os documentos no sítio.
 import JSZip from 'jszip';
@@ -19,6 +19,8 @@ export type Resolve = (tag: string, classes: string[], inline?: string, id?: str
 type BookDocument = { href: string; raw: string; doc: Document };
 
 // ---------- pacote ----------
+// só o nome exato: "Recovery_ebook.xhtml" é conteúdo
+const isCover = (i: { id: string; href: string }) => /^(cover|capa)$/i.test(i.id) || /(^|\/)(cover|capa)\.x?html?$/i.test(i.href);
 async function openPackage(bytes: Uint8Array) {
     const zip = await JSZip.loadAsync(bytes);
     const container = await zip.file('META-INF/container.xml')!.async('text');
@@ -35,13 +37,12 @@ async function openPackage(bytes: Uint8Array) {
     const byId = new Map(items.map(i => [i.id, i]));
     const spine = [...opf.matchAll(/<itemref\b[^>]*idref="([^"]+)"/g)].map(m => byId.get(m[1])!).filter(Boolean);
     // Conteúdo = spine sem nav nem capa (essas só têm o link do CSS trocado).
-    // só o nome exato: "Recovery_ebook.xhtml" é conteúdo
-    const isCover = (i: { id: string; href: string }) => /^(cover|capa)$/i.test(i.id) || /(^|\/)(cover|capa)\.x?html?$/i.test(i.href);
     const content = spine.filter(i => !i.props.includes('nav') && !isCover(i));
     if (!content.length) throw new Error('EPUB sem conteúdo para converter (só capa e índice de navegação)');
     let css = '';
     for (const i of items.filter(i => i.type === 'text/css')) css += await zip.file(opfDir + i.href)!.async('text') + '\n';
-    return { zip, opfPath, opfDir, opf, items, content, css };
+    const covers = items.filter(i => i.type === 'application/xhtml+xml' && isCover(i));
+    return { zip, opfPath, opfDir, opf, items, content, covers, css };
 }
 
 // mimetype tem de ser a 1ª entrada e sem compressão
@@ -165,13 +166,17 @@ function frontMatterOf(documents: BookDocument[]) {
 }
 
 export async function openBook(bytes: Uint8Array) {
-    const { zip, opfPath, opfDir, opf, items, content, css } = await openPackage(bytes);
+    const { zip, opfPath, opfDir, opf, items, content, covers: coverItems, css } = await openPackage(bytes);
     const resolve: Resolve = cascade(css);
-    const documents: BookDocument[] = [];
-    for (const item of content) {
-        const raw = await zip.file(opfDir + item.href)!.async('text');
-        documents.push({ href: item.href, raw, doc: parseXml(raw.replace(SOFT_HYPHEN, '')) });
-    }
+    const parse = async (list: typeof content) => {
+        const out: BookDocument[] = [];
+        for (const item of list) {
+            const raw = await zip.file(opfDir + item.href)!.async('text');
+            out.push({ href: item.href, raw, doc: parseXml(raw.replace(SOFT_HYPHEN, '')) });
+        }
+        return out;
+    };
+    const documents = await parse(content), covers = await parse(coverItems);
     // ids referenciados por links (nav, ncx, índice remissivo…) — as âncoras desses ficam
     const referencedIds = new Set<string>();
     for (const f of Object.values(zip.files)) {
@@ -179,7 +184,7 @@ export async function openBook(bytes: Uint8Array) {
         for (const m of (await f.async('text')).matchAll(/(?:href|src)="[^"#]*#([^"]+)"/g)) referencedIds.add(m[1]);
     }
     return {
-        zip, opfPath, opfDir, opf, items, documents, resolve, css,
+        zip, opfPath, opfDir, opf, items, documents, covers, resolve, css,
         bodySize: bodySizeOf(documents, resolve), referencedIds, frontMatter: frontMatterOf(documents),
     };
 }

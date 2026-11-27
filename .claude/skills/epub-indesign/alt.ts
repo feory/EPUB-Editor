@@ -5,9 +5,11 @@ import type { Alts, BookImage } from '../../../src/services/indesign/alt-texts';
 const MAX_ALT = 300; // limite aceite (o aviso na página é aos 125, como no editor)
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-function page(title: string, images: BookImage[], suggestions: Alts) {
+function page(title: string, images: BookImage[], suggestions: Alts, approvedBefore: Alts) {
     const cards = images.map((image, i) => {
         const s = suggestions[image.path] ?? { alt: image.alt, decorative: image.decorative };
+        const old = approvedBefore[image.path]; // já aprovado e igual: vem marcado
+        const same = old && old.alt === s.alt && !!old.decorative === !!s.decorative;
         return `<article data-path="${esc(image.path)}">
   <img src="img/${i}" alt="${esc(s.alt)}">
   <div>
@@ -19,7 +21,7 @@ function page(title: string, images: BookImage[], suggestions: Alts) {
     <textarea id="alt${i}" rows="3" maxlength="${MAX_ALT}">${esc(s.alt)}</textarea>
     <p class="count" aria-live="polite"></p>
     <label class="check"><input type="checkbox" class="decorative"${s.decorative ? ' checked' : ''}> Decorativa (sem texto)</label>
-    <label class="check approve"><input type="checkbox" class="approved"> Aprovar</label>
+    <label class="check approve"><input type="checkbox" class="approved"${same ? ' checked' : ''}> Aprovar</label>
   </div>
 </article>`;
     }).join('\n');
@@ -47,7 +49,7 @@ function page(title: string, images: BookImage[], suggestions: Alts) {
 </head>
 <body>
 <h1>Texto alternativo — ${esc(title)}</h1>
-<p>Reveja o texto sugerido de cada imagem, corrija o que for preciso e marque <b>Aprovar</b>. Só as imagens aprovadas são gravadas.</p>
+<p>Reveja o texto sugerido de cada imagem, corrija o que for preciso e marque <b>Aprovar</b>. Só as imagens aprovadas são gravadas; as que já aprovou e não mudaram vêm marcadas.</p>
 <main>
 ${cards}
 </main>
@@ -105,7 +107,7 @@ function approved(body: unknown, images: BookImage[]): Alts | null {
 }
 
 /** Abre o servidor da página; `done` resolve quando o utilizador guarda (depois de `save` gravar). */
-export function reviewAlts(title: string, images: BookImage[], suggestions: Alts, save: (alts: Alts) => void) {
+export function reviewAlts(title: string, images: BookImage[], suggestions: Alts, save: (alts: Alts) => void, approvedBefore: Alts = {}) {
     const base = `/${crypto.randomUUID()}/`;
     let finish: (alts: Alts) => void;
     const done = new Promise<Alts>(resolve => { finish = resolve; });
@@ -116,7 +118,7 @@ export function reviewAlts(title: string, images: BookImage[], suggestions: Alts
             if (!pathname.startsWith(base)) return new Response('Não encontrado', { status: 404 });
             const route = pathname.slice(base.length);
             if (request.method === 'GET' && route === '') {
-                return new Response(page(title, images, suggestions), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+                return new Response(page(title, images, suggestions, approvedBefore), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
             }
             const image = request.method === 'GET' ? images[Number(route.match(/^img\/(\d+)$/)?.[1] ?? -1)] : undefined;
             if (image) return new Response(image.bytes as Uint8Array<ArrayBuffer>, { headers: { 'Content-Type': image.type } });
