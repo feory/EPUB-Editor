@@ -278,3 +278,53 @@ test('encryption.xml: saem as entradas das fontes apagadas; sem entradas o fiche
     expect(kept).toContain('OEBPS/outro.bin');
     expect(kept).not.toContain('.otf');
 });
+
+const SUMMARY = '<meta property="schema:accessibilitySummary">This publication conforms to WCAG 2.0 Level AA.</meta>';
+const LANG = '<dc:language>pt-PT</dc:language>';
+const TOC = '<ol><li><a href="c1.xhtml">Um</a></li></ol>';
+async function accessibilityRun(metadata: string, body = '<p class="TXT">texto</p>', nav = TOC) {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body }], nav, metadata);
+    const { bytes, warnings } = await optimizeBook(epub, MAP, EDITOR_CSS);
+    const opf = await (await JSZip.loadAsync(bytes)).file('OEBPS/content.opf')!.async('text');
+    return { opf, warning: warnings.find(w => w.kind === 'accessibility')?.message ?? '' };
+}
+
+test('dcterms:conformsTo: acrescentado quando o OPF declara WCAG e o livro passa a verificação; nunca inventado nem duplicado', async () => {
+    const ok = await accessibilityRun(LANG + SUMMARY, '<p class="TXT">texto <img src="a.png" alt="Mapa"/><img src="b.png" alt="" role="presentation"/></p>');
+    expect(ok.opf).toContain('<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>');
+    expect(ok.warning).toBe('');
+    expect((await accessibilityRun(LANG)).opf).not.toContain('conformsTo');
+    expect((await accessibilityRun(LANG + '<meta property="schema:accessibilitySummary">Sem declaração.</meta>')).opf).not.toContain('conformsTo');
+    const own = await accessibilityRun(LANG + SUMMARY + '<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.1 Level A</meta>');
+    expect(own.opf.match(/conformsTo/g)).toHaveLength(1);
+});
+
+test('livro que passa: accessMode e accessibilityFeature dizem o que o livro tem; sem imagens nem lista de páginas não se afirmam', async () => {
+    const indesign = SUMMARY + '<meta property="schema:accessMode">textual</meta><meta property="schema:accessModeSufficient">textual</meta>'
+        + '<meta property="schema:accessibilityFeature">none</meta>';
+    const nav = TOC + '</nav><nav epub:type="page-list"><ol><li><a href="c1.xhtml#p1">1</a></li></ol>';
+    const full = await accessibilityRun(LANG + indesign, '<p class="TXT">t <img src="a.png" alt="Mapa"/></p>', nav);
+    for (const [property, value] of [['accessMode', 'textual'], ['accessMode', 'visual'], ['accessModeSufficient', 'textual'],
+        ...['tableOfContents', 'alternativeText', 'printPageNumbers', 'pageNavigation'].map(v => ['accessibilityFeature', v])]) {
+        expect(full.opf.match(new RegExp(`schema:${property}">${value}<`, 'g'))).toHaveLength(1);
+    }
+    expect(full.opf).not.toContain('>none<');
+    const plain = await accessibilityRun(LANG + indesign);
+    for (const gone of ['>visual<', 'alternativeText', 'printPageNumbers', '>none<']) expect(plain.opf).not.toContain(gone);
+});
+
+test('acessibilidade em falta (alt, índice ou língua): a conformidade sai do OPF e os dados descritivos ficam verdadeiros', async () => {
+    const claims = SUMMARY + '<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>'
+        + '<meta property="a11y:certifiedBy">X</meta><meta property="schema:accessMode">textual</meta>'
+        + '<meta property="schema:accessModeSufficient">textual</meta><meta property="schema:accessibilityFeature">alternativeText</meta>';
+    const { opf, warning } = await accessibilityRun(LANG + claims, '<p class="TXT">texto <img src="a.png" alt=""/></p>');
+    for (const gone of ['conformsTo', 'WCAG', 'certifiedBy', 'accessModeSufficient', 'alternativeText', 'accessibilitySummary']) expect(opf).not.toContain(gone);
+    expect(opf).toContain('<meta property="schema:accessMode">textual</meta>');
+    expect(opf).toContain('<meta property="schema:accessMode">visual</meta>');
+    expect(opf).toContain('<meta property="schema:accessibilityFeature">tableOfContents</meta>');
+    expect(warning).toContain('1 imagem(ns) sem texto alternativo');
+    expect((await accessibilityRun(claims)).warning).toContain('língua');
+    expect((await accessibilityRun(LANG + claims, '<p class="TXT">texto</p>', '')).warning).toContain('índice');
+    const kept = await accessibilityRun(LANG + '<meta property="schema:accessibilitySummary">Texto adaptável. Cumpre WCAG 2.0 AA.</meta>', '<p class="TXT">t <img src="a.png"/></p>');
+    expect(kept.opf).toContain('>Texto adaptável.</meta>');
+});

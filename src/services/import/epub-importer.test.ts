@@ -68,3 +68,28 @@ test('notas exportadas vão em <div> (visíveis no leitor) no fim do capítulo e
     const { html } = await extractEpub(new File([await blob.arrayBuffer()], 'livro.epub'));
     expect(html).toContain('<p class="footnote"><sup>1</sup> Nota um</p>');
 });
+
+test('export: só declara conformidade com alt escrito em todas as imagens (ou decorativas)', async () => {
+    mock.module('file-saver', () => ({ saveAs: () => {} }));
+    const { generateEpubBlob } = await import('../export/epub-service');
+    const opfOf = async (body: string) => {
+        const blob = await generateEpubBlob(`<h1>Um</h1><p>texto</p>${body}`, { title: 'Livro', author: 'Autor' });
+        return (await JSZip.loadAsync(await blob.arrayBuffer())).file('OEBPS/content.opf')!.async('string');
+    };
+    const img = (attrs: string) => `<p><img src="/api/ebooks/x/images/fig1" data-image-id="fig1" ${attrs}></p>`;
+    const plain = await opfOf(''); // sem imagens não se afirma modo visual nem textos alternativos
+    expect(plain).toContain('dcterms:conformsTo');
+    for (const gone of ['>visual<', 'alternativeText', 'textual,visual']) expect(plain).not.toContain(gone);
+    for (const ok of [img('alt="Mapa de Moçambique"'), img('alt="" data-decorative="true"')]) {
+        const opf = await opfOf(ok);
+        for (const there of ['>visual<', 'alternativeText', 'textual,visual']) expect(opf).toContain(there);
+        expect(opf).toContain('dcterms:conformsTo');
+        expect(opf).toContain('<meta property="schema:accessModeSufficient">textual</meta>');
+    }
+    for (const bad of ['alt=""', 'alt="Imagem importada"', 'alt="Imagem fig1"', '']) {
+        const opf = await opfOf(img(bad));
+        for (const gone of ['conformsTo', 'accessibilitySummary', 'WCAG', 'alternativeText', 'accessModeSufficient">textual</meta>']) expect(opf).not.toContain(gone);
+        expect(opf).toContain('<meta property="schema:accessMode">visual</meta>');
+        expect(opf).toContain('<meta property="schema:accessibilityFeature">tableOfContents</meta>');
+    }
+});

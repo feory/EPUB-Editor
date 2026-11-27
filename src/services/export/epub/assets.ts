@@ -1,6 +1,7 @@
 import { prepareTextForXml, escapeXml } from './html-utils';
 import type { Section } from './types';
 import type { BookMetadata } from './types';
+import { accessibilityGaps, type AccessibilityCheck } from '../../../utils/accessibility';
 
 export interface CoverAssets {
     xhtmlItem: string;
@@ -72,7 +73,9 @@ export const generateContentOpf = (
     fontManifestItems: string,
     cover: CoverAssets,
     hasPageList = false,
+    access: AccessibilityCheck = { images: 0, noAlt: 0, toc: true, language: true },
 ): string => {
+    const conforms = accessibilityGaps(access).length === 0; // sem passar, o OPF não declara o que o livro não tem
     const manifestItems = sections
         .map((_, i) => `<item id="section${i + 1}" href="section${i + 1}.xhtml" media-type="application/xhtml+xml"/>`)
         .join('\n    ');
@@ -95,18 +98,21 @@ export const generateContentOpf = (
     ${cover.meta}
 
     <!-- Metadados de Acessibilidade -->
-    <meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>
-    <meta property="schema:accessibilitySummary">Esta publicação cumpre os requisitos WCAG 2.0 Nível AA.</meta>
-    <meta property="schema:accessMode">textual</meta>
-    <meta property="schema:accessMode">visual</meta>
-    <meta property="schema:accessibilityHazard">none</meta>
-    <meta property="schema:accessibilityFeature">structuralNavigation</meta>
-    <meta property="schema:accessibilityFeature">tableOfContents</meta>
-    ${hasPageList ? '<meta property="schema:accessibilityFeature">printPageNumbers</meta>\n    <meta property="schema:accessibilityFeature">pageNavigation</meta>' : ''}
-    <meta property="schema:accessibilityFeature">readingOrder</meta>
-    <meta property="schema:accessibilityFeature">alternativeText</meta>
-    <meta property="schema:accessModeSufficient">textual,visual</meta>
-    <meta property="schema:accessModeSufficient">textual</meta>
+    ${[
+        conforms && '<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>',
+        conforms && '<meta property="schema:accessibilitySummary">Esta publicação cumpre os requisitos WCAG 2.0 Nível AA.</meta>',
+        '<meta property="schema:accessMode">textual</meta>',
+        access.images > 0 && '<meta property="schema:accessMode">visual</meta>',
+        '<meta property="schema:accessibilityHazard">none</meta>',
+        '<meta property="schema:accessibilityFeature">structuralNavigation</meta>',
+        access.toc && '<meta property="schema:accessibilityFeature">tableOfContents</meta>',
+        hasPageList && '<meta property="schema:accessibilityFeature">printPageNumbers</meta>',
+        hasPageList && '<meta property="schema:accessibilityFeature">pageNavigation</meta>',
+        '<meta property="schema:accessibilityFeature">readingOrder</meta>',
+        access.images > 0 && !access.noAlt && '<meta property="schema:accessibilityFeature">alternativeText</meta>',
+        access.images > 0 && '<meta property="schema:accessModeSufficient">textual,visual</meta>',
+        !access.noAlt && '<meta property="schema:accessModeSufficient">textual</meta>',
+    ].filter(Boolean).join('\n    ')}
     ${(metadata.physical_isbn || hasPageList) ? `<meta refines="#src-id" property="source-of">pagination</meta>` : ''}
   </metadata>
   <manifest>

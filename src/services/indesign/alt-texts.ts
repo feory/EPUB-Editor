@@ -1,0 +1,52 @@
+// Texto alternativo das imagens do conteúdo: listar (com o contexto que ajuda a descrevê-las) e aplicar o que o
+// utilizador aprovou. A capa fica de fora (não é documento de conteúdo).
+//   listImages(bytes)             → BookImage[] (uma por ficheiro de imagem, por ordem de leitura)
+//   applyAlts(body, href, alts)   → escreve alt / marca como decorativa as <img> do documento `href`
+import { openBook } from './book';
+
+/** Chave = caminho da imagem relativo ao OPF (o mesmo ficheiro leva o mesmo texto em todas as ocorrências). */
+export type Alts = Record<string, { alt: string; decorative?: boolean }>;
+export type BookImage = {
+    path: string; type: string; bytes: Uint8Array; chapter: string;
+    before: string; after: string;   // texto do bloco antes e depois (a legenda costuma estar num deles)
+    alt: string; decorative: boolean; count: number;
+};
+
+const pathOf = (src: string, href: string) => decodeURIComponent(new URL(src, `file:///${encodeURI(href)}`).pathname.slice(1));
+const isDecorative = (img: Element) => /^(presentation|none)$/.test(img.getAttribute('role') ?? '');
+
+export async function listImages(bytes: Uint8Array): Promise<BookImage[]> {
+    const { zip, opfDir, items, documents } = await openBook(bytes);
+    const found = new Map<string, BookImage>();
+    for (const { href, doc } of documents) {
+        const nodes = Array.from(doc.querySelectorAll('body p, body h1, body h2, body h3, body h4, body h5, body h6, body img'));
+        const textOf = (list: Element[]) => list.map(n => n.localName === 'img' ? '' : (n.textContent ?? '').replace(/\s+/g, ' ').trim())
+            .find(Boolean)?.slice(0, 240) ?? '';
+        for (const [i, img] of nodes.entries()) {
+            const src = img.localName === 'img' ? img.getAttribute('src') : null;
+            if (!src) continue;
+            const path = pathOf(src, href);
+            const seen = found.get(path);
+            if (seen) { seen.count++; continue; }
+            const file = zip.file(opfDir + path);
+            if (!file) continue;
+            found.set(path, {
+                path, type: items.find(item => item.href === path)?.type ?? '', bytes: await file.async('uint8array'),
+                chapter: doc.querySelector('title')?.textContent ?? '',
+                before: textOf(nodes.slice(0, i).reverse()), after: textOf(nodes.slice(i + 1)),
+                alt: img.getAttribute('alt') ?? '', decorative: isDecorative(img), count: 1,
+            });
+        }
+    }
+    return [...found.values()];
+}
+
+export function applyAlts(body: Element, href: string, alts: Alts) {
+    for (const img of Array.from(body.querySelectorAll('img'))) {
+        const decision = alts[pathOf(img.getAttribute('src') ?? '', href)];
+        if (!decision) continue;
+        img.setAttribute('alt', decision.decorative ? '' : decision.alt);
+        if (decision.decorative) img.setAttribute('role', 'presentation');
+        else if (isDecorative(img)) img.removeAttribute('role');
+    }
+}

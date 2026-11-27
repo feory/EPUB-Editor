@@ -11,6 +11,8 @@ import { indesignTitle } from './titles';
 import { chapterTitleOf } from '../../utils/chapter-title';
 import { editorVocabulary } from './editor';
 import { createCustomStyle } from '../../utils/book-css';
+import { accessibilityGaps, missingAlt } from '../../utils/accessibility';
+import { applyAlts, type Alts } from './alt-texts';
 import { moveEndnotes, type Endnotes } from './endnotes';
 import { intentOf, isBold, isItalic, preservedOf, translateParagraph, translateSpan, type Props } from './translate';
 
@@ -434,6 +436,54 @@ async function dropEncryptionEntries(zip: JSZip, removed: Set<string>) {
     if (/EncryptedData\b/.test(out)) zip.file(path, out); else zip.remove(path);
 }
 
+// Acessibilidade: o OPF só pode declarar conformidade se o livro passar a verificação (utils/accessibility).
+function checkAccessibility(bodies: Element[], opf: string, nav: string) {
+    const images = bodies.flatMap(b => Array.from(b.querySelectorAll('img')));
+    const noAlt = images.filter(i => !/^(presentation|none)$/.test(i.getAttribute('role') ?? '') && i.getAttribute('aria-hidden') !== 'true'
+        && missingAlt(i.getAttribute('alt'), i.getAttribute('src')?.split('/').pop()!.replace(/\.[^.]*$/, ''))).length;
+    const toc = /epub:type="toc"[\s\S]*?<a\b/.test(nav);
+    const pageList = /epub:type="page-list"[\s\S]*?<a\b/.test(nav);
+    const gaps = accessibilityGaps({ images: images.length, noAlt, toc, language: /<dc:language\b[^>]*>\s*[^<\s]/.test(opf) });
+    return { gaps, noAlt, toc, pageList, images: images.length };
+}
+
+const SUMMARY_META = /[ \t]*<meta\b[^>]*property="schema:accessibilitySummary"[^>]*>([^<]*)<\/meta>\n?/;
+const meta = (property: string, value: string) => `  <meta property="${property}">${value}</meta>\n  `;
+
+// Passa: o InDesign declara a conformidade só em texto, e o ACE pede-a também em dcterms:conformsTo (valor como no
+// export da app) — só formaliza o que o livro já declara. Não passa: a conformidade sai (conformsTo, certificação,
+// frases com WCAG). Nos dois casos, os dados descritivos (schema:access*) passam a dizer o que o livro tem.
+function accessibilityMetadata(opf: string, check: ReturnType<typeof checkAccessibility>) {
+    const summary = opf.match(SUMMARY_META)?.[1] ?? '';
+    let out = opf, removed = false;
+    if (check.gaps.length) {
+        out = out.replace(/[ \t]*<(meta|link)\b[^>]*(property|rel)="(dcterms:conformsTo|a11y:certifi\w+)"[^>]*?(\/>|>[^<]*<\/\1>)\n?/g, '');
+        const rest = summary.split(/(?<=[.!?])\s+/).filter(s => !/WCAG/i.test(s)).join(' ').trim();
+        if (/WCAG/i.test(summary)) out = out.replace(SUMMARY_META, m => rest ? m.replace(summary, () => rest) : '');
+        removed = out !== opf;
+    } else {
+        const wcag = summary.match(/\bconforms\b.*?WCAG (2\.\d) Level (A{1,3})\b/i);
+        if (wcag && !/conformsTo/.test(out)) {
+            out = out.replace('</metadata>', meta('dcterms:conformsTo', `EPUB Accessibility 1.1 - WCAG ${wcag[1]} Level ${wcag[2]}`) + '</metadata>');
+        }
+    }
+    if (!/schema:access/.test(opf)) return { removed, opf: out }; // sem dados descritivos não se inventam
+    const drop = (property: string, value: string) => {
+        out = out.replace(new RegExp(`[ \\t]*<meta\\b[^>]*property="${property}"[^>]*>\\s*${value}\\s*</meta>\\n?`, 'g'), '');
+    };
+    const add = (property: string, value: string) => {
+        if (!new RegExp(`property="${property}"[^>]*>\\s*${value}\\s*<`).test(out)) out = out.replace('</metadata>', meta(property, value) + '</metadata>');
+    };
+    const feature = (value: string, has: boolean) => (has ? add : drop)('schema:accessibilityFeature', value);
+    if (check.images) add('schema:accessMode', 'visual');
+    if (check.noAlt) drop('schema:accessModeSufficient', 'textual');
+    feature('alternativeText', check.images > 0 && !check.noAlt);
+    if (check.toc) feature('tableOfContents', true);
+    if (check.pageList) { feature('printPageNumbers', true); feature('pageNavigation', true); }
+    if (/schema:accessibilityFeature">(?!\s*none\s*<)/.test(out)) drop('schema:accessibilityFeature', 'none');
+    return { removed, opf: out };
+}
+
 function renderXhtml(doc: Document, cssHref: string): string {
     const html = doc.documentElement;
     const lang = html.getAttribute('lang') ?? html.getAttribute('xml:lang') ?? 'pt-PT';
@@ -463,14 +513,15 @@ type ConvertReport = {
     alreadyOptimized: boolean;                                         // EPUB já no formato da app → devolvido tal e qual
     missing: string[];                                                 // classes do livro que faltam no mapa
     renamedImages: [string, string][];                                 // [nome original, nome simplificado]
+    accessibility: string[];                                           // porque a conformidade saiu do OPF (vazio = não saiu)
     styles: { original: string; count: number; editor: [string, number][] }[]; // estilo original → estilo do editor (ordenado)
 };
 
 // editorCss = CSS do editor (a CLI lê o DEFAULT_CSS da app; os testes passam um mínimo).
-export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; imageHeight?: number } = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
+export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
     const book = await openBook(bytes);
     if (isAlreadyOptimized(book)) {
-        return { bytes, report: { documents: book.documents.length, notes: 0, bodySize: book.bodySize, alreadyOptimized: true, missing: [], renamedImages: [], styles: [] } };
+        return { bytes, report: { documents: book.documents.length, notes: 0, bodySize: book.bodySize, alreadyOptimized: true, missing: [], renamedImages: [], accessibility: [], styles: [] } };
     }
     const { zip, opfPath, opfDir, items, resolve, bodySize: base, referencedIds: referenced, frontMatter } = book;
     const docs = new Map(book.documents.map(d => [d.href, d.doc]));
@@ -503,6 +554,7 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
         notes += convertBody(doc, map, resolve, base, front, vocabulary, referenced, missing, used, ownStyles);
         if (opts.joinLineBreaks) joinLineBreaks(doc.querySelector('body')!);
         if (opts.imageHeight) sizeImages(doc.querySelector('body')!, opts.imageHeight);
+        if (opts.alts) applyAlts(doc.querySelector('body')!, href, opts.alts);
         // <title> = nome do capítulo no editor; política do InDesign em titles.ts
         const titleEl = doc.querySelector('title');
         if (titleEl) {
@@ -539,7 +591,10 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     // EPUB3 não exige o nav no spine; os leitores mostram o índice próprio e o editor não o importa como capítulo
     const nav = items.find(i => i.props.split(/\s+/).includes('nav'));
     if (nav) opf = opf.replace(new RegExp(`\\s*<itemref\\b[^>]*idref="${nav.id}"[^>]*/>`), '');
-    zip.file(opfPath, opf);
+    const navText = nav ? await zip.file(opfDir + nav.href)!.async('text') : '';
+    const check = checkAccessibility(book.documents.map(d => d.doc.querySelector('body')!), opf, navText);
+    const a11y = accessibilityMetadata(opf, check);
+    zip.file(opfPath, a11y.opf);
     zip.file(opfDir + STYLE_HREF, style);
 
     const sum = (m: Map<string, number>) => [...m.values()].reduce((s, n) => s + n, 0);
@@ -547,6 +602,7 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
         bytes: await packEpub(zip),
         report: {
             documents: book.documents.length, notes, bodySize: base, alreadyOptimized: false, missing: [...missing], renamedImages: images.list,
+            accessibility: a11y.removed ? check.gaps : [],
             styles: [...used].sort((a, b) => sum(b[1]) - sum(a[1])).map(([original, outs]) => ({
                 original, count: sum(outs), editor: [...outs].sort((a, b) => b[1] - a[1]),
             })),
@@ -648,9 +704,9 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 // é PROBLEMA (bloqueia, salvo Importação forçada); diferenças de intenção e classes fora do editor são AVISOS.
 // EPUB já optimizado: o convert devolve-o tal e qual → nada a verificar.
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
-export type Warning = { kind: 'intent' | 'classes' | 'endnotes'; message: string };
+export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility'; message: string };
 
-export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; moveEndnotes?: boolean; imageHeight?: number } = {}) {
+export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: { joinLineBreaks?: boolean; moveEndnotes?: boolean; imageHeight?: number; alts?: Alts } = {}) {
     // as notas movem-se antes: a verificação compara o convert com o livro já reordenado
     const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(bytes) : { bytes, endnotes: null };
     const { bytes: out, report } = await convertBook(moved.bytes, map, editorCss, opts);
@@ -668,6 +724,7 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
     const warnings: Warning[] = [
         ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
+        ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...(v.foreignClasses.length ? [{ kind: 'classes' as const, message: `classes fora do editor: ${v.foreignClasses.join(', ')}` }] : []),
     ];
