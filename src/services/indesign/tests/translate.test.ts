@@ -1,4 +1,4 @@
-// Casos reais encontrados ao converter os 15 EPUBs do InDesign (ver SKILL.md).
+// Casos reais encontrados ao converter os 15 EPUBs do InDesign (ver .claude/skills/epub-indesign/REGRAS.md).
 // Correr: bun test src/services/indesign
 import { test, expect } from 'bun:test';
 import { intentOf, preservedOf, translateParagraph, translateSpan, type ParagraphContext, type Props } from '../translate';
