@@ -3,7 +3,8 @@ import { join } from 'path';
 const ROOT = join(import.meta.dir, '..');
 
 export const PORT = parseInt(Bun.env.PORT ?? '3999');
-export const DATA_DIR = join(ROOT, 'data');
+// Ficheiros dos livros: a pasta data/ do projeto, ou a que EPUB_DATA indicar (temporária nos testes — ver server/test-setup.js).
+export const DATA_DIR = Bun.env.EPUB_DATA ?? join(ROOT, 'data');
 // Base de dados: o ficheiro do projeto, ou o que EPUB_DB indicar (':memory:' nos testes — ver bunfig.toml).
 export const DB_PATH = Bun.env.EPUB_DB ?? join(ROOT, 'ebooks.db');
 export const TEMP_DIR = join(ROOT, 'temp');
