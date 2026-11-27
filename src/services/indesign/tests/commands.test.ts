@@ -240,3 +240,41 @@ test('nomes de imagem com caracteres estranhos: simplificados no zip, OPF e refe
     expect(Array.from((await readDoc(bytes, 'c1.xhtml')).querySelectorAll('img')).map(i => i.getAttribute('src')))
         .toEqual(['image/Capac_1-2.png', 'image/Capac_1.png']);
 });
+
+test('ficheiros com "cover" no nome são convertidos; só a capa fica de fora; livro sem conteúdo falha', async () => {
+    const epub = await makeEpub([{ href: 'cover.xhtml', title: 'Capa', body: '<p class="TXT">capa</p>' },
+        { href: 'Recovery_ebook.xhtml', title: 'Um', body: '<p class="TXT">texto</p>' }]);
+    const { bytes, report } = await convert(epub);
+    expect(report.documents).toBe(1);
+    expect((await readDoc(bytes, 'Recovery_ebook.xhtml')).querySelector('body p')!.getAttribute('class')).not.toBe('TXT');
+    await expect(convert(await makeEpub([{ href: 'cover.xhtml', title: 'Capa', body: '<p>capa</p>' }]))).rejects.toThrow('sem conteúdo');
+});
+
+test('front matter acaba no Sumário; um Índice Remissivo no fim não tira os capítulos', async () => {
+    const chapter = { href: 'b.xhtml', title: 'Capítulo 1', body: '<p class="ABERTURA">Capítulo 1</p><p class="TXT">texto</p>' };
+    const index = { href: 'c.xhtml', title: 'Índice Remissivo', body: '<p class="ABERTURA">Índice Remissivo</p>' };
+    for (const docs of [
+        [{ href: 'a.xhtml', title: 'Sumário', body: '<p class="TXT">Sumário</p>' }, chapter, index],
+        [chapter, index],
+    ]) {
+        const { bytes } = await convert(await makeEpub(docs));
+        expect((await readDoc(bytes, 'b.xhtml')).querySelector('h1')?.textContent).toBe('Capítulo 1');
+    }
+});
+
+test('encryption.xml: saem as entradas das fontes apagadas; sem entradas o ficheiro sai', async () => {
+    const entry = (uri: string) => `<enc:EncryptedData xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:CipherData><enc:CipherReference URI="${uri}"/></enc:CipherData></enc:EncryptedData>`;
+    const run = async (uris: string[]) => {
+        const zip = await JSZip.loadAsync(await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">texto</p>' }]));
+        const opf = await zip.file('OEBPS/content.opf')!.async('text');
+        zip.file('OEBPS/content.opf', opf.replace('</manifest>', '<item id="f" href="font/A%20B.otf" media-type="font/otf"/></manifest>'));
+        zip.file('OEBPS/font/A B.otf', 'x');
+        zip.file('META-INF/encryption.xml', `<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">${uris.map(entry).join('')}</encryption>`);
+        const { bytes } = await convert(await zip.generateAsync({ type: 'uint8array' }));
+        return (await JSZip.loadAsync(bytes)).file('META-INF/encryption.xml')?.async('text');
+    };
+    expect(await run(['OEBPS/font/A%20B.otf'])).toBeUndefined();
+    const kept = await run(['OEBPS/font/A%20B.otf', 'OEBPS/outro.bin']);
+    expect(kept).toContain('OEBPS/outro.bin');
+    expect(kept).not.toContain('.otf');
+});

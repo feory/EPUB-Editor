@@ -35,7 +35,10 @@ async function openPackage(bytes: Uint8Array) {
     const byId = new Map(items.map(i => [i.id, i]));
     const spine = [...opf.matchAll(/<itemref\b[^>]*idref="([^"]+)"/g)].map(m => byId.get(m[1])!).filter(Boolean);
     // Conteúdo = spine sem nav nem capa (essas só têm o link do CSS trocado).
-    const content = spine.filter(i => !i.props.includes('nav') && !/cover/i.test(i.id + i.href));
+    // só o nome exato: "Recovery_ebook.xhtml" é conteúdo
+    const isCover = (i: { id: string; href: string }) => /^(cover|capa)$/i.test(i.id) || /(^|\/)(cover|capa)\.x?html?$/i.test(i.href);
+    const content = spine.filter(i => !i.props.includes('nav') && !isCover(i));
+    if (!content.length) throw new Error('EPUB sem conteúdo para converter (só capa e índice de navegação)');
     let css = '';
     for (const i of items.filter(i => i.type === 'text/css')) css += await zip.file(opfDir + i.href)!.async('text') + '\n';
     return { zip, opfPath, opfDir, opf, items, content, css };
@@ -139,13 +142,17 @@ function bodySizeOf(documents: BookDocument[], resolve: Resolve) {
     return [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 1;
 }
 
+// Índice inicial do livro; os do fim (Remissivo, Onomástico, Analítico) não contam
+const TOC_TITLE = /^([íi]ndice|sum[áa]rio)$/i;
+const TOC_START = /^([íi]ndice(?!\s+(remissivo|onom[áa]stico|anal[íi]tico))|sum[áa]rio(?!\s+executivo))\b/i;
+
 // Páginas antes do Índice (rosto, ficha técnica…) — vazio se o livro não tiver Índice
 function frontMatterOf(documents: BookDocument[]) {
     const front = new Set<string>();
     for (const { href, raw } of documents) {
         const title = (raw.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '').trim();
         const first = (raw.split(/<body[^>]*>/)[1] ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        if (/^[íi]ndice$/i.test(title) || /^[íi]ndice\b/i.test(first)) break;
+        if (TOC_TITLE.test(title) || TOC_START.test(first)) break;
         front.add(href);
     }
     if (front.size === documents.length) front.clear(); // sem Índice → regra não se aplica

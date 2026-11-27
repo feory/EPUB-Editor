@@ -14,7 +14,7 @@ description: Optimiza EPUBs exportados do Adobe InDesign para os ESTILOS DO EDIT
 - **Map**: o que o CSS não diz (títulos, spans, classes forçadas, `__remove__`). Sugestão = regras da casa + heurística; revista no modal; não é guardada (cada livro importa-se uma vez).
 - **Intent**: o que o parágrafo quer — alinhamento, recuo, bloco, espaços, corpo, negrito/itálico, maiúsculas, filetes.
 - **Translation**: Intent + Map + contexto → tag + classes + alinhamento.
-- **Front matter**: páginas antes do Índice (não criam capítulos).
+- **Front matter**: páginas antes do Índice ou Sumário (não criam capítulos; Índice Remissivo, Onomástico e Analítico não contam).
 
 ## Regras de ouro
 - **Dúvida → PERGUNTAR** (AskUserQuestion, amostras + recomendação) antes de converter:
@@ -41,7 +41,7 @@ description: Optimiza EPUBs exportados do Adobe InDesign para os ESTILOS DO EDIT
    - converte e **verifica** (`optimizeBook`);
    - `--juntar-br` só depois de o utilizador aceitar;
    - relatório "Estilo original → estilo do editor" + diferenças de intenção;
-   - `✗` problemas: texto/imagens/quebras/notas perdidos (na app bloqueiam, salvo Importação forçada);
+   - `✗` problemas: texto/imagens/quebras/notas perdidos (na app bloqueiam, salvo Importação forçada; na CLI saída ≠ 0);
    - `⚠` avisos: intenção, classes fora do editor.
 4. Corrigir (`estilos-base.json` ou código) e repetir até não haver `✗`.
 5. Validação (obrigatória): o `convert` corre-a no fim; só ela: `… validate <livro.epub>`.

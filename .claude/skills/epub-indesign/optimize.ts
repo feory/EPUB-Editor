@@ -84,6 +84,7 @@ async function convert(epubPath: string, joinLineBreaks: boolean, moveEndnotes: 
     }
     console.log(`  texto ${r!.text.length} caracteres · imagens ${r!.images[1]} · quebras de página ${r!.pages[1]} · notas ${r!.notes[1]}`);
     for (const p of problems) console.log(`  ✗ ${p.message}`);
+    if (problems.length) process.exitCode = 1; // conteúdo perdido nunca acaba como sucesso
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
     if (!problems.length && !warnings.length) console.log('  verificação ✓ (texto, imagens, quebras, notas, intenção, classes só do editor)');
     await validate(outPath);

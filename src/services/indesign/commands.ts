@@ -422,6 +422,18 @@ async function simplifyImageNames(zip: JSZip, opfDir: string, items: { raw: stri
     return { opf, list };
 }
 
+// encryption.xml (fontes ofuscadas do InDesign) não pode apontar para ficheiros apagados
+async function dropEncryptionEntries(zip: JSZip, removed: Set<string>) {
+    const path = 'META-INF/encryption.xml';
+    const xml = await zip.file(path)?.async('text');
+    if (!xml) return;
+    const out = xml.replace(/<((?:[\w-]+:)?EncryptedData)\b[\s\S]*?<\/\1>\s*/g, entry => {
+        const uri = entry.match(/CipherReference\b[^>]*\bURI="([^"]*)"/)?.[1] ?? '';
+        return removed.has(decodeURIComponent(uri)) ? '' : entry;
+    });
+    if (/EncryptedData\b/.test(out)) zip.file(path, out); else zip.remove(path);
+}
+
 function renderXhtml(doc: Document, cssHref: string): string {
     const html = doc.documentElement;
     const lang = html.getAttribute('lang') ?? html.getAttribute('xml:lang') ?? 'pt-PT';
@@ -517,10 +529,12 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     // OPF: nomes de imagem simplificados, tira o CSS (e fontes) antigos, junta o style.css; nav fora do spine
     const images = await simplifyImageNames(zip, opfDir, items, book.opf);
     let opf = images.opf;
-    for (const i of items.filter(i => i.type === 'text/css' || /font|opentype|truetype|woff/i.test(i.type))) {
+    const dropped = items.filter(i => i.type === 'text/css' || /font|opentype|truetype|woff/i.test(i.type));
+    for (const i of dropped) {
         opf = opf.replace(i.raw, '').replace(/\n\s*\n/g, '\n');
         zip.remove(opfDir + i.href);
     }
+    await dropEncryptionEntries(zip, new Set(dropped.map(i => opfDir + i.href)));
     opf = opf.replace('</manifest>', `\t<item id="style" href="${STYLE_HREF}" media-type="text/css"/>\n\t</manifest>`);
     // EPUB3 não exige o nav no spine; os leitores mostram o índice próprio e o editor não o importa como capítulo
     const nav = items.find(i => i.props.split(/\s+/).includes('nav'));
