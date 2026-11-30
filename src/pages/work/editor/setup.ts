@@ -2,7 +2,7 @@ import type { Editor } from 'tinymce';
 import { isIndiceChapterTitle, entryIndexOf } from '../../../utils/indice-links';
 import { MANUAL_ANCHOR_CLASS, manualAnchorHtml, newManualAnchorId } from '../../../utils/indice-marker';
 import { CONTAINER_SELECTOR } from '../../../utils/containers';
-import { planChapterMarkers, isLevelMarkerClass } from '../../../utils/chapters';
+import { planChapterMarkers, isLevelMarkerClass, isHiddenTitle } from '../../../utils/chapters';
 import { registerEditorIcons } from './icons';
 import { SLASH_ITEMS, PARAGRAPH_QUICK_STYLES, QUICKBARS_SELECTION_TOOLBAR } from './config';
 import type { TinyMCEEditor } from './types';
@@ -404,6 +404,8 @@ export function createEditorSetup(deps: SetupDeps) {
                 const prev = markerBefore(anchor) as HTMLElement | null;
                 return prev && prev.nodeName === 'P' && isLevelMarkerClass(prev.className) ? prev : null;
             };
+            // Heading de capítulo escondido: mudar-lhe o estilo não cria um 2.º marcador (volta a mostrar-se na Estrutura).
+            if (anchors.some((a) => isHiddenTitle(markerBefore(a)?.getAttribute('data-title') || ''))) return;
             const plan = planChapterMarkers(blocks.map((block, i) => ({
                 heading: /^H[12]$/.test(block.nodeName) ? (block.nodeName.toLowerCase() as 'h1' | 'h2') : null,
                 text: (block.textContent || '').replace(/\s+/g, ' ').trim(),

@@ -108,12 +108,20 @@ test('hideChapterPart / showChapterPart: esconde do Índice com [hidden] e volta
     const { classifyChapterPart } = await import('./chapters');
     const part = '<p class="chapter-break-h1" data-title="Cap Um"></p><h1>Cap Um</h1><p>texto</p>';
     const hidden = hideChapterPart(part);
-    expect(hidden).toBe('<p class="chapter-break" data-title="[hidden] Cap Um"></p><p>Cap Um</p><p>texto</p>');
+    expect(hidden).toBe('<p class="chapter-break" data-title="[hidden] Cap Um"></p><h1>Cap Um</h1><p>texto</p>');
     expect(classifyChapterPart(hidden, 0).level).toBe('break');
     expect(hideChapterPart(hidden)).toBe(hidden); // idempotente: [hidden] não se repete
     const shown = showChapterPart(hidden);
     expect(shown).toBe(part); // ida e volta devolve o original (sem título duplicado)
     expect(classifyChapterPart(shown, 0)).toEqual({ title: 'Cap Um', level: 'h1' });
+    // heading com atributos e nível h2: sobrevive intacto à ida e volta
+    const sub = '<p class="chapter-break-h2" data-title="Sub"></p><h2 class="p-center">Sub</h2>';
+    expect(showChapterPart(hideChapterPart(sub))).toBe(sub);
+    // livro escondido pela versão antiga (heading já em <p>) → volta a h1
+    expect(showChapterPart('<p class="chapter-break" data-title="[hidden] Cap Um"></p><p>Cap Um</p><p>texto</p>')).toBe(part);
+    // reload: sem outros marcadores de nível, o heading escondido não ganha um novo
+    const { insertChapterMarkers } = await import('./chapters');
+    expect(insertChapterMarkers(hidden)).toBe(hidden);
 });
 
 test('changeChapterLevel: h1 → h2 com a <div> do marcador de página entre o marcador e o heading não duplica o título', () => {

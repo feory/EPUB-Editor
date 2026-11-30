@@ -112,19 +112,19 @@ export function changeChapterLevel(part: string, newLevel: Level): string {
 }
 
 /**
- * Esconde a parte do Índice do EPUB: fica quebra plana com `[hidden]` no data-title (o heading vira parágrafo; o capítulo
- * continua no livro e na Estrutura). Só o `[hidden]` esconde — uma quebra plana sem ele conta como Título 1.
+ * Esconde a parte do Índice do EPUB: o marcador fica plano com `[hidden]` no data-title (o corpo, heading incluído, fica intocável;
+ * o capítulo continua no livro e na Estrutura). Só o `[hidden]` esconde — uma quebra plana sem ele conta como Título 1.
  */
 export function hideChapterPart(part: string): string {
-    const broken = changeChapterLevel(part, 'break');
-    const boundary = matchChapterBoundary(broken);
+    const boundary = matchChapterBoundary(part);
     if (!boundary) return part;
-    return renameChapterPart(broken, `[hidden] ${stripHidden(decodeEntities(boundary.title))}`.trim());
+    const plain = `${chapterMarkerHtml(null, boundary.title)}${part.slice(boundary.raw.length)}`;
+    return renameChapterPart(plain, `[hidden] ${stripHidden(decodeEntities(boundary.title))}`.trim());
 }
 
 /**
- * Volta a mostrar a parte no Índice: tira o `[hidden]` do título e devolve-a a Título 1. Se o 1.º parágrafo é o título (o que o
- * hideChapterPart deixou), é ele que volta a ser o heading — senão o título ficava duplicado.
+ * Volta a mostrar a parte no Índice: tira o `[hidden]` do título e o nível volta a ser o do heading. Sem heading, se o 1.º
+ * parágrafo é o título (livros escondidos pela versão antiga, que o convertia em <p>), é ele que volta a ser o h1.
  */
 export function showChapterPart(part: string): string {
     const boundary = matchChapterBoundary(part);
@@ -133,6 +133,8 @@ export function showChapterPart(part: string): string {
     const clean = renameChapterPart(part, title);
     const cleanBoundary = matchChapterBoundary(clean)!;
     const rest = clean.slice(cleanBoundary.raw.length);
+    const heading = rest.slice(rest.match(LEADING_FILLER_RE)![0].length).match(/^\s*<(h[123])\b/i);
+    if (heading) return `${chapterMarkerHtml(heading[1].toLowerCase() as 'h1' | 'h2' | 'h3', cleanBoundary.title)}${rest}`;
     const first = rest.match(/^\s*<p>([\s\S]*?)<\/p>/);
     if (first && title && decodeEntities(flattenHeadingText(first[1])) === title) {
         return `${chapterMarkerHtml('h1', escapeHtml(title))}<h1>${first[1]}</h1>${rest.slice(first[0].length)}`;

@@ -28,6 +28,7 @@ export type ChapterLevel = 'h1' | 'h2' | 'h3' | 'break';
 
 // `[hidden]` no data-title: a quebra não entra no índice do EPUB.
 const HIDDEN_RE = /\[hidden\]/i;
+export const isHiddenTitle = (title: string): boolean => HIDDEN_RE.test(title);
 export const stripHidden = (title: string): string => title.replace(/\[hidden\]/gi, '').trim();
 
 // Título provisório de um capítulo sem título (classifyChapterPart) — a UI mostra o campo de edição vazio.
@@ -160,7 +161,8 @@ export function insertChapterMarkers(html: string): string {
     // Só h1/h2 continuam a auto-promover a capítulo no import — h3 fica disponível como nível
     // (via Editor de TOC), mas não se torna quebra sozinho só por aparecer no documento
     // (continua a poder ser um subtítulo normal dentro do corpo).
-    if (/class=["'][^"']*chapter-break-h[12][^"']*["']/i.test(html)) return html;
+    // Um marcador `[hidden]` também conta: o heading que se lhe segue não ganha outro marcador.
+    if (/class=["'][^"']*chapter-break-h[12][^"']*["']|data-title=["'][^"']*\[hidden\]/i.test(html)) return html;
     // Legacy titleless break headings → titleless break markers.
     let out = html.replace(/<(h[12])[^>]*class=["'][^"']*chapter-break[^"']*["'][^>]*>([\s\S]*?)<\/\1>/gi,
         (_m, _tag, inner) => chapterMarkerHtml(null, escapeAttr(flattenHeadingText(inner))));
