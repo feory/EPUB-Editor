@@ -49,8 +49,8 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
     const anchorsRef = useRef<PageAnchor[]>([]);
 
     // Quem segue quem (editor ↔ PDF): as regras estão em services/page-list/pdf-sync.ts (pura); o hook lê o estado, pede a ação e aplica-a.
-    const { send: sync, opened } = usePdfSync({
-        free: !!freeMode, ready: status === 'ready', mapsReady: anchorsReady, pageCountRef, folioToPageRef: folioMapRef, pageToFolioRef: indexToFolioRef,
+    const { send: sync, opened, unlocked } = usePdfSync({
+        free: !!freeMode, ready: status === 'ready', mapsReady: anchorsReady, page, pageCountRef, folioToPageRef: folioMapRef, pageToFolioRef: indexToFolioRef,
         setPage, onPageClick, getEditorFolio,
     });
 
@@ -88,8 +88,10 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { loadPdf(); }, [loadPdf]);
 
-    // Scroll no editor → o PDF mostra a página do folio visível (no modo livre não; ao desligá-lo volta a alinhar).
-    useEffect(() => { sync({ type: 'editorAt', folio: syncFolio ?? null }); }, [syncFolio, status, freeMode, sync]);
+    // Scroll no editor → o PDF mostra a página do folio visível (no modo livre não).
+    useEffect(() => { sync({ type: 'editorAt', folio: syncFolio ?? null }); }, [syncFolio, status, sync]);
+    // Ao desligar o modo livre voltam a alinhar (ao montar não faz nada: o PDF ainda não está pronto).
+    useEffect(() => { if (!freeMode) unlocked(); }, [freeMode, unlocked]);
 
     // Pedido do assistente (depois do sync com o editor, para o ganhar quando o painel acaba de abrir): o PDF e o editor vão juntos para a página.
     // Corre de novo quando o mapa folio↔página fica pronto (o pedido pode chegar antes); páginas sem folio (front matter) só movem o PDF.

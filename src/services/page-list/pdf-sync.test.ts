@@ -43,3 +43,12 @@ test('salto pedido pelo assistente: por página do ficheiro ou por folio, a ambo
     expect(syncAction(state({ ready: false }), { type: 'jump', to: { pdf: 7 } })).toEqual({});
     expect(syncAction(state(), { type: 'jump', to: { pdf: 99 } })).toEqual({ page: 10, editorFolio: 8 });
 });
+
+test('sair do modo livre: o outro lado vai ter com o último em que se mexeu', () => {
+    const e = { type: 'unlocked', page: 7, editorFolio: 2 } as const;
+    expect(syncAction(state(), { ...e, lead: 'pdf' })).toEqual({ editorFolio: 5 });   // o editor vai à página do PDF
+    expect(syncAction(state(), { ...e, lead: 'editor' })).toEqual({ page: 4 });       // o PDF vai à página do editor
+    expect(syncAction(state(), { ...e, lead: 'pdf', page: 1 })).toEqual({});          // front matter sem folio
+    expect(syncAction(state(), { ...e, lead: 'editor', editorFolio: null })).toEqual({});
+    expect(syncAction(state({ ready: false }), { ...e, lead: 'pdf' })).toEqual({});
+});

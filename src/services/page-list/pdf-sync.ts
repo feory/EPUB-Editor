@@ -19,7 +19,8 @@ export type SyncEvent =
     | { type: 'opened'; editorFolio: number | null }             // o PDF acabou de carregar: abre onde o editor está
     | { type: 'stepped'; page: number }                          // o utilizador mudou de página no PDF (setas, campo)
     | { type: 'clicked'; page: number }                          // clique na página ("localizar no editor"): segue sempre
-    | { type: 'jump'; to: { pdf: number } | { folio: number } };  // pedido explícito (botões de página do assistente): segue sempre
+    | { type: 'jump'; to: { pdf: number } | { folio: number } }   // pedido explícito (botões de página do assistente): segue sempre
+    | { type: 'unlocked'; lead: 'editor' | 'pdf'; page: number; editorFolio: number | null }; // saiu do modo livre: o outro vai ter com o último em que se mexeu
 
 /** `page` = a página do PDF a mostrar; `editorFolio` = o folio a que levar o editor. Cada um só vem quando há que mexer. */
 export interface SyncAction { page?: number; editorFolio?: number }
@@ -41,6 +42,11 @@ export function syncAction(s: SyncState, e: SyncEvent): SyncAction {
         case 'opened': return e.editorFolio !== null ? showing(s, e.editorFolio) : {};
         case 'stepped': { const page = clamp(s, e.page); return { page, ...(s.free ? {} : follow(s, page)) }; }
         case 'clicked': { const page = clamp(s, e.page); return { page, ...follow(s, page) }; }
+        case 'unlocked': {
+            if (!s.ready) return {};
+            if (e.lead === 'pdf') return follow(s, e.page);
+            return e.editorFolio !== null ? showing(s, e.editorFolio) : {};
+        }
         case 'jump': {
             if (!s.ready) return {};
             const shown = 'folio' in e.to ? showing(s, e.to.folio) : { page: clamp(s, e.to.pdf) };
