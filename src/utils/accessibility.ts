@@ -2,6 +2,7 @@
 // Apanha falhas, não prova a conformidade. A capa não conta.
 import { isPlaceholderAlt, DECORATIVE_ATTR } from './image-alt';
 import type { ValidationResult } from '../api/ebooks-api';
+import { placePath } from '../../shared/app-places.js';
 
 /** Alt por escrever numa imagem não decorativa: vazio, genérico, ou o "Imagem {id}" que o export põe no lugar. */
 export const missingAlt = (alt: string | null | undefined, id = ''): boolean =>
@@ -24,7 +25,7 @@ export function countImages(html: string): { images: number; noAlt: number } {
  */
 export function explainAceIssues(result: ValidationResult, noAlt: number): ValidationResult {
     const todo = noAlt
-        ? `Falta texto alternativo em ${noAlt} imagem(ns): na Galeria, separador Texto alternativo, preenche ou marca como decorativa. Volta a correr o ACE (não se edita o content.opf).`
+        ? `Falta texto alternativo em ${noAlt} imagem(ns): em ${placePath('alt')}, preenche ou marca como decorativa. Volta a correr o ACE (não se edita o content.opf).`
         : 'Mostra pelo menos um capítulo no Índice (ícone do olho na Estrutura) e volta a correr o ACE (não se edita o content.opf).';
     const explain = (issues: ValidationResult['errors']) => issues.map(i =>
         i.rule === 'metadata-accessibilitysummary' || (i.rule === 'accessibility-metadata' && /accessibilitySummary|conformsTo/i.test(i.message))

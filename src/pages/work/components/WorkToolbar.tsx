@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { NotificationsBell } from '../../home/NotificationsBell';
+import { placeLabel } from '../../../../shared/app-places.js';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, FileUp, Save, History, Download, Loader2, Eye, AlertTriangle, Keyboard, Hash, ChevronDown, ChevronRight, Palette, Shield, Accessibility, GitCompare, ListX, Wand2, Link2, Link, Wrench, Type, ListTree, RefreshCw, BookMarked, MessageSquare, ImageDown
@@ -142,7 +143,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <MessageSquare size={16} className="text-slate-400" />
-                  <span className="flex-1 text-left">Comentários</span>
+                  <span className="flex-1 text-left">{placeLabel('comments')}</span>
                   {!!unresolvedCommentsCount && (
                     <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-100 text-amber-700">{unresolvedCommentsCount}</span>
                   )}
@@ -158,14 +159,14 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <GitCompare size={16} className="text-slate-400" />
-                  <span>Comparação</span>
+                  <span>{placeLabel('compare')}</span>
                 </button>
                 <button
                   onClick={() => { onFetchHistory(); setActiveMenu(null); }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <History size={16} className="text-slate-400" />
-                  <span>Histórico</span>
+                  <span>{placeLabel('history')}</span>
                 </button>
                 <button
                   onClick={() => { onEditToc(); setActiveMenu(null); }}
@@ -173,7 +174,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors disabled:opacity-50"
                 >
                   <ListTree size={16} className="text-slate-400" />
-                  <span>Editor de TOC</span>
+                  <span>{placeLabel('toc')}</span>
                 </button>
                 <div className="h-px bg-slate-100 my-1"></div>
                 <div className="relative">
@@ -194,14 +195,14 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <RefreshCw size={16} className="text-slate-400" />
-                      <span>Atualização Pagelist</span>
+                      <span>{placeLabel('pagelist')}</span>
                     </button>
                     <button
                       onClick={() => { onConversions(); setActiveMenu(null); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <Wand2 size={16} className="text-slate-400" />
-                      <span>Conversões</span>
+                      <span>{placeLabel('conversions')}</span>
                     </button>
                     <button
                       onClick={() => { onCompressImages(); setActiveMenu(null); }}
@@ -209,21 +210,21 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors disabled:opacity-50"
                     >
                       <ImageDown size={16} className="text-slate-400" />
-                      <span>Compressão de Imagens</span>
+                      <span>{placeLabel('compress')}</span>
                     </button>
                     <button
                       onClick={() => { onLinkIndiceEntries(); setActiveMenu(null); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <BookMarked size={16} className="text-slate-400" />
-                      <span>Criação Links Índice</span>
+                      <span>{placeLabel('indice')}</span>
                     </button>
                     <button
                       onClick={() => { onShowStats(); setActiveMenu(null); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <Hash size={16} className="text-slate-400" />
-                      <span>Estatísticas</span>
+                      <span>{placeLabel('stats')}</span>
                     </button>
                     <button
                       onClick={() => { onCleanIndex(); setActiveMenu(null); }}
@@ -262,14 +263,14 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <Type size={16} className="text-slate-400" />
-                      <span>Fontes</span>
+                      <span>{placeLabel('fonts')}</span>
                     </button>
                     <button
                       onClick={() => { onShowStyleEditor(); setActiveMenu(null); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <Palette size={16} className="text-slate-400" />
-                      <span>Editor CSS</span>
+                      <span>{placeLabel('css')}</span>
                     </button>
                   </div>
                   )}
@@ -280,7 +281,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Keyboard size={16} className="text-slate-400" />
-                  <span>Atalhos de Teclado</span>
+                  <span>{placeLabel('shortcuts')}</span>
                 </button>
               </div>
             )}
@@ -307,7 +308,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <AlertTriangle size={16} className="text-slate-400" />
-                      <span>Revisão Gramatical</span>
+                      <span>{placeLabel('grammar')}</span>
                     </button>
                     <div className="h-px bg-slate-100 my-1"></div>
                   </>
@@ -317,28 +318,28 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Hash size={16} className="text-slate-400" />
-                  <span>Validação de Notas</span>
+                  <span>{placeLabel('notes')}</span>
                 </button>
                 <button
                   onClick={() => { onValidateLinks(); setActiveMenu(null); }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Link2 size={16} className="text-slate-400" />
-                  <span>Validação de Links</span>
+                  <span>{placeLabel('links')}</span>
                 </button>
                 <button
                   onClick={() => { onValidateEpub(); setActiveMenu(null); }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Shield size={16} className="text-slate-400" />
-                  <span>Validação Ebook</span>
+                  <span>{placeLabel('epub')}</span>
                 </button>
                 <button
                   onClick={() => { onValidateAccessibility(); setActiveMenu(null); }}
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Accessibility size={16} className="text-slate-400" />
-                  <span>Validação Ace</span>
+                  <span>{placeLabel('ace')}</span>
                 </button>
               </div>
             )}
@@ -363,7 +364,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Download size={16} />
-                  <span>Descarregar EPUB</span>
+                  <span>{placeLabel('export')}</span>
                 </button>
                 <div className="h-px bg-slate-100 my-1"></div>
                 <button
@@ -371,7 +372,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                 >
                   <Eye size={16} className="text-slate-400" />
-                  <span>Pré-visualizar</span>
+                  <span>{placeLabel('preview')}</span>
                 </button>
               </div>
             )}

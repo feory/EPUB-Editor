@@ -44,7 +44,7 @@ import { useAuth } from '../context/AuthContext';
 import { ValidationSidebar } from './work/components/ValidationSidebar';
 import type { IssueTarget } from './work/components/ValidationContent';
 import { ImageGallerySidebar, type GalleryTab } from './work/components/ImageGallerySidebar';
-import type { AppPlace } from './work/ai/aiLinks';
+import { APP_PLACES, type AppPlace } from '../../shared/app-places.js';
 import { DiffSidebar } from './work/components/DiffSidebar';
 import { PrintPdfSidebar } from './work/components/PrintPdfSidebar';
 import { useDiffComparison } from './work/hooks/useDiffComparison';
@@ -385,15 +385,17 @@ export function WorkPage() {
     if (!sidebars.showPrintPdfSidebar) panels.open('printPdf');
     setPdfJump({ ...page, n: (pdfJump?.n ?? 0) + 1 });
   };
-  // Botões com um caminho da app nas respostas do assistente: abre o mesmo que o menu abriria.
+  const openGallery = (tab: GalleryTab) => { setGalleryTab(tab); panels.open('imageGallery'); };
+  const openCompare = () => { setShowCompare(true); work.refetchHistory(); };
+  // Botões com um caminho da app nas respostas do assistente (shared/app-places.js): abre o mesmo que o menu abriria.
   const handleGoToAiPlace = (place: AppPlace) => {
-    if (place === 'metadata') { window.open('/', '_blank'); return; } // noutro separador, para não sair do livro aberto
-    if (place === 'pdfPanel') { panels.open('printPdf'); return; }
-    if (place === 'preview') { void work.handlePreview(); return; }
-    if (place === 'export') { void work.handleExportEpub(); return; }
-    if (work.readOnly) { showNotification('info', 'Modo leitura — outro utilizador está a editar.'); return; } // como os menus Ferramentas e Validações
-    const open: Record<Exclude<AppPlace, 'metadata' | 'pdfPanel' | 'preview' | 'export'>, () => void> = {
-      alt: () => { setGalleryTab('alt'); panels.open('imageGallery'); },
+    if (work.readOnly && !APP_PLACES[place].inReadOnly) { showNotification('info', 'Modo leitura — outro utilizador está a editar.'); return; }
+    const open: Record<AppPlace, () => void> = {
+      metadata: () => { window.open('/', '_blank'); }, // noutro separador, para não sair do livro aberto
+      pdfPanel: () => panels.open('printPdf'),
+      preview: () => { void work.handlePreview(); },
+      export: () => { void work.handleExportEpub(); },
+      alt: () => openGallery('alt'),
       notes: work.handleValidate,
       links: work.handleValidateLinks,
       epub: work.handleValidateEpub,
@@ -407,7 +409,7 @@ export function WorkPage() {
       css: () => setShowStyleEditor(true),
       fonts: () => setShowFonts(true),
       comments: () => panels.open('comments'),
-      compare: () => { setShowCompare(true); work.refetchHistory(); },
+      compare: openCompare,
       history: work.fetchHistory,
       shortcuts: () => setShowShortcuts(true),
       grammar: () => { if (grammarAvailable) handleGrammarValidation(); else showNotification('info', 'A revisão gramatical não está disponível.'); },
@@ -553,7 +555,7 @@ export function WorkPage() {
           }}
           onToggleComments={() => panels.toggle('comments')}
           unresolvedCommentsCount={comments.unresolvedCount}
-          onOpenCompare={() => { setShowCompare(true); work.refetchHistory(); }}
+          onOpenCompare={openCompare}
           onShowShortcuts={() => setShowShortcuts(true)}
           onShowStats={() => setShowStats(true)}
           onShowStyleEditor={() => setShowStyleEditor(true)}

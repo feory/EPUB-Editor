@@ -1,6 +1,7 @@
 // "O livro está pronto?": junta o que falta antes de exportar numa lista de itens (ok / falta / aviso / info), cada um com a
 // ferramenta que o resolve. Puro: recebe os factos já recolhidos do livro e os resumos das validações; o assistente só os lê.
 import type { Ebook } from '../../../api/ebooks-api';
+import { placePath } from '../../../../shared/app-places.js';
 import { scanImages } from '../../../utils/image-alt-scan';
 import { needsAlt } from '../../../utils/image-alt';
 import { linkIndiceEntries } from '../../../utils/indice-links';
@@ -37,7 +38,7 @@ export function collectFacts(input: { ebook: Partial<Ebook> | undefined; hasCove
 }
 
 const NAMES: Record<ValidationKind, string> = { footnotes: 'Notas de rodapé', links: 'Links', epub: 'EPUBCheck', accessibility: 'Acessibilidade (ACE)' };
-const FIX: Record<ValidationKind, string> = { footnotes: 'Validações → Validação de Notas', links: 'Validações → Validação de Links (ou pedir ao assistente)', epub: 'Validações → Validação Ebook', accessibility: 'Validações → Validação Ace (ou pedir ao assistente)' };
+const FIX: Record<ValidationKind, string> = { footnotes: placePath('notes'), links: `${placePath('links')} (ou pedir ao assistente)`, epub: placePath('epub'), accessibility: `${placePath('ace')} (ou pedir ao assistente)` };
 
 /** `validations`: o resumo de cada validação por ordem, ou null se não foi possível corrê-la. */
 export function buildChecklist(facts: PublicationFacts, validations: { kind: ValidationKind; digest: ValidationDigest | null }[]): ChecklistItem[] {
@@ -45,14 +46,14 @@ export function buildChecklist(facts: PublicationFacts, validations: { kind: Val
     const missingReq = REQUIRED.filter(([k]) => blank(facts.metadata[k])).map(([, n]) => n);
     const missingRec = RECOMMENDED.filter(([k]) => blank(facts.metadata[k])).map(([, n]) => n);
     items.push(missingReq.length
-        ? { item: 'Metadados', estado: 'falta', detalhe: `em falta: ${missingReq.join(', ')}`, resolver: 'Home → Editar Metadados' }
-        : missingRec.length ? { item: 'Metadados', estado: 'aviso', detalhe: `recomendados em falta: ${missingRec.join(', ')}`, resolver: 'Home → Editar Metadados' } : { item: 'Metadados', estado: 'ok' });
-    items.push(facts.hasCover ? { item: 'Capa', estado: 'ok' } : { item: 'Capa', estado: 'falta', resolver: 'Home → Editar Metadados (capa)' });
+        ? { item: 'Metadados', estado: 'falta', detalhe: `em falta: ${missingReq.join(', ')}`, resolver: placePath('metadata') }
+        : missingRec.length ? { item: 'Metadados', estado: 'aviso', detalhe: `recomendados em falta: ${missingRec.join(', ')}`, resolver: placePath('metadata') } : { item: 'Metadados', estado: 'ok' });
+    items.push(facts.hasCover ? { item: 'Capa', estado: 'ok' } : { item: 'Capa', estado: 'falta', resolver: `${placePath('metadata')} (capa)` });
     items.push(facts.images.total === 0 ? { item: 'Texto alternativo das imagens', estado: 'info', detalhe: 'o livro não tem imagens' }
-        : facts.images.withoutAlt ? { item: 'Texto alternativo das imagens', estado: 'falta', detalhe: `${facts.images.withoutAlt} de ${facts.images.total} imagens sem texto`, resolver: 'Galeria → separador Texto alternativo' } : { item: 'Texto alternativo das imagens', estado: 'ok', detalhe: `${facts.images.total} imagens` });
+        : facts.images.withoutAlt ? { item: 'Texto alternativo das imagens', estado: 'falta', detalhe: `${facts.images.withoutAlt} de ${facts.images.total} imagens sem texto`, resolver: placePath('alt') } : { item: 'Texto alternativo das imagens', estado: 'ok', detalhe: `${facts.images.total} imagens` });
     const unlinked = Math.max(0, facts.indice.linkable - facts.indice.linked);
     items.push(!facts.indice.exists ? { item: 'Índice', estado: 'info', detalhe: 'o livro não tem um capítulo Índice' }
-        : unlinked ? { item: 'Índice', estado: 'falta', detalhe: `${unlinked} de ${facts.indice.linkable} entradas por ligar`, resolver: 'Ferramentas → Auxílio → Criação Links Índice (ou pedir ao assistente)' } : { item: 'Índice', estado: 'ok' });
+        : unlinked ? { item: 'Índice', estado: 'falta', detalhe: `${unlinked} de ${facts.indice.linkable} entradas por ligar`, resolver: `${placePath('indice')} (ou pedir ao assistente)` } : { item: 'Índice', estado: 'ok' });
     items.push(facts.pageMarkers ? { item: 'Lista de páginas', estado: 'ok', detalhe: `${facts.pageMarkers} marcadores` } : { item: 'Lista de páginas', estado: 'info', detalhe: 'sem marcadores de página (só é preciso se houver edição impressa)' });
     for (const { kind, digest } of validations) {
         if (!digest) { items.push({ item: NAMES[kind], estado: 'aviso', detalhe: 'não foi possível correr', resolver: FIX[kind] }); continue; }

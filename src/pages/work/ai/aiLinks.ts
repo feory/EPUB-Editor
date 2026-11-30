@@ -3,40 +3,24 @@
 // [[pdf:N]] = a página N do ficheiro PDF de impressão (1-based) e [[pag:N]] = a página com o número impresso N (folio): abrem o PDF nessa página.
 
 // Os caminhos da app que o assistente indica ("resolve em Galeria → separador Texto alternativo") também viram botões, sem marca
-// própria: reconhece-se o texto, tal como a lista de verificação (publicationChecklist.ts) e o prompt o escrevem.
+// própria: reconhece-se o texto. Os caminhos têm um só dono, shared/app-places.js.
 
-export type AppPlace = 'alt' | 'metadata' | 'notes' | 'links' | 'epub' | 'ace' | 'grammar'
-    | 'indice' | 'pagelist' | 'compress' | 'conversions' | 'stats' | 'toc' | 'css' | 'fonts' | 'comments' | 'compare' | 'history' | 'shortcuts'
-    | 'preview' | 'export' | 'pdfPanel';
+import { APP_PLACES, type AppPlace } from '../../../../shared/app-places.js';
+
+export type { AppPlace };
 export type AiLink = { chapter: number; block?: number } | { pdf: number } | { folio: number } | { place: AppPlace; label: string };
 export type AiPiece = string | AiLink;
 
 const TO = String.raw`\s*(?:→|->|>|,)\s*`;
-const TOOLS = `Ferramentas${TO}(?:(?:Auxílio|Estilos)${TO})?`;
-const PLACES: [AppPlace, string][] = [
-    ['alt', `Galeria${TO}(?:separador\\s+)?Texto alternativo`],
-    ['metadata', `Home${TO}Editar Metadados`],
-    ['notes', `Validações${TO}Validação de Notas`],
-    ['links', `Validações${TO}Validação de Links`],
-    ['epub', `Validações${TO}Validação Ebook`],
-    ['ace', `Validações${TO}Validação Ace`],
-    ['indice', `${TOOLS}Criação Links Índice`],
-    ['pagelist', `${TOOLS}Atualização Pagelist`],
-    ['compress', `${TOOLS}Compressão de Imagens`],
-    ['conversions', `${TOOLS}Conversões`],
-    ['stats', `${TOOLS}Estatísticas`],
-    ['toc', `(?:${TOOLS})?Editor de TOC`], // nomes inconfundíveis: também sem o caminho
-    ['css', `(?:${TOOLS})?Editor CSS`],
-    ['fonts', `${TOOLS}Fontes`],
-    ['comments', `${TOOLS}Comentários`],
-    ['compare', `${TOOLS}Comparação`],
-    ['history', `${TOOLS}Histórico`],
-    ['shortcuts', `${TOOLS}Atalhos de Teclado`],
-    ['grammar', `Validações${TO}Revisão Gramatical`],
-    ['preview', `Exportar${TO}Pré-visualizar`],
-    ['export', `Exportar${TO}Descarregar EPUB`],
-    ['pdfPanel', 'painel do PDF'],
-];
+const escape = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** O padrão de um caminho: os passos do meio podem faltar, "separador" é opcional e os nomes inconfundíveis dispensam o caminho. */
+const patternOf = ({ path, bare }: { path: string[]; bare: boolean }) => {
+    const last = escape(path[path.length - 1]).replace(/^separador /, '(?:separador\\s+)?');
+    if (path.length === 1) return last;
+    const lead = `${escape(path[0])}${TO}${path.slice(1, -1).map((step) => `(?:${escape(step)}${TO})?`).join('')}`;
+    return bare ? `(?:${lead})?${last}` : `${lead}${last}`;
+};
+const PLACES = (Object.keys(APP_PLACES) as AppPlace[]).map((id): [AppPlace, string] => [id, patternOf(APP_PLACES[id])]);
 // um grupo por sítio (pela ordem de PLACES); o negrito à volta do caminho sai com ele
 const PLACE = new RegExp(String.raw`(\*\*)?(?:${PLACES.map(([, p]) => `(${p})`).join('|')})\1`, 'gi');
 

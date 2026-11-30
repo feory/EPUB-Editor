@@ -1,6 +1,7 @@
 import React, { useReducer, useState } from 'react';
 import { Settings, ImageIcon, Share2 } from 'lucide-react';
 import type { Ebook } from '../../api/ebooks-api';
+import { placeLabel } from '../../../shared/app-places.js';
 
 // O que as vistas da Home (grelha, compacta, tabelas, estante) partilham por ebook: o passo de confirmação
 // (concluir OU eliminar, nunca os dois), o descarregamento em curso, os rótulos e o menu ⋯. As vistas ficam só com o layout.
@@ -44,7 +45,7 @@ type Handler = (e: React.MouseEvent, ebook: Ebook) => void;
 /** Itens do menu ⋯ de um ebook em curso: Partilha só para o dono. */
 export function ebookMenuItems(ebook: Ebook, shared: boolean, h: { onOpenMetadata?: Handler; onOpenCover?: Handler; onShare?: Handler }) {
     return [
-        ...(h.onOpenMetadata ? [{ icon: <Settings size={13} />, label: 'Edição da Informação', onClick: (e: React.MouseEvent) => h.onOpenMetadata!(e, ebook) }] : []),
+        ...(h.onOpenMetadata ? [{ icon: <Settings size={13} />, label: placeLabel('metadata'), onClick: (e: React.MouseEvent) => h.onOpenMetadata!(e, ebook) }] : []),
         ...(h.onOpenCover ? [{ icon: <ImageIcon size={13} />, label: 'Capa', onClick: (e: React.MouseEvent) => h.onOpenCover!(e, ebook) }] : []),
         ...(h.onShare && !shared ? [{ icon: <Share2 size={13} />, label: 'Partilha', onClick: (e: React.MouseEvent) => h.onShare!(e, ebook) }] : []),
     ];
