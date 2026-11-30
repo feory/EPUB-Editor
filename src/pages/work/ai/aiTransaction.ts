@@ -60,6 +60,10 @@ export function createAiTransactions(ports: { history: AiHistoryPort; book: AiBo
         }
         if (cssChanged) snapshots.cssFile = await history.saveCss(currentCss, label);
 
+        // Gravar as versões demora e o editor continua utilizável: o resultado foi calculado sobre o livro de antes e substituí-lo
+        // apagaria o que se escreveu entretanto.
+        if (book.html() !== currentHtml || css.get() !== currentCss) return { status: 'invalid', errors: ['O livro mudou enquanto se guardava a versão anterior. Pede de novo.'] };
+
         // Daqui para baixo é tudo síncrono: o CSS e o HTML entram juntos.
         if (cssChanged) css.set(result.css);
         if (htmlChanged) book.commit(result.html, 'keep');

@@ -21,8 +21,8 @@ import type { PageAnchor } from '../../services/page-list/pdf-text';
 import { createSaver } from './saver';
 import * as bookEdit from './bookEdit';
 import type { Book, BookEdit } from './bookEdit';
-import type { AiPlanInput, AiSnapshots, AiCssSide } from './ai/aiPlan';
-import { createAiTransactions } from './ai/aiTransaction';
+import type { AiPlanInput, AiCssSide } from './ai/aiPlan';
+import { createAiTransactions, type ApplyResult } from './ai/aiTransaction';
 import { ebooksAiHistory } from './ai/aiHistoryPort';
 import type { ChapterActions } from './chapterActions';
 import { contentReducer, initialContentState } from './hooks/contentReducer';
@@ -278,16 +278,14 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         book: { parts: () => getBook().parts, html: () => getBook().html, commit: (html, mode) => applyEdit({ html, commit: mode }) },
     }) : null), [isbn, getBook, applyEdit]);
 
-    const handleApplyAiPlan = useCallback(async (plan: AiPlanInput, request: string, css: AiCssSide, summary: string[] = []): Promise<AiSnapshots> => {
+    const handleApplyAiPlan = useCallback(async (plan: AiPlanInput, request: string, css: AiCssSide, summary: string[] = []): Promise<ApplyResult> => {
         const tx = aiTransactions();
-        if (!tx || readOnly) return {};
+        if (!tx || readOnly) return { status: 'invalid', errors: ['Modo leitura — outro utilizador está a editar.'] };
         const result = await tx.apply(plan, request, css, summary);
         if (result.status === 'invalid') showNotification('error', result.errors.join('; '));
-        if (result.status !== 'applied') return {};
-        showNotification('success', 'Alterações da IA aplicadas!');
-        queryClient.invalidateQueries({ queryKey: ['ai-changes', isbn] });
-        return result.snapshots;
-    }, [aiTransactions, readOnly, showNotification, queryClient, isbn]);
+        if (result.status === 'applied') showNotification('success', 'Alterações da IA aplicadas!');
+        return result;
+    }, [aiTransactions, readOnly, showNotification]);
 
     const handleRevertAiChange = useCallback(async (change: AiChange, css: AiCssSide): Promise<boolean> => {
         const tx = aiTransactions();
@@ -295,14 +293,13 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         try {
             await tx.revert(change, css);
             showNotification('success', 'Alteração da IA revertida!');
-            queryClient.invalidateQueries({ queryKey: ['ai-changes', isbn] });
             return true;
         } catch (e) {
             console.error('[ai-changes] reverter falhou:', e);
             showNotification('error', 'Não foi possível reverter.');
             return false;
         }
-    }, [aiTransactions, readOnly, showNotification, queryClient, isbn]);
+    }, [aiTransactions, readOnly, showNotification]);
 
     const handleRestoreAiChange = useCallback(async (change: AiChange, css: AiCssSide): Promise<boolean> => {
         const tx = aiTransactions();
@@ -310,14 +307,13 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         try {
             await tx.restore(change, css);
             showNotification('success', 'Alteração da IA reposta!');
-            queryClient.invalidateQueries({ queryKey: ['ai-changes', isbn] });
             return true;
         } catch (e) {
             console.error('[ai-changes] repor falhou:', e);
             showNotification('error', 'Não foi possível repor.');
             return false;
         }
-    }, [aiTransactions, readOnly, showNotification, queryClient, isbn]);
+    }, [aiTransactions, readOnly, showNotification]);
 
     const handleFixLinks = useCallback(() => {
         const { edit, report } = bookEdit.fixBookLinks(getBook());

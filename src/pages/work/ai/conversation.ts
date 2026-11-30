@@ -1,0 +1,149 @@
+// A conversa com o assistente, sem React nem rede: as linhas que se mostram, as mensagens da API, a proposta (ou a reversão) à
+// espera do utilizador e o que o modelo tem de saber depois de cada decisão. useAiAssistant só a liga ao React. A regra que
+// importa: o modelo nunca ouve que algo aconteceu se não aconteceu.
+import { runAgent, appliedNote, discardedNote, renameProposalStyle, summarizeProposal, type AgentMessage, type AgentResult, type ChatResponse } from './aiAgent';
+import { blockContext, type SelectedBlocks } from './aiSelection';
+import type { AiWorkspace } from './aiWorkspace';
+import type { AiChange } from '../../../api/ebooks-api';
+import { aiErrorMessage } from './aiError';
+import { compactHistory, type StoredChat } from './chatStore';
+import { changeAction } from './tools/revertChange';
+
+export interface AiLine { role: 'user' | 'assistant'; text: string }
+
+export interface ConversationState {
+    lines: AiLine[];
+    proposal: AgentResult['proposal'];
+    /** O relatório preparado (texto): fica até pedir outro ou limpar a conversa; não se guarda ao recarregar a página. */
+    report: string | null;
+    /** A alteração que o utilizador tem de confirmar reverter (ou repor). */
+    pendingRevert: AiChange | null;
+    /** Botões do passo seguinte, até ao pedido seguinte. */
+    suggestions: AgentResult['suggestions'];
+    busy: boolean;
+    /** O que o assistente está a fazer (vazio = nada em especial). */
+    step: string;
+    error: string;
+}
+
+const LOST_PROPOSAL = 'A proposta que estava por aplicar perdeu-se ao recarregar a página; nada foi alterado. Pede de novo se a quiseres.';
+const note = (text: string): AgentMessage => ({ role: 'user', content: `[Sistema: ${text}]` });
+const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, suggestions: [], busy: false, step: '', error: '' };
+
+export function createConversation({ workspace, chat, stored, save }: {
+    workspace: AiWorkspace;
+    /** Uma resposta do modelo (o servidor). */
+    chat: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
+    /** A conversa guardada de antes (chatStore.ts), ou null. */
+    stored: StoredChat | null;
+    save: (chat: StoredChat) => void;
+}) {
+    // Uma proposta por aplicar não se guarda (o livro pode ter mudado): avisa-se o utilizador e o modelo.
+    let history: AgentMessage[] = stored ? (stored.pending ? [...stored.history, note(LOST_PROPOSAL)] : stored.history) : [];
+    let state: ConversationState = { ...EMPTY, lines: stored?.pending ? [...stored.lines, { role: 'assistant', text: LOST_PROPOSAL }] : stored?.lines ?? [] };
+    let request = '';
+    let controller: AbortController | null = null;
+    let epoch = 0; // muda com "Nova conversa": o que vinha a caminho da anterior já não se escreve
+    const listeners = new Set<() => void>();
+
+    const persist = () => save({ lines: state.lines, history, pending: !!state.proposal });
+    /** Mudar o estado. As mensagens da API mudam sempre ANTES, junto com `lines` ou `proposal`: é aí que se grava. */
+    const set = (patch: Partial<ConversationState>) => {
+        state = { ...state, ...patch };
+        if ('lines' in patch || 'proposal' in patch) persist();
+        listeners.forEach((l) => l());
+    };
+    const say = (role: AiLine['role'], text: string) => set({ lines: [...state.lines, { role, text }] });
+    persist();
+
+    /** `false` se o pedido não chegou a correr, falhou ou foi cancelado (a interface devolve o texto à caixa). `only`: só estes blocos. */
+    async function send(text: string, only: SelectedBlocks | null): Promise<boolean> {
+        if (!text.trim() || state.busy) return false;
+        const block = only ? workspace.locate(only) : null;
+        if (only && !block) { set({ error: 'Não encontrei os blocos selecionados no livro. Seleciona-os de novo no editor ou tira o âmbito (×).' }); return false; }
+        request = text.trim();
+        const mine = epoch;
+        const abort = controller = new AbortController();
+        say('user', request);
+        set({ proposal: null, pendingRevert: null, suggestions: [], error: '', busy: true });
+        try {
+            const result = await runAgent({
+                messages: [...history, { role: 'user', content: block ? blockContext(workspace.parts(), block) + request : request }],
+                scope: block, signal: abort.signal, send: chat, workspace,
+                onStep: (step) => { if (mine === epoch) set({ step }); },
+            });
+            if (mine !== epoch) return true;
+            history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
+            set({
+                lines: [...state.lines, { role: 'assistant', text: result.text || '(sem resposta)' }],
+                proposal: result.proposal, pendingRevert: result.revert, suggestions: result.suggestions, report: result.report ?? state.report,
+            });
+            return true;
+        } catch (e) {
+            if (mine !== epoch) return true;
+            if (abort.signal.aborted) { say('assistant', 'Pedido cancelado.'); return false; }
+            set({ error: aiErrorMessage(e) });
+            return false;
+        } finally { if (mine === epoch) { controller = null; set({ step: '', busy: false }); } }
+    }
+
+    async function apply(): Promise<void> {
+        const { proposal } = state;
+        if (!proposal || state.busy) return;
+        const mine = epoch;
+        set({ busy: true, error: '' });
+        try {
+            const result = await workspace.apply(proposal, request, summarizeProposal(proposal));
+            if (mine !== epoch) return;
+            if (result.status === 'applied') { history = [...history, appliedNote(proposal)]; set({ proposal: null }); return; }
+            const why = result.status === 'invalid' ? `Não foi aplicado: ${result.errors.join('; ')}` : 'Nada mudou: o livro já está assim.';
+            history = [...history, note(`o utilizador carregou em Aplicar, mas a proposta NÃO foi aplicada. ${why} Nada foi alterado no livro.`)];
+            set({ proposal: null, error: why });
+        } catch { if (mine === epoch) set({ error: 'Não foi possível aplicar (gravar a versão anterior falhou).' }); }
+        finally { if (mine === epoch) set({ busy: false }); }
+    }
+
+    async function confirmRevert(): Promise<void> {
+        const change = state.pendingRevert;
+        if (!change || state.busy) return;
+        const reverting = changeAction(change) === 'reverter';
+        const mine = epoch;
+        set({ busy: true, error: '' });
+        const ok = await (reverting ? workspace.revert(change) : workspace.restore(change));
+        if (mine !== epoch) return;
+        if (!ok) { set({ busy: false, error: reverting ? 'Não foi possível reverter.' : 'Não foi possível repor.' }); return; }
+        history = [...history, note(reverting
+            ? `o utilizador REVERTEU a alteração "${change.request}". O livro e os estilos voltaram ao estado anterior a ela.`
+            : `o utilizador REPÔS a alteração "${change.request}": volta a estar aplicada.`)];
+        say('assistant', reverting ? 'Alteração revertida.' : 'Alteração reposta.');
+        set({ busy: false, pendingRevert: null, proposal: null }); // uma proposta calculada antes já não vale
+    }
+
+    return {
+        state: () => state,
+        subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+        send, apply, confirmRevert,
+        cancelRevert: () => set({ pendingRevert: null }),
+        /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
+        stop: () => controller?.abort(),
+        discard: () => {
+            if (state.proposal) history = [...history, discardedNote()];
+            set({ proposal: null });
+        },
+        /** O utilizador muda o nome de um estilo novo da proposta; devolve o erro, se o nome não serve. */
+        renameStyle: (oldCls: string, name: string): string | null => {
+            if (!state.proposal) return null;
+            const res = renameProposalStyle(state.proposal, oldCls, name, { parts: workspace.parts(), css: workspace.css() });
+            if ('error' in res) return res.error;
+            set({ proposal: res.proposal });
+            return null;
+        },
+        reset: () => {
+            epoch++;
+            controller?.abort();
+            controller = null;
+            history = [];
+            set(EMPTY);
+        },
+    };
+}

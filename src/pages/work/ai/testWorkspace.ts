@@ -15,7 +15,7 @@ export function memoryWorkspace({ parts = [], css = '' }: { parts?: string[]; cs
         css: () => book.css,
         language: () => 'pt',
         readOnly: () => false,
-        apply: async (_plan, request) => { calls.push(`apply:${request}`); },
+        apply: async (_plan, request) => { calls.push(`apply:${request}`); return { status: 'applied', snapshots: {} }; },
         changes: async () => [],
         revert: async (change) => { calls.push(`revert:${change.id}`); return true; },
         restore: async (change) => { calls.push(`restore:${change.id}`); return true; },

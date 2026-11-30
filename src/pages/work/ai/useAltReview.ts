@@ -92,8 +92,9 @@ export function useAltReview({ isbn, workspace }: { isbn: string | undefined; wo
         setPhase('saving'); setMessage('');
         const decisions = dirty.map(({ id, draftAlt, draftDecorative }) => ({ id, alt: draftDecorative ? '' : draftAlt.trim(), decorative: draftDecorative, overwrite: true }));
         try {
-            await workspace.apply({ rules: [], ops: [{ type: 'set_image_alts', items: decisions }], styles: [], edits: [] }, 'Texto alternativo das imagens',
+            const result = await workspace.apply({ rules: [], ops: [{ type: 'set_image_alts', items: decisions }], styles: [], edits: [] }, 'Texto alternativo das imagens',
                 [`Texto alternativo: ${decisions.length} ${decisions.length === 1 ? 'imagem' : 'imagens'}`]);
+            if (result.status === 'invalid') { setMessage(`Não foi possível guardar: ${result.errors.join('; ')}`); setPhase('idle'); return; }
             const saved = new Set(decisions.map((d) => d.id));
             setItems((cur) => cur.map((it) => saved.has(it.id) ? { ...it, alt: it.draftDecorative ? '' : it.draftAlt.trim(), decorative: it.draftDecorative, draftAlt: it.draftDecorative ? '' : it.draftAlt.trim(), mixed: false } : it));
             setMessage(`${decisions.length} ${decisions.length === 1 ? 'imagem guardada' : 'imagens guardadas'}.`);

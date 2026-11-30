@@ -214,3 +214,24 @@ test('repor: se ler o que repor falha, nada muda; sem ficheiros de reposição n
     expect(state.html).toBe(BOOK);
     expect(log).not.toContain('commit:reset');
 });
+
+test('aplicar: o que se escreve enquanto as versões se guardam não é substituído', async () => {
+    const { tx, css, log, state } = setup();
+    const pending = tx.apply(htmlPlan, 'x', css);
+    state.html = BOOK + '<p>escrito entretanto</p>';
+    expect((await pending).status).toBe('invalid');
+    expect(state.html).toContain('escrito entretanto');
+    expect(log.some((l) => l.startsWith('commit'))).toBe(false);
+});
+
+test('as etiquetas que a transação põe são as que a limpeza reconhece como versões da IA', async () => {
+    const { isAiVersionLabel } = await import('../../../../shared/ai-contract.js');
+    const { tx, css, log } = setup();
+    await tx.apply(both, 'faz', css);
+    const change = { id: '1', request: 'faz', htmlFile: 'content_antes.html.gz', restoreHtmlFile: 'content_antes.html.gz' };
+    await tx.revert(change, css);
+    await tx.restore(change, css);
+    const labels = log.filter((l) => /^(labelHtml|saveCss):/.test(l)).map((l) => l.slice(l.indexOf('Antes de')));
+    expect(new Set(labels.map((l) => l.split(':')[0])).size).toBe(3);
+    expect(labels.every(isAiVersionLabel)).toBe(true);
+});

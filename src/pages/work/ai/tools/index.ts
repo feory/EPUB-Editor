@@ -1,4 +1,4 @@
-// O registo das ferramentas do assistente. Acrescentar uma = um módulo novo aqui + o seu schema em server/routes/ai.js
+// O registo das ferramentas do assistente. Acrescentar uma = um módulo novo aqui + a sua entrada em shared/ai-contract.js
 // (server/ai-contract.test.js falha se os nomes divergirem).
 import type { AiTool } from './aiTool';
 import { surveyBookTool } from './surveyBook';

@@ -1,5 +1,5 @@
 // Uma ferramenta do assistente: o que o modelo pode pedir ao editor. Cada uma é um módulo com esta interface; `runAgent` só
-// as despacha por nome (ver index.ts). O schema que o modelo vê vive no servidor (server/routes/ai.js); server/ai-contract.test.js
+// as despacha por nome (ver index.ts). O schema que o modelo vê vive em shared/ai-contract.js; server/ai-contract.test.js
 // garante que os nomes são os mesmos dos dois lados.
 import type { BookRule, RuleReport } from '../../../../utils/book-rules';
 import type { PlannedStyle, PlannedEdit } from '../../../../utils/book-styles';

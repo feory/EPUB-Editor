@@ -6,6 +6,7 @@
 import type { AiChange } from '../../../api/ebooks-api';
 import type { ValidationDigest, ValidationKind } from '../../../utils/validation-digest';
 import type { AiPlanInput } from './aiPlan';
+import type { ApplyResult } from './aiTransaction';
 import type { PublicationFacts } from './publicationChecklist';
 import type { RuleBlock, SelectedBlocks } from './aiSelection';
 import type { PageListAudit } from '../../../services/page-list/audit';
@@ -21,8 +22,8 @@ export interface AiWorkspace {
     css(): string;
     language(): string;
     readOnly(): boolean;
-    /** Aplica um plano (HTML + CSS juntos, ou nada). Devolve quando acabou; rejeita se não conseguiu gravar a versão anterior. */
-    apply(plan: AiPlanInput, request: string, summary?: string[]): Promise<unknown>;
+    /** Aplica um plano (HTML + CSS juntos, ou nada) e diz o que aconteceu; rejeita se não conseguiu gravar a versão anterior. */
+    apply(plan: AiPlanInput, request: string, summary?: string[]): Promise<ApplyResult>;
     /** O registo das alterações da IA no livro, mais recentes primeiro. */
     changes(): Promise<AiChange[]>;
     /** Repõe o livro como estava antes de uma alteração (revert) ou como estava quando foi revertida (restore). Devolvem se conseguiram. */

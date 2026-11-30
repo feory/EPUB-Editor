@@ -2,7 +2,7 @@
 // O que se guarda é a conversa em TEXTO: as chamadas às ferramentas (resumo do livro, simulações) ficam de fora — o modelo volta a
 // pedi-las se precisar — e isso também poupa tokens, porque o histórico é reenviado a cada pedido.
 import type { AgentMessage } from './aiAgent';
-import type { AiLine } from './useAiAssistant';
+import type { AiLine } from './conversation';
 
 const VERSION = 1;
 const MAX_LINES = 60;
