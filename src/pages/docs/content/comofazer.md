@@ -160,7 +160,7 @@ O texto alternativo descreve a imagem para quem usa leitor de ecrã.
 2. Com o painel aberto, clica na imagem. O painel passa a mostrar as opções da imagem.
 3. Escreve a descrição em **Texto alternativo** e carrega em Enter (ou clica fora do campo) para gravar.
 
-Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que faltam, usa o ícone da imagem no painel do assistente (ver o [guia do assistente](doc:assistente)).
+Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que faltam, usa o ícone da imagem na janela do assistente (ver o [guia do assistente](doc:assistente)).
 
 ## 26. Fazer uma nota de rodapé
 
@@ -237,7 +237,7 @@ Pergunta ao assistente: *«O livro está pronto?»* Ele verifica os dados do liv
 
 Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 
-1. Carrega em **IA** na barra de formatação.
+1. Abre o assistente (botão redondo no canto inferior direito).
 2. Escreve o que queres, por exemplo *«Troca "Sr." por "Senhor" em todo o livro.»*
 3. Lê a proposta e carrega em **Aplicar**.
 
@@ -249,7 +249,7 @@ Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 
 ## 38. Desfazer uma alteração feita pela IA
 
-1. No painel do assistente, carrega no ícone do relógio (**Alterações da IA**).
+1. Na janela do assistente, carrega no ícone do relógio (**Alterações da IA**).
 2. Na alteração, carrega em **Reverter** e confirma.
 3. Se mudares de ideias, carrega em **Repor**.
 

@@ -1,7 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Trash2, Check, ImageIcon, MessageSquare, History, Download, ExternalLink } from 'lucide-react';
-import { PanelResizeHandle } from './PanelResizeHandle';
-import { useEditorFrame } from '../hooks/useEditorFrame';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import type { useAltReview } from '../ai/useAltReview';
 import { AltReview } from './AltReview';
@@ -80,8 +78,7 @@ async function openReport(text: string, isbn: string) {
 
 const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
 
-export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; alt: Alt; changes: Changes; isbn: string; readOnly: boolean; onClose: () => void; width: number; onResize: (w: number) => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, alt, changes, isbn, readOnly, onClose, width, onResize }) => {
-    const frame = useEditorFrame();
+export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; alt: Alt; changes: Changes; isbn: string; readOnly: boolean; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, alt, changes, isbn, readOnly, onClose }) => {
     const [text, setText] = useState('');
     const [view, setView] = useState<View>('chat');
     // ↑/↓ recuperam os pedidos anteriores; `recall` = quantos para trás (null = o rascunho, guardado em `draft`).
@@ -114,8 +111,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     };
 
     return (
-        <aside data-ai-sidebar style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
-            <PanelResizeHandle width={width} onResize={onResize} />
+        <aside data-ai-sidebar aria-label="Assistente de IA" className="fixed right-6 bottom-6 w-[420px] max-w-[calc(100vw-3rem)] h-[620px] max-h-[calc(100vh-var(--wp-header-h,57px)-2.5rem)] bg-surface rounded-2xl border border-border shadow-2xl overflow-hidden flex flex-col z-50">
             <div className="flex items-center justify-between px-5 py-3 border-b border-border">
                 <span className="text-sm font-bold text-slate-700">{TITLES[view]}</span>
                 <div className="flex gap-1">

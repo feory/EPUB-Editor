@@ -8,7 +8,7 @@ O assistente é um ajudante que vive dentro do editor. Tu dizes-lhe, por palavra
 
 ## 1. Como abrir e usar
 
-1. No editor, carrega no botão **IA** (na barra por cima do texto). Abre-se um painel do lado direito.
+1. No editor, carrega no botão redondo do **assistente** (canto inferior direito). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo.
 2. Escreve o que queres numa frase normal, como falarias com um colega. Carrega em **Enter** para enviar.
 3. O assistente responde e, se o pedido implicar alterações, aparece uma caixa **Proposta** com o resumo do que vai mudar.
 4. Lê a proposta. Se estiver bem, carrega em **Aplicar**. Se não, em **Descartar** (nada acontece).
@@ -24,18 +24,18 @@ Há alterações que não têm exemplo desenhado (trocar texto, tipografia, mexe
 
 ### Pequenos atalhos
 
-- Enquanto trabalha, o painel diz o que está a fazer («A ler o livro…», «A comparar os estilos com o PDF…») e há um botão **Parar** que cancela o pedido.
+- Enquanto trabalha, a janela diz o que está a fazer («A ler o livro…», «A comparar os estilos com o PDF…») e há um botão **Parar** que cancela o pedido.
 - Na caixa de escrita, **↑** (no início do texto) e **↓** (no fim) percorrem os pedidos anteriores. Se um pedido falhar, o texto volta à caixa e não tens de o escrever de novo.
 - As respostas podem trazer botões azuis. **Cap. 12 ▸** leva o editor ao capítulo (e ao bloco) citado. **p. 79 ▸** abre o PDF de impressão nessa página **e** leva o editor ao mesmo ponto. Se o livro não tiver o marcador dessa página, só o PDF se move.
 
-Os ícones no topo do painel:
+Os ícones no topo da janela:
 
 | Ícone | Para que serve |
 |---|---|
 | Imagem | Texto alternativo das imagens (ver secção 5) |
 | Relógio com seta | **Alterações da IA**: a lista de tudo o que já foi aplicado, com o botão Reverter |
 | Caixote do lixo | Começar uma conversa nova |
-| X | Fechar o painel |
+| X | Fechar a janela |
 
 A conversa fica guardada: se fechares o separador e voltares, ela continua lá. (Uma proposta que ainda não tinhas aplicado perde-se; é só pedir de novo.)
 
@@ -239,7 +239,7 @@ Sem PDF carregado, as secções que dependem dele ficam marcadas como não feita
 
 O texto alternativo é uma frase curta que descreve a imagem para quem não a consegue ver (leitores de ecrã). É importante para a acessibilidade.
 
-1. Carrega no ícone da **imagem** no topo do painel.
+1. Carrega no ícone da **imagem** no topo da janela do assistente.
 2. Vês todas as imagens do livro, com o texto atual (ou «sem texto»).
 3. Podes escrever tu o texto, marcar a imagem como **Decorativa** (não precisa de descrição) ou carregar em **Gerar** para a IA sugerir um texto.
 4. Para as imagens todas de uma vez: **Gerar com IA as N sem texto**. O assistente pede confirmação e diz quantas imagens vão ser enviadas.

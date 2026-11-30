@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ebooksApi } from '../api/ebooks-api';
-import { Loader2 } from 'lucide-react';
+import { Loader2, MessageSquare } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
@@ -169,6 +169,7 @@ export function WorkPage() {
     setPanelWidth(w);
     localStorage.setItem('wp-panel-width', String(w));
   }, []);
+  const [aiOpen, setAiOpen] = useState(false); // janela de conversa flutuante: independente dos painéis laterais
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showCompressImages, setShowCompressImages] = useState(false);
@@ -465,7 +466,7 @@ export function WorkPage() {
   const workspace = useAiWorkspace({ isbn, work, css: aiCss });
   const ai = useAiAssistant({ isbn, userId: user?.id, workspace, selected: selectedBlock });
   const altReview = useAltReview({ isbn, workspace });
-  const aiChanges = useAiChanges({ isbn, enabled: sidebars.showAiSidebar, revert: async (change) => {
+  const aiChanges = useAiChanges({ isbn, enabled: aiOpen, revert: async (change) => {
     const ok = await workspace.revert(change);
     if (ok) ai.noteReverted(change.request); // o modelo tem de saber que a alteração foi revertida
     return ok;
@@ -600,7 +601,6 @@ export function WorkPage() {
                 onToggleFocusMode={handleToggleFocusMode}
                 isFocusMode={isFocusMode}
                 onTogglePrintPdf={() => panels.toggle('printPdf')}
-                onToggleAi={() => panels.toggle('ai')}
                 showPrintPdfPanel={sidebars.showPrintPdfSidebar}
                 onToggleFreeMode={toggleFreeMode}
                 freeMode={freeMode}
@@ -612,8 +612,8 @@ export function WorkPage() {
                 textPanelOpen={sidebars.showTextSidebar}
                 onBlockChange={setBlockInfo}
                 onSelectedBlock={setSelectedBlock}
-                aiScope={sidebars.showAiSidebar && !!ai.scoped}
-                aiOpen={sidebars.showAiSidebar}
+                aiScope={aiOpen && !!ai.scoped}
+                aiOpen={aiOpen}
                 htmlContent={work.htmlContent}
                 setHtmlContent={work.setHtmlContent}
                 activeChapterIndex={work.activeChapterIndex}
@@ -691,8 +691,17 @@ export function WorkPage() {
         />
       )}
 
-      {sidebars.showAiSidebar && (
-        <AiSidebar ai={ai} alt={altReview} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} changes={aiChanges} isbn={isbn ?? ''} readOnly={work.readOnly} onClose={() => sidebars.setShowAiSidebar(false)} width={panelWidth} onResize={handlePanelResize} />
+      {aiOpen && (
+        <AiSidebar ai={ai} alt={altReview} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} changes={aiChanges} isbn={isbn ?? ''} readOnly={work.readOnly} onClose={() => setAiOpen(false)} />
+      )}
+      {!aiOpen && (
+        <button
+          onClick={() => setAiOpen(true)}
+          title="Assistente de IA" aria-label="Assistente de IA"
+          className="fixed bottom-6 right-6 z-50 h-14 w-14 flex items-center justify-center rounded-full bg-slate-700 hover:bg-slate-800 text-white shadow-lg transition-colors"
+        >
+          <MessageSquare size={22} />
+        </button>
       )}
 
       {sidebars.showTextSidebar && (

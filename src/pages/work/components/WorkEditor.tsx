@@ -87,7 +87,6 @@ interface WorkEditorProps {
     onToggleFocusMode?: () => void;
     isFocusMode?: boolean;
     onTogglePrintPdf?: () => void;
-    onToggleAi?: () => void;
     showPrintPdfPanel?: boolean;
     onToggleFreeMode?: () => void;
     freeMode?: boolean;                             // modo livre: o PDF e o editor não se acompanham
@@ -188,7 +187,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, onToggleFocusMode, isFocusMode, onTogglePrintPdf, onToggleAi, showPrintPdfPanel, onToggleFreeMode, freeMode, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiScope, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, onToggleFocusMode, isFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiScope, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -197,7 +196,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     const ebookLabel = `${isbn ?? ''}${title ? ` - ${title}` : ''}`;
     const live = useLive({
         htmlContent, setHtmlContent, grammarCache, onGrammarCheck, onImageUploaded, onVisiblePageChange,
-        onToggleFocusMode, onTogglePrintPdf, onToggleAi, showPrintPdfPanel, onToggleFreeMode, freeMode, ebookLabel, chapters, activeChapterIndex,
+        onToggleFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, ebookLabel, chapters, activeChapterIndex,
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiScope, aiOpen, readOnly,
     });
     const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getSubtitles: getIndiceSubtitles, onLink: onLinkIndiceEntry });
@@ -221,7 +220,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         if (!aiOpen) return;
         const onDown = (e: MouseEvent) => {
             const t = e.target as Element | null;
-            if (!t || !t.isConnected || editorRef.current?.getContainer()?.contains(t) || t.closest('.tox, [role="dialog"], [data-ai-sidebar] :is(textarea, input, select, button, a)')) return; // controlos do chat (escrever, enviar, ×) mantêm o âmbito
+            if (!t || !t.isConnected || editorRef.current?.getContainer()?.contains(t) || t.closest('.tox, [role="dialog"], aside.fixed:not([data-ai-sidebar]), [data-ai-sidebar] :is(textarea, input, select, button, a)')) return; // controlos do chat (escrever, enviar, ×) e painéis laterais mantêm o âmbito
             editorRef.current?.dispatch('aiclearselection');
         };
         document.addEventListener('mousedown', onDown);

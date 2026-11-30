@@ -30,7 +30,6 @@ export interface SetupLive {
     ebookLabel: string;                             // título do ebook no canto direito da barra de estado
     onToggleFocusMode?: () => void;
     onTogglePrintPdf?: () => void;
-    onToggleAi?: () => void;
     showPrintPdfPanel?: boolean;                    // painel de PDF aberto → botão "Ver PDF" ativo
     onToggleFreeMode?: () => void;
     freeMode?: boolean;                             // modo livre ligado → botão "Modo livre" ativo
@@ -702,10 +701,6 @@ export function createEditorSetup(deps: SetupDeps) {
             }))),
         });
 
-        editor.ui.registry.addButton('aiassistant', {
-            text: 'IA', tooltip: 'Assistente de IA',
-            onAction: () => live.current.onToggleAi?.(),
-        });
         editor.ui.registry.addToggleButton('pdfview', {
             icon: 'document-properties', tooltip: 'Ver PDF',
             onAction: () => live.current.onTogglePrintPdf?.(),
