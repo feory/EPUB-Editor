@@ -54,3 +54,24 @@ export function markRestored(isbn, id) {
 }
 
 export const hasHistoryFile = (isbn, filename) => existsSync(join(DATA_DIR, isbn, 'history', filename));
+
+const PAIRS = [['htmlFile', 'cssFile'], ['restoreHtmlFile', 'restoreCssFile']];
+
+/** Os ficheiros das alterações aplicadas (ou revertidas) desde `since`: a limpeza ainda não os apaga, mesmo que o ficheiro seja antigo. */
+export const filesInUseSince = (isbn, since) => read(isbn)
+  .filter((e) => Date.parse(e.revertedAt ?? e.at) >= since)
+  .flatMap((e) => PAIRS.flat().map((k) => e[k]).filter(Boolean));
+
+/** Depois da limpeza: sem uma das versões, o Reverter (ou o Repor) deixa de se oferecer — repor só metade enganava. A entrada fica no registo. */
+export function dropMissingFiles(isbn) {
+  const entries = read(isbn);
+  let changed = false;
+  for (const entry of entries) {
+    for (const pair of PAIRS) {
+      if (!pair.some((k) => entry[k] && !hasHistoryFile(isbn, entry[k]))) continue;
+      for (const k of pair) delete entry[k];
+      changed = true;
+    }
+  }
+  if (changed) write(isbn, entries);
+}

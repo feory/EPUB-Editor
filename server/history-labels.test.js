@@ -5,7 +5,8 @@ import { join } from 'path';
 process.env.JWT_SECRET ??= 'test-secret';
 const { DATA_DIR } = await import('./config.js');
 const { readLabels, setLabel } = await import('./history-labels.js');
-const { purgeOldExceptNewest } = await import('./scheduled-cleanup.js');
+const { purgeOldExceptNewest, runHistoryCleanup } = await import('./scheduled-cleanup.js');
+const { addChange, listChanges } = await import('./ai-changes.js');
 
 const isbn = `test-labels-${process.pid}`;
 const dir = join(DATA_DIR, isbn, 'history');
@@ -32,4 +33,33 @@ test('limpeza: apaga versões velhas, mas poupa a mais recente e as marcadas', a
   expect(existsSync(join(dir, 'content_2.html.gz'))).toBe(true);
   expect(existsSync(join(dir, 'content_4.html.gz'))).toBe(true);
   expect(existsSync(join(dir, 'content_1.html.gz'))).toBe(false);
+});
+
+test('limpeza: as versões velhas da IA saem (texto e estilos) e o registo deixa de as oferecer; as recentes e as do utilizador ficam', async () => {
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const old = Date.now() / 1000 - 30 * 24 * 3600;
+  const make = (f, label) => { writeFileSync(join(dir, f), 'x'); utimesSync(join(dir, f), old, old); if (label) setLabel(isbn, f, label); };
+  make('content_ia.html.gz', 'Antes de IA: aspas');
+  make('style_ia.css', 'Antes de IA: aspas');
+  make('content_marca.html.gz', 'Antes da revisão');
+  make('content_recente.html.gz', 'Antes de IA: hoje'); // ficheiro antigo, alteração de hoje
+  make('style_zz.css', 'Antes de IA: último'); // o mais recente de cada tipo fica sempre
+  utimesSync(join(dir, 'style_zz.css'), old + 60, old + 60);
+  writeFileSync(join(dir, 'content_novo.html.gz'), 'x');
+  expect(setLabel(isbn, 'content_marca.html.gz', 'Antes de IA: outra')).toBe('Antes da revisão'); // a IA não rouba a marca
+  addChange(isbn, { by: 'a', request: 'recente', lines: [], htmlFile: 'content_recente.html.gz' });
+  const file = join(DATA_DIR, isbn, 'ai-changes.json');
+  const entries = JSON.parse(await Bun.file(file).text());
+  entries.unshift({ id: 'velha', at: new Date(old * 1000).toISOString(), by: 'a', request: 'aspas', lines: [], htmlFile: 'content_ia.html.gz', cssFile: 'style_ia.css' });
+  writeFileSync(file, JSON.stringify(entries));
+
+  await runHistoryCleanup(7);
+
+  expect(['content_ia.html.gz', 'style_ia.css'].filter((f) => existsSync(join(dir, f)))).toEqual([]);
+  for (const f of ['content_marca.html.gz', 'content_recente.html.gz', 'style_zz.css', 'content_novo.html.gz']) expect(existsSync(join(dir, f))).toBe(true);
+  expect(Object.keys(readLabels(isbn))).not.toContain('content_ia.html.gz');
+  const [recent, stale] = listChanges(isbn);
+  expect(recent.htmlFile).toBe('content_recente.html.gz');
+  expect(stale.htmlFile ?? stale.cssFile).toBeUndefined();
 });

@@ -6,6 +6,8 @@ import type { AiWorkspace } from './aiWorkspace';
 import { aiErrorMessage } from './aiError';
 import { applyStylePlan } from '../../../utils/book-styles';
 import { chatKey, compactHistory, loadChat, saveChat } from './chatStore';
+import { changeAction } from './tools/revertChange';
+import type { AiChange } from '../../../api/ebooks-api';
 
 export interface AiLine { role: 'user' | 'assistant'; text: string }
 
@@ -26,6 +28,7 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
     const [proposal, setProposal] = useState<AgentResult['proposal']>(null);
     // O relatório preparado (texto) fica disponível até pedir outro ou limpar a conversa; não se guarda ao recarregar a página.
     const [report, setReport] = useState<string | null>(null);
+    const [pendingRevert, setPendingRevert] = useState<AiChange | null>(null); // à espera de Confirmar
     const [suggestions, setSuggestions] = useState<AgentResult['suggestions']>([]); // botões do passo seguinte, até ao pedido seguinte
     const [busy, setBusy] = useState(false);
     const [step, setStep] = useState(''); // o que o assistente está a fazer (vazio = nada em especial)
@@ -45,7 +48,7 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
         const block = only ? workspace.locate(only) : null;
         if (only && !block) { setError('Não encontrei os blocos selecionados no livro. Seleciona-os de novo no editor ou tira o âmbito (×).'); return false; }
         setLines((l) => [...l, { role: 'user', text: request.current }]);
-        setProposal(null); setSuggestions([]); setError(''); setBusy(true);
+        setProposal(null); setPendingRevert(null); setSuggestions([]); setError(''); setBusy(true);
         const abort = controller.current = new AbortController();
         try {
             const result = await runAgent({
@@ -59,6 +62,7 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
             history.current = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
             setLines((l) => [...l, { role: 'assistant', text: result.text || '(sem resposta)' }]);
             setProposal(result.proposal);
+            setPendingRevert(result.revert);
             if (result.report) setReport(result.report);
             setSuggestions(result.suggestions);
             return true;
@@ -92,17 +96,27 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
         return null;
     }, [proposal, workspace]);
 
-    /** Depois de o utilizador reverter uma alteração no registo, o modelo tem de saber (senão julga que ainda está aplicada). */
-    const noteReverted = useCallback((reverted: string) => {
-        history.current = [...history.current, { role: 'user', content: `[Sistema: o utilizador REVERTEU a alteração "${reverted}". O livro e os estilos voltaram ao estado anterior a ela.]` }];
-        persist();
-    }, [persist]);
+    /** O utilizador confirma reverter (ou repor). O modelo tem de o saber (senão julga o livro como estava). */
+    const confirmRevert = useCallback(async () => {
+        if (!pendingRevert) return;
+        const reverting = changeAction(pendingRevert) === 'reverter';
+        setBusy(true); setError('');
+        if (await (reverting ? workspace.revert(pendingRevert) : workspace.restore(pendingRevert))) {
+            history.current = [...history.current, { role: 'user', content: reverting
+                ? `[Sistema: o utilizador REVERTEU a alteração "${pendingRevert.request}". O livro e os estilos voltaram ao estado anterior a ela.]`
+                : `[Sistema: o utilizador REPÔS a alteração "${pendingRevert.request}": volta a estar aplicada.]` }];
+            setLines((l) => [...l, { role: 'assistant', text: reverting ? 'Alteração revertida.' : 'Alteração reposta.' }]);
+            setPendingRevert(null); setProposal(null); // uma proposta calculada antes já não vale
+        } else setError(reverting ? 'Não foi possível reverter.' : 'Não foi possível repor.');
+        setBusy(false);
+    }, [pendingRevert, workspace]);
+    const cancelRevert = useCallback(() => setPendingRevert(null), []);
 
     const discard = useCallback(() => {
         if (proposal) history.current = [...history.current, discardedNote()];
         setProposal(null);
     }, [proposal]);
-    const reset = useCallback(() => { history.current = []; setLines([]); setProposal(null); setReport(null); setSuggestions([]); setError(''); }, []); // o efeito apaga o que estava guardado
+    const reset = useCallback(() => { history.current = []; setLines([]); setProposal(null); setReport(null); setPendingRevert(null); setSuggestions([]); setError(''); }, []); // o efeito apaga o que estava guardado
 
     /** O CSS do livro antes e depois da proposta (para o exemplo visual): calculado uma vez por proposta, não a cada render. */
     const previewCss = useMemo(() => {
@@ -111,5 +125,5 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
         return { before, after: applyStylePlan(before, proposal.styles, proposal.edits, proposal.removals).css };
     }, [proposal, workspace]);
 
-    return { lines, proposal, previewCss, report, suggestions, busy, step, error, scoped, send, stop, apply, discard, renameStyle, noteReverted, reset };
+    return { lines, proposal, previewCss, report, suggestions, busy, step, error, scoped, send, stop, apply, discard, renameStyle, pendingRevert, confirmRevert, cancelRevert, reset };
 }

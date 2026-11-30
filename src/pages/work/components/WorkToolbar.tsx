@@ -36,11 +36,14 @@ interface WorkToolbarProps {
   onLinkIndiceEntries: () => void;
   onFormatIndex: () => void;
   readOnly?: boolean;
+  /** Distância (px) do limite direito do editor à janela quando o <main> reserva o painel à direita; sem isto o editor está centrado. */
+  editorRightInset?: number;
 }
 
 const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
   isLoading, htmlContent, lastSaved,
   onSave, onFetchHistory, onValidate, onValidateEpub, onValidateAccessibility, onValidateLinks, onPreview, onExport, onFileSelect, onToggleGrammar, grammarAvailable, onToggleImageGallery, onToggleComments, unresolvedCommentsCount, onOpenCompare, onShowShortcuts, onShowStats, onShowStyleEditor, onShowFonts, onCleanIndex, onConversions, onCompressImages, onEditToc, onUpdatePageList, onLinkIndiceEntries, onFormatIndex,
+  editorRightInset,
   readOnly
 }) => {
   const navigate = useNavigate();
@@ -378,9 +381,9 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({
         </div>
       </div>
 
-      {/* Avisos (partilhas e comentários) — o mesmo sino da Home, na mesma posição: a Home tem o contentor de 80rem (max-w-7xl),
-          px-6, e o avatar (36px + 8px de espaço) à direita do sino. */}
-      <div className="absolute top-1/2 -translate-y-1/2" style={{ right: 'calc(max(0px, (100vw - 80rem) / 2) + 4.25rem)' }}>
+      {/* Avisos (partilhas e comentários) — alinhados com o limite direito do editor (o espelho da seta à esquerda). Com o painel
+          reservado nunca passa para cima dos botões do centro (50vw - 360px). */}
+      <div className="absolute top-1/2 -translate-y-1/2" style={{ right: editorRightInset ? `min(${editorRightInset}px, calc(50vw - 360px))` : 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem)' }}>
         <NotificationsBell onOpenEbook={(isbn) => navigate(`/work/${isbn}`)} />
       </div>
     </nav>

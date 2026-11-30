@@ -25,7 +25,7 @@ export const AiLauncher: React.FC<{ onOpen: () => void; onPrompt: (prompt: strin
             <button
                 onClick={onOpen}
                 onContextMenu={(e) => { e.preventDefault(); e.currentTarget.focus(); setMenu(true); }}
-                title="Assistente de IA (botão direito: pedidos frequentes)" aria-label="Assistente de IA" aria-haspopup="menu"
+                title="Bruno (botão direito: pedidos frequentes)" aria-label="Bruno" aria-haspopup="menu"
                 className="h-14 w-14 flex items-center justify-center rounded-full bg-slate-700 hover:bg-slate-800 text-white shadow-lg transition-colors"
             >
                 <Bot size={26} />

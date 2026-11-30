@@ -160,7 +160,7 @@ O texto alternativo descreve a imagem para quem usa leitor de ecrã.
 2. Com o painel aberto, clica na imagem. O painel passa a mostrar as opções da imagem.
 3. Escreve a descrição em **Texto alternativo** e carrega em Enter (ou clica fora do campo) para gravar.
 
-Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que faltam, usa o ícone da imagem na janela do assistente (ver o [guia do assistente](doc:assistente)).
+Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que faltam, usa o separador **Texto alternativo** da **Galeria** (ver o [guia do assistente](doc:assistente)).
 
 ## 26. Fazer uma nota de rodapé
 
@@ -203,7 +203,7 @@ Antes de substituir, compara com **Ferramentas** → **Comparação** se não ti
 1. Abre **Ferramentas** → **Histórico**.
 2. Na versão, carrega no ícone da etiqueta e dá-lhe um nome.
 
-As versões marcadas nunca são apagadas pela limpeza automática.
+As versões marcadas nunca são apagadas pela limpeza automática. As que o Bruno cria («Antes de IA…») são apagadas ao fim do prazo, e a partir daí essa alteração já não se pode reverter; para guardar uma, muda-lhe o nome.
 
 ## 31. Comparar o livro com outro ficheiro ou com uma versão antiga
 
@@ -249,9 +249,11 @@ Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 
 ## 38. Desfazer uma alteração feita pela IA
 
-1. Na janela do assistente, carrega no ícone do relógio (**Alterações da IA**).
-2. Na alteração, carrega em **Reverter** e confirma.
-3. Se mudares de ideias, carrega em **Repor**.
+1. Pede ao Bruno: *«Reverte a última alteração.»*
+2. Carrega em **Confirmar**.
+3. Se mudares de ideias, pede-lhe: *«Repõe essa alteração.»*
+
+O texto também se recupera em **Ferramentas → Histórico**, nas versões «Antes de IA».
 
 ## 39. Trabalhar sem distrações
 

@@ -49,10 +49,10 @@ export function buildChecklist(facts: PublicationFacts, validations: { kind: Val
         : missingRec.length ? { item: 'Metadados', estado: 'aviso', detalhe: `recomendados em falta: ${missingRec.join(', ')}`, resolver: 'Home → Editar Metadados' } : { item: 'Metadados', estado: 'ok' });
     items.push(facts.hasCover ? { item: 'Capa', estado: 'ok' } : { item: 'Capa', estado: 'falta', resolver: 'Home → Editar Metadados (capa)' });
     items.push(facts.images.total === 0 ? { item: 'Texto alternativo das imagens', estado: 'info', detalhe: 'o livro não tem imagens' }
-        : facts.images.withoutAlt ? { item: 'Texto alternativo das imagens', estado: 'falta', detalhe: `${facts.images.withoutAlt} de ${facts.images.total} imagens sem texto`, resolver: 'painel da IA → ícone da galeria (texto alternativo)' } : { item: 'Texto alternativo das imagens', estado: 'ok', detalhe: `${facts.images.total} imagens` });
+        : facts.images.withoutAlt ? { item: 'Texto alternativo das imagens', estado: 'falta', detalhe: `${facts.images.withoutAlt} de ${facts.images.total} imagens sem texto`, resolver: 'Galeria → separador Texto alternativo' } : { item: 'Texto alternativo das imagens', estado: 'ok', detalhe: `${facts.images.total} imagens` });
     const unlinked = Math.max(0, facts.indice.linkable - facts.indice.linked);
     items.push(!facts.indice.exists ? { item: 'Índice', estado: 'info', detalhe: 'o livro não tem um capítulo Índice' }
-        : unlinked ? { item: 'Índice', estado: 'falta', detalhe: `${unlinked} de ${facts.indice.linkable} entradas por ligar`, resolver: 'Ferramentas → Ligar Índice (ou pedir ao assistente)' } : { item: 'Índice', estado: 'ok' });
+        : unlinked ? { item: 'Índice', estado: 'falta', detalhe: `${unlinked} de ${facts.indice.linkable} entradas por ligar`, resolver: 'Ferramentas → Auxílio → Criação Links Índice (ou pedir ao assistente)' } : { item: 'Índice', estado: 'ok' });
     items.push(facts.pageMarkers ? { item: 'Lista de páginas', estado: 'ok', detalhe: `${facts.pageMarkers} marcadores` } : { item: 'Lista de páginas', estado: 'info', detalhe: 'sem marcadores de página (só é preciso se houver edição impressa)' });
     for (const { kind, digest } of validations) {
         if (!digest) { items.push({ item: NAMES[kind], estado: 'aviso', detalhe: 'não foi possível correr', resolver: FIX[kind] }); continue; }

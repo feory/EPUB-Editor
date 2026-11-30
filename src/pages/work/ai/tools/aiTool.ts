@@ -6,6 +6,7 @@ import type { PlannedStyle, PlannedEdit } from '../../../../utils/book-styles';
 import type { AiWorkspace } from '../aiWorkspace';
 import type { RuleBlock } from '../aiSelection';
 import type { BookOp, OpResult } from '../aiPlan';
+import type { AiChange } from '../../../../api/ebooks-api';
 
 /** A proposta do modelo: o que mudaria no livro, simulado; só se aplica quando o utilizador carrega em Aplicar. */
 export interface Proposal { styles: PlannedStyle[]; edits: PlannedEdit[]; /** Estilos do utilizador a apagar. */ removals: string[]; rules: BookRule[]; ops: BookOp[]; opResults: OpResult[]; reports: RuleReport[] }
@@ -24,6 +25,8 @@ export interface ToolContext {
     propose(proposal: Proposal | null): void;
     /** A ferramenta que prepara um relatório entrega aqui o texto: a interface oferece-o para abrir como página. */
     deliver(report: string): void;
+    /** Pede ao utilizador que confirme reverter (ou repor) esta alteração. */
+    offerRevert(change: AiChange): void;
     /** A ferramenta que encontra algo corrigível oferece aqui o passo seguinte (botão no painel, sem depender do modelo). */
     suggest(suggestion: Suggestion): void;
 }

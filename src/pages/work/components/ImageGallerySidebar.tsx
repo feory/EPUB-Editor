@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { VirtuosoGrid } from 'react-virtuoso';
 import { X, Image as ImageIcon, Upload, Loader2 } from 'lucide-react';
 import type { WorkEditorRef } from './WorkEditor';
@@ -9,6 +9,11 @@ import { ImageCard } from './images/ImageCard';
 import { ImageLightbox } from './images/ImageLightbox';
 import { ImageCropModal } from './images/ImageCropModal';
 import { PanelResizeHandle } from './PanelResizeHandle';
+import { AltReview } from './AltReview';
+import { useAltReview } from '../ai/useAltReview';
+import type { AiWorkspace } from '../ai/aiWorkspace';
+
+export type GalleryTab = 'images' | 'alt';
 
 interface ImageGallerySidebarProps {
     isbn: string;
@@ -18,13 +23,27 @@ interface ImageGallerySidebarProps {
     onContentUpdate: (newHtml: string) => void;
     onGoToImage?: (imageId: string) => boolean;
     refreshKey?: number;
+    workspace: AiWorkspace;
+    readOnly: boolean;
+    tab: GalleryTab;
+    onTabChange: (tab: GalleryTab) => void;
     width: number;
     onResize: (width: number) => void;
 }
 
 const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
-    isbn, htmlContent, onClose, editorRef, onContentUpdate, onGoToImage, refreshKey, width, onResize,
+    isbn, htmlContent, onClose, editorRef, onContentUpdate, onGoToImage, refreshKey, workspace, readOnly, tab, onTabChange, width, onResize,
 }) => {
+    // Estado próprio (não o do assistente): abrir um não descarta os rascunhos do outro.
+    const alt = useAltReview({ isbn, workspace });
+    // Ao entrar no separador (clique, ou atalho do assistente) lê o livro; com rascunhos ou a gerar não os descarta.
+    useEffect(() => {
+        if (tab === 'alt' && alt.phase === 'idle' && alt.dirtyCount === 0) alt.load();
+        // só ao mudar de separador: os rascunhos e a fase não voltam a disparar a leitura
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [tab]);
+    const { cancel: cancelAlt } = alt;
+    useEffect(() => cancelAlt, [cancelAlt]); // fechar a galeria pára a geração: os textos seguintes perdiam-se
     const gallery = useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate, onGoToImage, refreshKey });
 
     const [isDragging, setIsDragging] = useState(false);
@@ -65,6 +84,17 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
                     </button>
                 </div>
 
+                <div role="tablist" className="flex gap-1 px-4 py-2 border-b border-border">
+                    {([['images', 'Imagens'], ['alt', 'Texto alternativo']] as const).map(([id, label]) => (
+                        <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTabChange(id)}
+                            className={`px-3 h-8 rounded-lg text-xs font-bold ${tab === id ? 'bg-slate-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
+                    ))}
+                </div>
+
+                {tab === 'alt' ? (
+                    <div className="flex-1 min-h-0 overflow-y-auto p-5"><AltReview isbn={isbn} alt={alt} readOnly={readOnly} /></div>
+                ) : (
+                    <>
                 <ImageToolbar
                     imagesCount={gallery.images.size}
                     usedCount={gallery.usedImageCount}
@@ -145,6 +175,8 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
                         />
                     )}
                 </div>
+                    </>
+                )}
 
                 {(isDragging || gallery.isUploading) && (
                     <div className="absolute inset-0 z-50 p-4 bg-white/90 backdrop-blur-sm flex items-center justify-center pointer-events-none">

@@ -31,10 +31,8 @@ import { TextSidebar } from './work/components/TextSidebar';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
 import { AiLauncher } from './work/components/AiLauncher';
 import { useAiAssistant } from './work/ai/useAiAssistant';
-import { useAltReview } from './work/ai/useAltReview';
 import { useAiWorkspace } from './work/ai/useAiWorkspace';
 import type { SelectedBlocks } from './work/ai/aiSelection';
-import { useAiChanges } from './work/ai/useAiChanges';
 import type { BlockInfo } from './work/editor/blockEditing';
 import { useBookCss } from './work/hooks/useBookCss';
 import { useStyleCatalogue } from './work/hooks/useStyleCatalogue';
@@ -45,7 +43,8 @@ import { useCommentEditorSync } from './work/hooks/useCommentEditorSync';
 import { useAuth } from '../context/AuthContext';
 import { ValidationSidebar } from './work/components/ValidationSidebar';
 import type { IssueTarget } from './work/components/ValidationContent';
-import { ImageGallerySidebar } from './work/components/ImageGallerySidebar';
+import { ImageGallerySidebar, type GalleryTab } from './work/components/ImageGallerySidebar';
+import type { AppPlace } from './work/ai/aiLinks';
 import { DiffSidebar } from './work/components/DiffSidebar';
 import { PrintPdfSidebar } from './work/components/PrintPdfSidebar';
 import { useDiffComparison } from './work/hooks/useDiffComparison';
@@ -171,6 +170,7 @@ export function WorkPage() {
     localStorage.setItem('wp-panel-width', String(w));
   }, []);
   const [aiOpen, setAiOpen] = useState(false); // janela de conversa flutuante: independente dos painéis laterais
+  const [galleryTab, setGalleryTab] = useState<GalleryTab>('images');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [showStats, setShowStats] = useState(false);
   const [showCompressImages, setShowCompressImages] = useState(false);
@@ -385,6 +385,35 @@ export function WorkPage() {
     if (!sidebars.showPrintPdfSidebar) panels.open('printPdf');
     setPdfJump({ ...page, n: (pdfJump?.n ?? 0) + 1 });
   };
+  // Botões com um caminho da app nas respostas do assistente: abre o mesmo que o menu abriria.
+  const handleGoToAiPlace = (place: AppPlace) => {
+    if (place === 'metadata') { window.open('/', '_blank'); return; } // noutro separador, para não sair do livro aberto
+    if (place === 'pdfPanel') { panels.open('printPdf'); return; }
+    if (place === 'preview') { void work.handlePreview(); return; }
+    if (place === 'export') { void work.handleExportEpub(); return; }
+    if (work.readOnly) { showNotification('info', 'Modo leitura — outro utilizador está a editar.'); return; } // como os menus Ferramentas e Validações
+    const open: Record<Exclude<AppPlace, 'metadata' | 'pdfPanel' | 'preview' | 'export'>, () => void> = {
+      alt: () => { setGalleryTab('alt'); panels.open('imageGallery'); },
+      notes: work.handleValidate,
+      links: work.handleValidateLinks,
+      epub: work.handleValidateEpub,
+      ace: work.handleValidateAccessibility,
+      indice: () => setShowIndiceLinks(true),
+      pagelist: () => setShowPagelistUpdate(true),
+      compress: () => setShowCompressImages(true),
+      toc: () => setShowToc(true),
+      conversions: () => setShowConversions(true),
+      stats: () => setShowStats(true),
+      css: () => setShowStyleEditor(true),
+      fonts: () => setShowFonts(true),
+      comments: () => panels.open('comments'),
+      compare: () => { setShowCompare(true); work.refetchHistory(); },
+      history: work.fetchHistory,
+      shortcuts: () => setShowShortcuts(true),
+      grammar: () => { if (grammarAvailable) handleGrammarValidation(); else showNotification('info', 'A revisão gramatical não está disponível.'); },
+    };
+    open[place]();
+  };
   const handleGoToVersionDiffItem = useGoToParagraph(
     editorRef, work.fullHtmlContent, work.activeChapterIndex, work.setActiveChapterIndex,
   );
@@ -466,12 +495,6 @@ export function WorkPage() {
   const aiCss = { get: getCurrentCss, set: (next: string) => editCss(() => next) };
   const workspace = useAiWorkspace({ isbn, work, css: aiCss });
   const ai = useAiAssistant({ isbn, userId: user?.id, workspace, selected: selectedBlock });
-  const altReview = useAltReview({ isbn, workspace });
-  const aiChanges = useAiChanges({ isbn, enabled: aiOpen, revert: async (change) => {
-    const ok = await workspace.revert(change);
-    if (ok) ai.noteReverted(change.request); // o modelo tem de saber que a alteração foi revertida
-    return ok;
-  }, restore: workspace.restore });
 
   const anySidebarOpen = panels.anyOpen;
 
@@ -525,6 +548,7 @@ export function WorkPage() {
           onToggleGrammar={handleGrammarValidation}
           grammarAvailable={grammarAvailable}
           onToggleImageGallery={() => {
+            setGalleryTab('images');
             panels.toggle('imageGallery');
           }}
           onToggleComments={() => panels.toggle('comments')}
@@ -541,6 +565,7 @@ export function WorkPage() {
           onLinkIndiceEntries={() => setShowIndiceLinks(true)}
           onFormatIndex={handleFormatIndex}
           onEditToc={() => setShowToc(true)}
+          editorRightInset={reservePanelSpace ? panelWidth + 20 : undefined}
           readOnly={work.readOnly}
         />
       )}
@@ -693,7 +718,7 @@ export function WorkPage() {
       )}
 
       {aiOpen && (
-        <AiSidebar ai={ai} alt={altReview} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} changes={aiChanges} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
+        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
         // Um pedido frequente é sobre o livro todo (null): o bloco que estivesse selecionado com o chat fechado não o limita.
@@ -804,6 +829,10 @@ export function WorkPage() {
           onContentUpdate={work.setHtmlContent}
           onGoToImage={handleGoToImage}
           refreshKey={galleryRefreshKey}
+          workspace={workspace}
+          readOnly={work.readOnly}
+          tab={galleryTab}
+          onTabChange={setGalleryTab}
           width={panelWidth}
           onResize={handlePanelResize}
         />

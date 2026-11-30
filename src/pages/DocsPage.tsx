@@ -13,7 +13,7 @@ import assistenteMd from './docs/content/assistente.md?raw';
 const DOCS = [
     { id: 'editor', label: 'Funcionalidades do editor', original: editorMd },
     { id: 'comofazer', label: 'Instruções', original: comofazerMd },
-    { id: 'assistente', label: 'Assistente de IA', original: assistenteMd },
+    { id: 'assistente', label: 'Bruno', original: assistenteMd },
 ] as const;
 type DocId = typeof DOCS[number]['id'];
 

@@ -1,4 +1,4 @@
-// O LIVRO ABERTO, visto pela IA: tudo o que o assistente, a revisão de texto alternativo e o registo de alterações precisam do
+// O LIVRO ABERTO, visto pela IA: tudo o que o assistente e a revisão de texto alternativo precisam do
 // editor, numa só interface. O seam tem dois adapters: `useAiWorkspace` (o editor, em produção) e `memoryWorkspace`
 // (testWorkspace.ts, em memória, nos testes). Os métodos leem o livro NA HORA da chamada (nunca uma cópia tirada antes), por
 // isso uma ferramenta que corre depois de uma alteração aplicada já a vê. No modo leitura nada é lido para a IA validar nem se
@@ -23,6 +23,8 @@ export interface AiWorkspace {
     readOnly(): boolean;
     /** Aplica um plano (HTML + CSS juntos, ou nada). Devolve quando acabou; rejeita se não conseguiu gravar a versão anterior. */
     apply(plan: AiPlanInput, request: string, summary?: string[]): Promise<unknown>;
+    /** O registo das alterações da IA no livro, mais recentes primeiro. */
+    changes(): Promise<AiChange[]>;
     /** Repõe o livro como estava antes de uma alteração (revert) ou como estava quando foi revertida (restore). Devolvem se conseguiram. */
     revert(change: AiChange): Promise<boolean>;
     restore(change: AiChange): Promise<boolean>;

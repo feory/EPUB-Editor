@@ -4,6 +4,7 @@ import type { HistoryFile, EpubFile } from '../../../api/ebooks-api';
 import { formatFileSize } from '../../../utils/format';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { isAiVersionLabel } from '../../../../shared/ai-contract.js';
 
 type HistoryTab = 'history' | 'epub';
 
@@ -34,10 +35,11 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
     // Nome de uma versão em edição (inline, sem window.prompt) e filtro "só marcadas".
     const [editing, setEditing] = useState<{ filename: string; value: string } | null>(null);
     const [onlyMarked, setOnlyMarked] = useState(false);
-    const markedCount = files.filter(f => f.label).length;
+    const isMarked = (f: { label?: string }) => !!f.label && !isAiVersionLabel(f.label); // as da IA têm nome mas a limpeza apaga-as
+    const markedCount = files.filter(isMarked).length;
     const saveLabel = () => { if (editing) { onSetLabel(editing.filename, editing.value); setEditing(null); } };
 
-    const currentFiles = activeTab === 'history' ? (onlyMarked ? files.filter(f => f.label) : files) : [];
+    const currentFiles = activeTab === 'history' ? (onlyMarked ? files.filter(isMarked) : files) : [];
 
     // Agrupa por dia (files já vêm ordenados do mais recente); chave = parte da data do timestamp.
     const groups: { date: string; label: string; files: HistoryFile[] }[] = [];

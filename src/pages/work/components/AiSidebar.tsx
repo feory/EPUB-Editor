@@ -1,33 +1,28 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, Trash2, Check, ImageIcon, MessageSquare, History, ExternalLink } from 'lucide-react';
+import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
-import type { useAltReview } from '../ai/useAltReview';
-import { AltReview } from './AltReview';
-import type { useAiChanges } from '../ai/useAiChanges';
-import { ChangesView } from './ChangesView';
+import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
 import { recallStep, recalled } from '../ai/promptHistory';
-import { splitLinks } from '../ai/aiLinks';
+import { splitLinks, type AppPlace } from '../ai/aiLinks';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { reportToHtml } from '../ai/bookReportHtml';
 
 type Ai = ReturnType<typeof useAiAssistant>;
-type Alt = ReturnType<typeof useAltReview>;
-type Changes = ReturnType<typeof useAiChanges>;
 /** Página do PDF de impressão a abrir: `pdf` = posição no ficheiro, `folio` = número impresso. */
 export type PdfTarget = { pdf: number } | { folio: number };
-type View = 'chat' | 'alt' | 'changes';
-const TITLES: Record<View, string> = { chat: 'Assistente', alt: 'Texto alternativo', changes: 'Alterações da IA' };
 
-// O modelo escreve **negrito**, `código` e [[cap:N,bloco:M]], [[pdf:N]] e [[pag:N]] (botões que saltam para o sítio); o painel não é markdown, por isso só se desenham estas marcas.
+// O modelo escreve **negrito**, `código` e [[cap:N,bloco:M]], [[pdf:N]] e [[pag:N]] e caminhos da app (botões que saltam para o sítio); o painel não é markdown, por isso só se desenham estas marcas.
 const LINK_BTN = 'mx-0.5 inline-flex items-center rounded-md bg-surface hover:bg-slate-50 border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-700 align-baseline';
-const inline = (text: string, go?: (chapter: number, block?: number) => void, titles: string[] = [], goPdf?: (page: PdfTarget) => void): React.ReactNode[] =>
+const inline = (text: string, go?: (chapter: number, block?: number) => void, titles: string[] = [], goPdf?: (page: PdfTarget) => void, goPlace?: (place: AppPlace) => void): React.ReactNode[] =>
     splitLinks(text).flatMap((piece, k) => typeof piece === 'string'
         ? piece.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
             part.startsWith('**') ? <strong key={`${k}.${i}`}>{part.slice(2, -2)}</strong>
                 : part.startsWith('`') && part.length > 2 ? <code key={`${k}.${i}`}>{part.slice(1, -1)}</code>
                     : part)
+        : 'place' in piece
+            ? [<button key={`l${k}`} onClick={() => goPlace?.(piece.place)} className={LINK_BTN}>{piece.label} ▸</button>]
         : 'chapter' in piece
             ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter] ?? undefined} className={LINK_BTN}>
                 Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${titles[piece.chapter].replace(/^\[hidden\]/, '').slice(0, 24)}` : ''} ▸</button>]
@@ -70,17 +65,15 @@ async function openReport(text: string, isbn: string) {
 
 const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
 
-export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; alt: Alt; changes: Changes; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, alt, changes, isbn, readOnly, onClearScope, onClose }) => {
+export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, isbn, readOnly, onClearScope, onClose }) => {
     const [text, setText] = useState('');
-    const [view, setView] = useState<View>('chat');
     // ↑/↓ recuperam os pedidos anteriores; `recall` = quantos para trás (null = o rascunho, guardado em `draft`).
     const [recall, setRecall] = useState<number | null>(null);
     const draft = useRef('');
     const [proposalView, setProposalView] = useState<'example' | 'code'>('example');
-    const go = (next: View) => { if (next === 'alt') alt.load(); setView(next); };
     const listRef = useRef<HTMLDivElement>(null);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
-    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.proposal, ai.busy, ai.error]);
+    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
     // Se o pedido não correu (erro, cancelado), o texto volta à caixa para não ter de se reescrever (sem pisar o que entretanto se escreveu).
     const submit = () => { const sent = text; if (sent.trim()) { void ai.send(sent).then((ok) => { if (!ok) setText((now) => now || sent); }); setText(''); setRecall(null); } };
@@ -103,31 +96,21 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     };
 
     return (
-        <aside data-ai-sidebar aria-label="Assistente de IA" className="fixed right-6 bottom-6 w-[420px] max-w-[calc(100vw-3rem)] h-[620px] max-h-[calc(100vh-var(--wp-header-h,57px)-2.5rem)] bg-surface rounded-2xl border border-border shadow-2xl overflow-hidden flex flex-col z-50">
+        <aside data-ai-sidebar aria-label="Bruno" className="fixed right-6 bottom-6 w-[420px] max-w-[calc(100vw-3rem)] h-[620px] max-h-[calc(100vh-var(--wp-header-h,57px)-2.5rem)] bg-surface rounded-2xl border border-border shadow-2xl overflow-hidden flex flex-col z-50">
             <div className="flex items-center justify-between px-5 py-3 border-b border-border">
-                <span className="text-sm font-bold text-slate-700">{TITLES[view]}</span>
+                <span className="text-sm font-bold text-slate-700">Bruno</span>
                 <div className="flex gap-1">
-                    {/* Um botão por cada OUTRA vista: no chat a galeria (texto alternativo) e o registo; fora do chat, o chat. */}
-                    {view !== 'chat' && <button onClick={() => go('chat')} title="Voltar à conversa" aria-label="Voltar à conversa" className={`${ICON} hover:text-text-main`}><MessageSquare size={16} /></button>}
-                    {view !== 'alt' && <button onClick={() => go('alt')} title="Texto alternativo das imagens" aria-label="Texto alternativo das imagens" className={`${ICON} hover:text-text-main`}><ImageIcon size={16} /></button>}
-                    {view !== 'changes' && <button onClick={() => go('changes')} title="Alterações da IA (reverter)" aria-label="Alterações da IA" className={`${ICON} hover:text-text-main`}><History size={16} /></button>}
-                    {view === 'chat' && <button onClick={ai.reset} title="Nova conversa" aria-label="Nova conversa" className={`${ICON} hover:text-text-main`}><Trash2 size={16} /></button>}
+                    <button onClick={ai.reset} title="Nova conversa" aria-label="Nova conversa" className={`${ICON} hover:text-text-main`}><Trash2 size={16} /></button>
                     <button onClick={onClose} aria-label="Fechar" className={`${ICON} hover:text-text-main`}><X size={16} /></button>
                 </div>
             </div>
 
-            {view === 'alt' ? (
-                <div className="flex-1 min-h-0 overflow-y-auto p-5"><AltReview isbn={isbn} alt={alt} readOnly={readOnly} /></div>
-            ) : view === 'changes' ? (
-                <div className="flex-1 min-h-0 overflow-y-auto p-5"><ChangesView changes={changes} readOnly={readOnly} /></div>
-            ) : (
-                <>
             <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3 text-sm">
                 {ai.lines.length === 0 && (
                     <p className="text-text-muted">O que posso ajudar?</p>
                 )}
                 {ai.lines.map((l, i) => (
-                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : inline(l.text, onGoTo, chapterTitles, onGoToPdf)}</div>
+                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>
                 ))}
                 {ai.busy && <p className="text-text-muted flex items-center gap-2">{ai.step || 'A trabalhar…'} <button onClick={ai.stop} className="px-2 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Parar</button></p>}
                 {ai.error && <p className="text-rose-600">{ai.error}</p>}
@@ -146,6 +129,18 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                         <p className="text-xs text-slate-600"><span className="font-semibold">Relatório pronto</span> ({ai.report.split('\n').length} linhas)</p>
                         <div className="flex gap-2">
                             <button onClick={() => void openReport(ai.report!, isbn)} className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold"><ExternalLink size={14} />Abrir página</button>
+                        </div>
+                    </div>
+                )}
+
+                {ai.pendingRevert && (
+                    <div className="rounded-xl border border-border p-3 flex flex-col gap-2">
+                        <p className="font-bold text-slate-700">{changeAction(ai.pendingRevert) === 'repor' ? 'Repor' : 'Reverter'}: {ai.pendingRevert.request}</p>
+                        <p className="text-xs text-slate-600">{new Date(ai.pendingRevert.at).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })} · {ai.pendingRevert.by}. O que editaste depois perde-se, mas o estado atual fica guardado no histórico.</p>
+                        <div className="flex gap-2">
+                            <button onClick={() => void ai.confirmRevert()} disabled={ai.busy || readOnly} title={readOnly ? 'Modo leitura — outro utilizador está a editar' : undefined}
+                                className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"><Undo2 size={14} />Confirmar</button>
+                            <button onClick={ai.cancelRevert} disabled={ai.busy} className="px-3 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Cancelar</button>
                         </div>
                     </div>
                 )}
@@ -202,8 +197,6 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                     className="flex-1 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
                 <button onClick={submit} disabled={ai.busy || !text.trim()} aria-label="Enviar" className="self-end h-9 w-9 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
             </div>
-                </>
-            )}
         </aside>
     );
 };

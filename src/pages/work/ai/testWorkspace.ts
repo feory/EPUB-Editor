@@ -16,6 +16,7 @@ export function memoryWorkspace({ parts = [], css = '' }: { parts?: string[]; cs
         language: () => 'pt',
         readOnly: () => false,
         apply: async (_plan, request) => { calls.push(`apply:${request}`); },
+        changes: async () => [],
         revert: async (change) => { calls.push(`revert:${change.id}`); return true; },
         restore: async (change) => { calls.push(`restore:${change.id}`); return true; },
         validate: async () => null,

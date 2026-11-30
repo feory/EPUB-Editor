@@ -1,6 +1,6 @@
-# Assistente de IA
+# Bruno
 
-O assistente é um ajudante que vive dentro do editor. Tu dizes-lhe, por palavras tuas, o que queres mudar no livro, e ele faz o trabalho chato por ti: procurar, corrigir e uniformizar.
+O Bruno é o assistente de IA, um ajudante que vive dentro do editor. Tu dizes-lhe, por palavras tuas, o que queres mudar no livro, e ele faz o trabalho chato por ti: procurar, corrigir e uniformizar.
 
 > **A regra de ouro: o assistente nunca mexe no livro sem tu deixares.** Primeiro mostra o que pretende fazer (uma *proposta*). Só depois de carregares em **Aplicar** é que o livro muda. E se te arrependeres, há sempre **Reverter**. (Só há uma exceção, e o assistente pergunta antes: comprimir imagens, na secção 3.10.)
 
@@ -26,14 +26,12 @@ Há alterações que não têm exemplo desenhado (trocar texto, tipografia, mexe
 
 - Enquanto trabalha, a janela diz o que está a fazer («A ler o livro…», «A comparar os estilos com o PDF…») e há um botão **Parar** que cancela o pedido.
 - Na caixa de escrita, **↑** (no início do texto) e **↓** (no fim) percorrem os pedidos anteriores. Se um pedido falhar, o texto volta à caixa e não tens de o escrever de novo.
-- As respostas podem trazer botões. **Cap. 12 ▸** leva o editor ao capítulo (e ao bloco) citado. **p. 79 ▸** abre o PDF de impressão nessa página **e** leva o editor ao mesmo ponto. Se o livro não tiver o marcador dessa página, só o PDF se move.
+- As respostas podem trazer botões. **Cap. 12 ▸** leva o editor ao capítulo (e ao bloco) citado. **p. 79 ▸** abre o PDF de impressão nessa página **e** leva o editor ao mesmo ponto. Se o livro não tiver o marcador dessa página, só o PDF se move. Quando o assistente indica onde resolver algo (por exemplo **Galeria → separador Texto alternativo ▸** ou **Validações → Validação Ace ▸**), o caminho é um botão que abre esse sítio.
 
 Os ícones no topo da janela:
 
 | Ícone | Para que serve |
 |---|---|
-| Imagem | Texto alternativo das imagens (ver secção 5) |
-| Relógio com seta | **Alterações da IA**: a lista de tudo o que já foi aplicado, com o botão Reverter |
 | Caixote do lixo | Começar uma conversa nova |
 | X | Fechar a janela |
 
@@ -238,19 +236,19 @@ Sem PDF carregado, as secções que dependem dele ficam marcadas como não feita
 
 O texto alternativo é uma frase curta que descreve a imagem para quem não a consegue ver (leitores de ecrã). É importante para a acessibilidade.
 
-1. Carrega no ícone da **imagem** no topo da janela do assistente.
+1. Abre a **Galeria** (botão na barra de topo) e escolhe o separador **Texto alternativo**.
 2. Vês todas as imagens do livro, com o texto atual (ou «sem texto»).
 3. Podes escrever tu o texto, marcar a imagem como **Decorativa** (não precisa de descrição) ou carregar em **Gerar** para a IA sugerir um texto.
-4. Para as imagens todas de uma vez: **Gerar com IA as N sem texto**. O assistente pede confirmação e diz quantas imagens vão ser enviadas.
+4. Para as imagens todas de uma vez: **Gerar com IA as N sem texto**. A app pede confirmação e diz quantas imagens vão ser enviadas.
 5. Nada fica gravado até carregares em **Guardar**.
 
-> **Privacidade:** para descrever uma imagem, ela e o texto à volta são enviados ao fornecedor de IA configurado. Por isso o assistente pede sempre a tua confirmação antes.
+> **Privacidade:** para descrever uma imagem, ela e o texto à volta são enviados ao fornecedor de IA configurado. Por isso a app pede a tua confirmação antes de gerar em lote; o botão **Gerar** de uma imagem envia logo essa imagem.
 
 ---
 
 ## 6. Desfazer: Reverter e Repor
 
-Carrega no ícone do **relógio** para ver a lista **Alterações da IA**. Cada linha tem a data, quem fez, o pedido e o resumo do que mudou.
+Pede ao Bruno: *«Reverte a última alteração»* ou *«Que alterações fizeste?»*. Ele encontra a alteração e mostra o botão **Confirmar**.
 
 - **Reverter** — o livro volta a ficar como estava *antes* daquela alteração. Pede confirmação. Atenção: o que escreveste à mão **depois** dessa alteração perde-se (o estado atual fica guardado no histórico).
 - **Repor** — aparece depois de reverter. Volta a aplicar a alteração, como se nunca a tivesses desfeito.
@@ -261,7 +259,9 @@ O assistente fica a saber que reverteste, por isso não se engana quando lhe ped
 
 1. Escreves: *«Cria um estilo chamado "teste" com cor vermelha.»* → Aplicar.
 2. Escreves: *«Apaga os estilos que ninguém usa.»* → a proposta diz «Apagar estilo .teste (ninguém o usa)» → Aplicar.
-3. Afinal querias o estilo! Relógio → **Reverter** na linha «apaga os estilos…» → Confirmar. O estilo voltou.
+3. Afinal querias o estilo! Escreves: *«Reverte a alteração dos estilos apagados.»* → **Confirmar**. O estilo voltou.
+
+O texto também se recupera em **Ferramentas → Histórico** (versões «Antes de IA»); os estilos só se recuperam pelo Bruno.
 
 ---
 

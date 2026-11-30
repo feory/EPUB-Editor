@@ -161,7 +161,7 @@ A **Galeria** (botão na barra de topo) mostra todas as imagens do livro.
 - **Seleção em lote**: selecionar todas, descarregar ou apagar várias de uma vez.
 - Ampliação (lightbox) para ver a imagem em grande.
 
-**Texto alternativo**: a descrição da imagem para quem usa leitor de ecrã. Podes escrevê-lo no painel da imagem ou pedir ao assistente de IA (ver secção 13).
+**Texto alternativo**: a descrição da imagem para quem usa leitor de ecrã. Na Galeria, o separador **Texto alternativo** lista todas as imagens: escreves o texto, marcas como **Decorativa** ou carregas em **Gerar** para a IA sugerir, e no fim em **Guardar**. Também podes fazê-lo no painel da imagem.
 
 ---
 
@@ -192,7 +192,7 @@ Para os leitores poderem saltar «para a página 57» como no livro em papel. A 
 ## 10. Comentários, histórico e comparação
 
 - **Comentários**: seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
-- **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (e as marcadas nunca são apagadas pela limpeza automática) e **voltar atrás**. Também lista os **EPUBs** exportados.
+- **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados.
 - **Comparação**: compara o livro atual com um **ficheiro** que carregues ou com uma **versão do histórico**. Mostra o que foi acrescentado, removido ou modificado, e assinala quando só a formatação mudou. Clicar numa diferença leva ao parágrafo.
 - **PDF de Impressão**: se importaste a partir de um PDF, podes consultá-lo ao lado do texto e saltar para a página correspondente.
 - **Estatísticas**: palavras, caracteres, capítulos e outros números do livro.
@@ -228,13 +228,13 @@ Os dados do livro (título, autor, editora, idioma…) editam-se em **Edição d
 
 ---
 
-## 13. Assistente de IA
+## 13. Bruno
 
 Botão redondo no canto inferior direito do editor. Tu pedes em português normal («põe as aspas à portuguesa», «o livro está pronto?»), ele propõe e **só muda alguma coisa depois de carregares em Aplicar**. Tudo fica registado e pode ser revertido.
 
-Resumo do que faz: alterar formatação em massa, criar e alterar estilos, apagar estilos sem uso, trocar texto no livro todo, arrumar a tipografia, mexer em títulos de capítulos e no Índice, auditar a formatação, correr as validações, dizer se o livro está pronto para exportar e gerar o texto alternativo das imagens.
+Resumo do que faz: alterar formatação em massa, criar e alterar estilos, apagar estilos sem uso, trocar texto no livro todo, arrumar a tipografia, mexer em títulos de capítulos e no Índice, auditar a formatação, correr as validações e dizer se o livro está pronto para exportar.
 
-Todos os detalhes, com exemplos, no [guia do assistente de IA](doc:assistente).
+Todos os detalhes, com exemplos, no [guia do Bruno](doc:assistente).
 
 ---
 

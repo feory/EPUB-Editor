@@ -13,5 +13,6 @@ import { buildReportTool } from './buildReport';
 import { searchDocsTool } from './searchDocs';
 import { findTextTool } from './findText';
 import { compressImagesTool } from './compressImages';
+import { revertChangeTool } from './revertChange';
 
-export const AI_TOOLS: readonly AiTool[] = [surveyBookTool, previewRulesTool, runValidationTool, checkPublicationTool, checkPageListTool, checkStylesTool, checkFiguresTool, checkTextTool, buildReportTool, searchDocsTool, findTextTool, compressImagesTool];
+export const AI_TOOLS: readonly AiTool[] = [surveyBookTool, previewRulesTool, runValidationTool, checkPublicationTool, checkPageListTool, checkStylesTool, checkFiguresTool, checkTextTool, buildReportTool, searchDocsTool, findTextTool, compressImagesTool, revertChangeTool];

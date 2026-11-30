@@ -24,7 +24,7 @@ export function countImages(html: string): { images: number; noAlt: number } {
  */
 export function explainAceIssues(result: ValidationResult, noAlt: number): ValidationResult {
     const todo = noAlt
-        ? `Falta texto alternativo em ${noAlt} imagem(ns): no assistente, ícone da imagem, preenche ou marca como decorativa. Volta a correr o ACE (não se edita o content.opf).`
+        ? `Falta texto alternativo em ${noAlt} imagem(ns): na Galeria, separador Texto alternativo, preenche ou marca como decorativa. Volta a correr o ACE (não se edita o content.opf).`
         : 'Mostra pelo menos um capítulo no Índice (ícone do olho na Estrutura) e volta a correr o ACE (não se edita o content.opf).';
     const explain = (issues: ValidationResult['errors']) => issues.map(i =>
         i.rule === 'metadata-accessibilitysummary' || (i.rule === 'accessibility-metadata' && /accessibilitySummary|conformsTo/i.test(i.message))

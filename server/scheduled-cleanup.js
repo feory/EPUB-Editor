@@ -7,7 +7,9 @@ import { join, basename } from 'path';
 import { stmt, purgeOldTrash } from './database.js';
 import { DATA_DIR } from './config.js';
 import { nextRun } from './cron-schedule.js';
-import { readLabels } from './history-labels.js';
+import { readLabels, dropMissingLabels } from './history-labels.js';
+import { filesInUseSince, dropMissingFiles } from './ai-changes.js';
+import { isAiVersionLabel } from '../shared/ai-contract.js';
 
 const CLEANUP_RETENTION_DEFAULT = 7;
 const TRASH_RETENTION_DEFAULT = 30;
@@ -59,9 +61,17 @@ export async function runHistoryCleanup(retentionDays) {
   let totalBytes = 0;
   const isbns = await readdir(DATA_DIR);
   for (const isbn of isbns) {
-    const history = await purgeOldExceptNewest(
-      join(DATA_DIR, isbn, 'history'), f => f.startsWith('content_'), limit, new Set(Object.keys(readLabels(isbn))));
-    count += history.count; totalBytes += history.bytes;
+    // Ficam as versões marcadas pelo utilizador e as que a IA ainda pode reverter dentro do prazo; as outras da IA saem.
+    const labels = readLabels(isbn);
+    const marked = Object.keys(labels).filter(f => !isAiVersionLabel(labels[f]));
+    const keep = new Set([...marked, ...filesInUseSince(isbn, limit)]);
+    const historyDir = join(DATA_DIR, isbn, 'history');
+    for (const filter of [f => f.startsWith('content_'), f => f.startsWith('style_') && isAiVersionLabel(labels[f])]) {
+      const history = await purgeOldExceptNewest(historyDir, filter, limit, keep);
+      count += history.count; totalBytes += history.bytes;
+    }
+    dropMissingLabels(isbn);
+    dropMissingFiles(isbn);
     // Versões antigas do EPUB exportado (Epub/ebook_<timestamp>.epub) — nunca o `<isbn>.epub`
     // (ponteiro para a versão atual, sem prefixo ebook_, fica sempre fora deste filtro).
     const epubs = await purgeOldExceptNewest(

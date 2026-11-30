@@ -1,3 +1,4 @@
+import { revertChangeTool } from './revertChange';
 // Cada ferramenta testada pela sua interface (`run`), sem o ciclo do agente nem modelo falso.
 import { test, expect } from 'bun:test';
 import '../../../../services/indesign/happy-dom'; // DOMParser no bun
@@ -26,7 +27,7 @@ const setup = (parts: string[] = [], over = {}, scope: ToolContext['scope'] = nu
     let proposal: Proposal | null = null;
     let report: string | null = null;
     const suggestions: Suggestion[] = [];
-    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, suggest: (s) => { suggestions.push(s); } };
+    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, suggest: (s) => { suggestions.push(s); } };
     return { ctx, proposal: () => proposal, report: () => report, suggestions };
 };
 
@@ -294,4 +295,21 @@ test('build_report: o hífen partido do PDF aparece em qualquer capítulo e as p
     expect(text).toContain('- [Um · hífen partido] "A vulnerabilidade devido à instabili- dade ecológica ficou por resolver."\n    rever "instabili- dade"');
     expect(text).toContain('[ÍNDICE REMISSIVO · palavras coladas] "e eadensidadeenergética, 169"');
     expect(text).toContain('texto do PDF 2');
+});
+
+test('revert_change: sem id lista; com id só oferece a confirmação, nunca reverte sozinha', async () => {
+    const changes = [
+        { id: 'a', at: '2026-11-30T10:00:00Z', by: 'x', request: 'aspas', lines: [], htmlFile: 'content_1.html.gz' },
+        { id: 'b', at: '2026-11-01T10:00:00Z', by: 'x', request: 'velha', lines: [] }, // versão apagada pela limpeza
+    ];
+    const workspace = memoryWorkspace({}, { changes: async () => changes });
+    const offered: string[] = [];
+    const ctx = { workspace, offerRevert: (c: { id: string }) => offered.push(c.id) } as unknown as Parameters<typeof revertChangeTool.run>[1];
+    const list = JSON.parse((await revertChangeTool.run({}, ctx)).content);
+    expect(list.alteracoes.map((c: { podes: string | null }) => c.podes)).toEqual(['reverter', null]);
+    expect((await revertChangeTool.run({ id: 'b' }, ctx)).is_error).toBe(true);
+    expect((await revertChangeTool.run({ id: 'zzz' }, ctx)).is_error).toBe(true);
+    await revertChangeTool.run({ id: 'a' }, ctx);
+    expect(offered).toEqual(['a']);
+    expect(workspace.calls).toEqual([]);
 });

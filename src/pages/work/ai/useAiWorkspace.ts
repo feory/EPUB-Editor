@@ -34,6 +34,7 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
         language: () => live.current.work.language,
         readOnly: () => live.current.work.readOnly,
         apply: (plan, request, summary) => live.current.work.handleApplyAiPlan(plan, request, live.current.css, summary),
+        changes: async () => (live.current.isbn ? ebooksApi.listAiChanges(live.current.isbn) : []),
         revert: (change) => live.current.work.handleRevertAiChange(change, live.current.css),
         restore: (change) => live.current.work.handleRestoreAiChange(change, live.current.css),
         validate: async (kind) => (live.current.work.readOnly ? null : live.current.work.runValidation(kind)),

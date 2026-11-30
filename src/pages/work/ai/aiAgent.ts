@@ -2,6 +2,7 @@
 // executam-se as ferramentas que ela pede (têm de correr onde está o livro) e volta-se a chamar até haver texto final.
 // O modelo só PROPÕE: `proposal` é a última simulação válida, e aplicá-la é um passo separado, do utilizador.
 import type { AiWorkspace } from './aiWorkspace';
+import type { AiChange } from '../../../api/ebooks-api';
 import type { RuleBlock } from './aiSelection';
 import { runPlan } from './aiPlan';
 import { AI_TOOLS } from './tools';
@@ -21,6 +22,8 @@ export interface AgentResult {
     proposal: Proposal | null;
     /** O relatório preparado nesta conversa (texto simples), se o modelo o pediu. */
     report: string | null;
+    /** A alteração que o modelo propõe reverter (ou repor), à espera de confirmação. */
+    revert: AiChange | null;
     /** Passos seguintes que as ferramentas ofereceram (botões no painel), sem repetidos. */
     suggestions: Suggestion[];
 }
@@ -46,9 +49,10 @@ export async function runAgent(opts: {
     let messages = opts.messages;
     let proposal: AgentResult['proposal'] = null;
     let report: string | null = null;
+    let revert: AiChange | null = null;
     const suggestions: Suggestion[] = [];
     const ctx: ToolContext = {
-        workspace: opts.workspace, scope: opts.scope ?? null, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; },
+        workspace: opts.workspace, scope: opts.scope ?? null, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: (c) => { revert = c; },
         suggest: (s) => { if (!suggestions.some((x) => x.label === s.label)) suggestions.push(s); },
     };
 
@@ -68,13 +72,13 @@ export async function runAgent(opts: {
         if (res.stop_reason !== 'tool_use') {
             const text = textOf(res.content);
             const note = res.stop_reason === 'refusal' ? 'O assistente recusou este pedido.' : res.stop_reason === 'max_tokens' ? 'A resposta foi cortada.' : '';
-            return { messages, text: text || note, proposal, report, suggestions };
+            return { messages, text: text || note, proposal, report, revert, suggestions };
         }
         const results: Block[] = [];
         for (const b of res.content.filter((x) => x.type === 'tool_use')) { opts.signal?.throwIfAborted(); opts.onStep?.(stepLabel(String(b.name))); results.push({ type: 'tool_result', tool_use_id: b.id, ...(await execute(b)) }); }
         messages = [...messages, { role: 'user', content: results }];
     }
-    return { messages, text: 'O assistente excedeu o limite de passos. Reformula o pedido.', proposal, report, suggestions };
+    return { messages, text: 'O assistente excedeu o limite de passos. Reformula o pedido.', proposal, report, revert, suggestions };
 }
 
 /**

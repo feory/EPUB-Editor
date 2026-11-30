@@ -25,6 +25,9 @@ export const STYLE_KINDS = /** @type {const} */ (['indent', 'emphasis', 'center'
 export const TYPOGRAPHY_FIXES = /** @type {const} */ (['quotes', 'dashes', 'ellipsis', 'spaces']);
 export const VALIDATION_ORDER = /** @type {const} */ (['footnotes', 'links', 'epub', 'accessibility']);
 
+/** Etiqueta das versões do histórico que a IA cria sozinha (ver aiTransaction.ts): ao contrário das marcadas pelo utilizador, a limpeza apaga-as. */
+export const isAiVersionLabel = (/** @type {string | undefined} */ label) => /^Antes de (IA|reverter|repor):/.test(label ?? '');
+
 /** Limites da compressão de imagens (servidor valida, cliente e modelo respeitam). */
 export const COMPRESS_LIMITS = {
   maxWidth: { min: 400, max: 6000, default: 1600 },
@@ -72,6 +75,10 @@ export const TOOL_SCHEMAS = {
       max_width: { type: 'integer', description: `Largura máxima em píxeis (${COMPRESS_LIMITS.maxWidth.min}–${COMPRESS_LIMITS.maxWidth.max}). Por omissão ${COMPRESS_LIMITS.maxWidth.default}.` },
       quality: { type: 'integer', description: `Qualidade JPEG/WebP (${COMPRESS_LIMITS.quality.min}–${COMPRESS_LIMITS.quality.max}). Por omissão ${COMPRESS_LIMITS.quality.default}.` },
     },
+  },
+  revert_change: {
+    type: 'object',
+    properties: { id: { type: 'string', description: 'O id da alteração a reverter (ou a repor). Sem id, lista as alterações.' } },
   },
   run_validation: {
     type: 'object',
@@ -155,6 +162,11 @@ export const TOOL_SPECS = {
     step: 'A comprimir as imagens…',
     description: 'Comprime as imagens do livro no servidor: reduz as mais largas que max_width (nunca amplia) e recodifica PNG/JPEG/WebP no mesmo formato, mantendo nome e extensão (o livro não muda). GIF fica como está. DESTRUTIVO e sem volta atrás: só quando o utilizador pede explicitamente para comprimir/reduzir o peso das imagens. Devolve quantas imagens, o tamanho antes/depois e a poupança. Falha em modo leitura.',
     schema: TOOL_SCHEMAS.compress_images,
+  },
+  revert_change: {
+    step: 'A ver as alterações da IA…',
+    description: 'Sem argumentos: lista as alterações que a IA aplicou ao livro (mais recentes primeiro: id, data, autor, pedido, resumo, se está revertida e se se pode reverter ou repor). Com "id": mostra ao utilizador o botão Confirmar para reverter essa alteração (ou repô-la, se já está revertida). Nunca muda o livro sozinha.',
+    schema: TOOL_SCHEMAS.revert_change,
   },
   run_validation: {
     step: 'A correr a validação…',
