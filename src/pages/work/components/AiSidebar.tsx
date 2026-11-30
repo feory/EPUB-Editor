@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import { changeAction } from '../ai/tools/revertChange';
@@ -72,6 +72,14 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     const draft = useRef('');
     const [proposalView, setProposalView] = useState<'example' | 'code'>('example');
     const listRef = useRef<HTMLDivElement>(null);
+    // A caixa cresce com o texto (até ao max-h da classe, depois faz scroll). Por JS porque `field-sizing` não existe em todos os browsers.
+    const inputRef = useRef<HTMLTextAreaElement>(null);
+    useLayoutEffect(() => {
+        const el = inputRef.current;
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+    }, [text]);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
     useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
@@ -192,10 +200,10 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 </div>
             )}
             <div className="p-3 border-t border-border flex gap-2">
-                <textarea value={text} onChange={(e) => { setText(e.target.value); setRecall(null); }} rows={2} placeholder={ai.scoped ? (ai.scoped.texts.length === 1 ? 'O que queres alterar neste bloco?' : 'O que queres alterar nestes blocos?') : 'O que queres alterar no livro?'}
+                <textarea ref={inputRef} value={text} onChange={(e) => { setText(e.target.value); setRecall(null); }} rows={1} placeholder={ai.scoped ? (ai.scoped.texts.length === 1 ? 'O que queres alterar neste bloco?' : 'O que queres alterar nestes blocos?') : 'O que queres alterar no livro?'}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } else browse(e); }}
-                    className="flex-1 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
-                <button onClick={submit} disabled={ai.busy || !text.trim()} aria-label="Enviar" className="self-end h-9 w-9 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
+                    className="flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
+                <button onClick={submit} disabled={ai.busy || !text.trim()} aria-label="Enviar" className="self-center shrink-0 h-[38px] w-11 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
             </div>
         </aside>
     );
