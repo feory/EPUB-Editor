@@ -3,6 +3,8 @@ import { useMutation } from '@tanstack/react-query';
 import { ebooksApi } from '../../../api/ebooks-api';
 import type { ValidationResult } from '../../../api/ebooks-api';
 import { generateEpubBlob } from '../../../services/export/epub-service';
+import { stripPlaceholderImages } from '../../../services/export/epub/image-utils';
+import { countImages, explainAceIssues } from '../../../utils/accessibility';
 import { validateFootnotes, type ValidationReport } from '../../../services/validation/footnote-validator';
 import { validateLinks, type LinkReport } from '../../../services/validation/link-validator';
 import type { BookMetadata } from '../../../services/export/epub-service';
@@ -69,7 +71,7 @@ export function useEbookValidation({
                     if (config.type === 'epub') {
                         validationData = (await ebooksApi.validate(isbn!, fd)).data;
                     } else {
-                        validationData = (await ebooksApi.validateAccessibility(isbn!, fd)).data;
+                        validationData = explainAceIssues((await ebooksApi.validateAccessibility(isbn!, fd)).data, countImages(stripPlaceholderImages(html)).noAlt);
                     }
                 } finally {
                     hideNotification(pendingId);

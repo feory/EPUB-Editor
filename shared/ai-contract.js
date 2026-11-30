@@ -148,7 +148,7 @@ export const TOOL_SPECS = {
   },
   build_report: {
     step: 'A preparar o relatório (corre as validações)…',
-    description: 'Prepara um relatório em texto com todas as falhas detetadas (publicação, lista de páginas, estilos e figuras contra o PDF, validações), cada uma com a localização e um excerto do texto, e entrega-o à interface para descarregar em .txt. Sem argumentos. Demora (corre as validações). Não altera o livro.',
+    description: 'Prepara um relatório em texto com todas as falhas detetadas (publicação, lista de páginas, estilos e figuras contra o PDF, validações), cada uma com a localização e um excerto do texto, e entrega-o à interface para abrir como página. Sem argumentos. Demora (corre as validações). Não altera o livro.',
     schema: TOOL_SCHEMAS.build_report,
   },
   compress_images: {

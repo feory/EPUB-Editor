@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, Trash2, Check, ImageIcon, MessageSquare, History, Download, ExternalLink } from 'lucide-react';
+import { X, Send, Trash2, Check, ImageIcon, MessageSquare, History, ExternalLink } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import type { useAltReview } from '../ai/useAltReview';
 import { AltReview } from './AltReview';
@@ -59,14 +59,6 @@ const NewStyleRow: React.FC<{ cls: string; body: string; onRename: (name: string
     );
 };
 
-/** Descarrega o relatório como .txt (com BOM, para o Bloco de Notas do Windows ler os acentos). */
-function downloadReport(text: string, isbn: string) {
-    const url = URL.createObjectURL(new Blob(['\uFEFF', text], { type: 'text/plain;charset=utf-8' }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `relatorio-${isbn}-${new Date().toISOString().slice(0, 10)}.txt` });
-    a.click();
-    URL.revokeObjectURL(url);
-}
-
 /** Abre o relatório como página HTML noutro separador (grava-o no servidor para o endereço ser limpo). A janela abre já, no clique, para o browser não a bloquear. */
 async function openReport(text: string, isbn: string) {
     const win = window.open('', '_blank');
@@ -120,7 +112,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                     {view !== 'alt' && <button onClick={() => go('alt')} title="Texto alternativo das imagens" aria-label="Texto alternativo das imagens" className={`${ICON} hover:text-text-main`}><ImageIcon size={16} /></button>}
                     {view !== 'changes' && <button onClick={() => go('changes')} title="Alterações da IA (reverter)" aria-label="Alterações da IA" className={`${ICON} hover:text-text-main`}><History size={16} /></button>}
                     {view === 'chat' && <button onClick={ai.reset} title="Nova conversa" aria-label="Nova conversa" className={`${ICON} hover:text-text-main`}><Trash2 size={16} /></button>}
-                    <button onClick={onClose} aria-label="Fechar" className={`${ICON} hover:text-rose-500`}><X size={16} /></button>
+                    <button onClick={onClose} aria-label="Fechar" className={`${ICON} hover:text-text-main`}><X size={16} /></button>
                 </div>
             </div>
 
@@ -154,7 +146,6 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                         <p className="text-xs text-slate-600"><span className="font-semibold">Relatório pronto</span> ({ai.report.split('\n').length} linhas)</p>
                         <div className="flex gap-2">
                             <button onClick={() => void openReport(ai.report!, isbn)} className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold"><ExternalLink size={14} />Abrir página</button>
-                            <button onClick={() => downloadReport(ai.report!, isbn)} className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold"><Download size={14} />.txt</button>
                         </div>
                     </div>
                 )}

@@ -24,7 +24,7 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
     // Uma proposta por aplicar não se guarda (o livro pode ter mudado): avisa-se o utilizador e o modelo.
     const [lines, setLines] = useState<AiLine[]>(() => (stored?.pending ? [...stored.lines, { role: 'assistant', text: LOST_PROPOSAL }] : stored?.lines ?? []));
     const [proposal, setProposal] = useState<AgentResult['proposal']>(null);
-    // O relatório preparado (texto) fica por descarregar até pedir outro ou limpar a conversa; não se guarda ao recarregar a página.
+    // O relatório preparado (texto) fica disponível até pedir outro ou limpar a conversa; não se guarda ao recarregar a página.
     const [report, setReport] = useState<string | null>(null);
     const [suggestions, setSuggestions] = useState<AgentResult['suggestions']>([]); // botões do passo seguinte, até ao pedido seguinte
     const [busy, setBusy] = useState(false);
@@ -39,11 +39,11 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
     useEffect(() => { persist(); }, [persist]);
 
     /** `true` se o pedido terminou; `false` se não chegou a correr, falhou ou foi cancelado (a interface devolve o texto à caixa). */
-    const send = useCallback(async (text: string): Promise<boolean> => {
+    const send = useCallback(async (text: string, only: SelectedBlocks | null = scoped): Promise<boolean> => {
         if (!isbn || !text.trim() || busy) return false;
         request.current = text.trim();
-        const block = scoped ? workspace.locate(scoped) : null;
-        if (scoped && !block) { setError('Não encontrei os blocos selecionados no livro. Seleciona-os de novo no editor ou tira o âmbito (×).'); return false; }
+        const block = only ? workspace.locate(only) : null;
+        if (only && !block) { setError('Não encontrei os blocos selecionados no livro. Seleciona-os de novo no editor ou tira o âmbito (×).'); return false; }
         setLines((l) => [...l, { role: 'user', text: request.current }]);
         setProposal(null); setSuggestions([]); setError(''); setBusy(true);
         const abort = controller.current = new AbortController();

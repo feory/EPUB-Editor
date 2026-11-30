@@ -8,7 +8,7 @@ O assistente é um ajudante que vive dentro do editor. Tu dizes-lhe, por palavra
 
 ## 1. Como abrir e usar
 
-1. No editor, carrega no botão redondo do **assistente** (canto inferior direito). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo.
+1. No editor, carrega no botão redondo do **assistente** (canto inferior direito). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo. Com o **botão direito** no mesmo botão aparecem os pedidos frequentes (**Auditoria** e **O que falta?**), que se enviam logo sobre o livro todo.
 2. Escreve o que queres numa frase normal, como falarias com um colega. Carrega em **Enter** para enviar.
 3. O assistente responde e, se o pedido implicar alterações, aparece uma caixa **Proposta** com o resumo do que vai mudar.
 4. Lê a proposta. Se estiver bem, carrega em **Aplicar**. Se não, em **Descartar** (nada acontece).
@@ -228,8 +228,7 @@ Se o livro tem o **PDF de impressão carregado** (painel do PDF, o ícone de pá
 
 *«Prepara um relatório com todas as falhas.»* — o assistente junta a lista de verificação para publicar, a lista de páginas, os estilos e as figuras (contra o PDF), os erros que o PDF deixou no texto (hífen partido em qualquer capítulo, palavras coladas no Índice Remissivo) e as validações. Demora um pouco, porque corre as validações. No fim aparece o cartão **Relatório pronto**:
 
-- **Abrir página** — abre o relatório bem organizado (secções, subtítulos e listas, com o capítulo e a página do PDF de cada falha) num separador novo. Fica num endereço do servidor que **não pede login**: quem o tiver abre-o. Só se guarda o último relatório de cada livro.
-- **.txt** — descarrega o mesmo relatório em texto simples.
+- **Abrir página** — abre o relatório bem organizado (um separador por secção, com subtítulos e listas, com o capítulo e a página do PDF de cada falha) num separador novo. Fica num endereço do servidor que **não pede login**: quem o tiver abre-o. Só se guarda o último relatório de cada livro.
 
 Sem PDF carregado, as secções que dependem dele ficam marcadas como não feitas.
 

@@ -6,8 +6,7 @@ import { cleanHtmlForXhtml, linkUrls } from './epub/html-utils';
 import { removeInaccessibleColors, removeInaccessibleCssColors, NOTE_LINK_CSS } from './epub/color-utils';
 import { replaceImageUrlsInContent, stripPlaceholderImages, addImagesToArchive } from './epub/image-utils';
 import { buildSections } from './epub/chapters';
-import { missingAlt } from '../../utils/accessibility';
-import { DECORATIVE_ATTR } from '../../utils/image-alt';
+import { countImages } from '../../utils/accessibility';
 import { generateNavXhtml, generateContentOpf, generateTocNcx, type CoverAssets } from './epub/assets';
 import { convertPageBreaks } from '../page-list/marker';
 import { buildIdToSectionMap, convertIndexLinks } from './epub/index-links';
@@ -182,12 +181,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
     }
     processedContent = stripPlaceholderImages(processedContent);
     // no conteúdo de origem: o export troca o alt por escrever por "Imagem {id}", que não é um texto alternativo
-    const images = stripPlaceholderImages(accessibleContent).match(/<img\b[^>]*>/gi) ?? [];
-    const noAlt = images.filter(tag => {
-        const attr = (name: string) => tag.match(new RegExp(`\\s${name}=["']([^"']*)["']`, 'i'))?.[1];
-        const decorative = attr(DECORATIVE_ATTR) === 'true' || /^(presentation|none)$/.test(attr('role') ?? '') || attr('aria-hidden') === 'true';
-        return !decorative && missingAlt(attr('alt'), attr('data-image-id'));
-    }).length;
+    const { images, noAlt } = countImages(stripPlaceholderImages(accessibleContent));
 
     const sections = buildSections(processedContent);
     const idToSection = buildIdToSectionMap(sections);
@@ -270,7 +264,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
     oebps.file('nav.xhtml', generateNavXhtml(sections, pageEntries));
     const toc = sections.some(s => s.parentIdx === -1 && !s.hiddenFromToc);
     oebps.file('content.opf', generateContentOpf(sections, metadata, uniqueId, imageManifestItems, '', cover, pageEntries.length > 0,
-        { images: images.length, noAlt, toc, language: true })); // sem língua nos metadados, o export declara "pt"
+        { images, noAlt, toc, language: true })); // sem língua nos metadados, o export declara "pt"
     oebps.file('toc.ncx', generateTocNcx(sections, uniqueId, metadata.title));
 
     return await zip.generateAsync({ type: 'blob', mimeType: 'application/epub+zip' });

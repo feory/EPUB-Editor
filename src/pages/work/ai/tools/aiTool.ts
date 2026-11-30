@@ -22,7 +22,7 @@ export interface ToolContext {
     scope: RuleBlock | null;
     /** A ferramenta que simula alterações diz aqui qual é a proposta atual (null = nenhuma válida). */
     propose(proposal: Proposal | null): void;
-    /** A ferramenta que prepara um relatório entrega aqui o texto: a interface oferece-o para descarregar (.txt). */
+    /** A ferramenta que prepara um relatório entrega aqui o texto: a interface oferece-o para abrir como página. */
     deliver(report: string): void;
     /** A ferramenta que encontra algo corrigível oferece aqui o passo seguinte (botão no painel, sem depender do modelo). */
     suggest(suggestion: Suggestion): void;

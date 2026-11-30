@@ -13,5 +13,10 @@ describe('reportToHtml', () => {
         expect(html).toContain('<span class="sub">acrescentar .p-indent (porque)</span>');
         expect(html).toContain('<p>Sem falhas.</p>');
     });
+    test('um separador por secção, o primeiro aberto', () => {
+        expect(html).toContain('<input type="radio" name="tab" id="tab0" checked><label for="tab0">ESTILOS</label><section><h2>ESTILOS</h2>');
+        expect(html).toContain('</section>\n<input type="radio" name="tab" id="tab1"><label for="tab1">LINKS</label><section>');
+        expect(html).toContain('<p>Sem falhas.</p>\n</section></div></body>');
+    });
     test('escapa HTML', () => expect(html).not.toContain('<A>'));
 });

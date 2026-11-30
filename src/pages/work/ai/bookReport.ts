@@ -1,6 +1,6 @@
-// O relatório de falhas do livro em texto simples (.txt): junta o que as ferramentas de verificação do assistente encontram — publicação,
+// O relatório de falhas do livro em texto simples: junta o que as ferramentas de verificação do assistente encontram — publicação,
 // lista de páginas, estilos e figuras contra o PDF, validações — cada falha com a sua localização (capítulo, página do PDF, ficheiro) e um
-// excerto do texto. Só lê o livro; quem o pede (a ferramenta build_report) entrega o texto à interface, que o oferece para descarregar.
+// excerto do texto. Só lê o livro; quem o pede (a ferramenta build_report) entrega o texto à interface, que o oferece para abrir como página.
 import { VALIDATION_ORDER, type ValidationKind, type ValidationDigest } from '../../../utils/validation-digest';
 import { classEffects } from '../../../utils/css-rule';
 import { reviewStyles } from '../../../services/page-list/style-audit';

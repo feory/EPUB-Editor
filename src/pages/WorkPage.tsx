@@ -1,7 +1,7 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ebooksApi } from '../api/ebooks-api';
-import { Loader2, MessageSquare } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
@@ -29,6 +29,7 @@ import { CommentSidebar } from './work/components/CommentSidebar';
 import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
+import { AiLauncher } from './work/components/AiLauncher';
 import { useAiAssistant } from './work/ai/useAiAssistant';
 import { useAltReview } from './work/ai/useAltReview';
 import { useAiWorkspace } from './work/ai/useAiWorkspace';
@@ -695,13 +696,8 @@ export function WorkPage() {
         <AiSidebar ai={ai} alt={altReview} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} changes={aiChanges} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
-        <button
-          onClick={() => setAiOpen(true)}
-          title="Assistente de IA" aria-label="Assistente de IA"
-          className="fixed bottom-6 right-6 z-50 h-14 w-14 flex items-center justify-center rounded-full bg-slate-700 hover:bg-slate-800 text-white shadow-lg transition-colors"
-        >
-          <MessageSquare size={22} />
-        </button>
+        // Um pedido frequente é sobre o livro todo (null): o bloco que estivesse selecionado com o chat fechado não o limita.
+        <AiLauncher onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt, null); }} />
       )}
 
       {sidebars.showTextSidebar && (
