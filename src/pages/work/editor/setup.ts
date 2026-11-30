@@ -282,17 +282,21 @@ export function createEditorSetup(deps: SetupDeps) {
         };
         editor.on('aiscopechange', markAiScope); // despachado pelo WorkEditor quando a prop muda
         // Ao abrir o painel da IA, nenhum bloco fica ativo (anel, mini-menu) nem selecionado (âmbito): tira o cursor do editor.
-        const clearAiSelection = () => {
-            (editor.getDoc().activeElement as HTMLElement | null)?.blur();
-            editor.selection.getSel()?.removeAllRanges();
+        const clearAiScope = () => {
             selected = null;
             lastSelected = JSON.stringify(null);
             live.current.onSelectedBlock?.(null);
             markAiScope();
+        };
+        editor.on('aiclearscope', clearAiScope); // clique num painel lateral: o cursor fica (o painel edita o bloco sob ele)
+        const clearAiSelection = () => {
+            (editor.getDoc().activeElement as HTMLElement | null)?.blur();
+            editor.selection.getSel()?.removeAllRanges();
+            clearAiScope();
             editor.nodeChanged(); // o bloco ativo (activeBlock.ts) reavalia-se sem cursor e limpa o anel
         };
         editor.on('aiopenchange', () => { if (live.current.aiOpen) clearAiSelection(); });
-        editor.on('aiclearselection', clearAiSelection); // clique fora do editor e do painel (WorkEditor)
+        editor.on('aiclearselection', clearAiSelection); // clique fora do editor e do painel, ou × do âmbito (WorkEditor)
         editor.on('NodeChange', () => { // o cursor continua nos blocos quando o foco passa para o painel da IA: só um NodeChange o muda
             if (!editor.hasFocus() && live.current.aiOpen) { markAiScope(); return; } // o conteúdo pode ter sido recarregado (alteração da IA): volta a marcar o âmbito // sem foco com o painel aberto, a seleção (limpa ou herdada) não conta
             selected = selectedTopBlocks(editor.getBody(), editor.selection.getRng());

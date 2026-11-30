@@ -21,7 +21,7 @@ type View = 'chat' | 'alt' | 'changes';
 const TITLES: Record<View, string> = { chat: 'Assistente', alt: 'Texto alternativo', changes: 'Alterações da IA' };
 
 // O modelo escreve **negrito**, `código` e [[cap:N,bloco:M]], [[pdf:N]] e [[pag:N]] (botões que saltam para o sítio); o painel não é markdown, por isso só se desenham estas marcas.
-const LINK_BTN = 'mx-0.5 inline-flex items-center rounded-md bg-sky-50 hover:bg-sky-100 border border-sky-200 px-1.5 py-0.5 text-xs font-semibold text-sky-800 align-baseline';
+const LINK_BTN = 'mx-0.5 inline-flex items-center rounded-md bg-surface hover:bg-slate-50 border border-slate-300 px-1.5 py-0.5 text-xs font-semibold text-slate-700 align-baseline';
 const inline = (text: string, go?: (chapter: number, block?: number) => void, titles: string[] = [], goPdf?: (page: PdfTarget) => void): React.ReactNode[] =>
     splitLinks(text).flatMap((piece, k) => typeof piece === 'string'
         ? piece.split(/(\*\*[^*]+\*\*|`[^`]+`)/).map((part, i) =>
@@ -78,7 +78,7 @@ async function openReport(text: string, isbn: string) {
 
 const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
 
-export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; alt: Alt; changes: Changes; isbn: string; readOnly: boolean; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, alt, changes, isbn, readOnly, onClose }) => {
+export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; alt: Alt; changes: Changes; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, alt, changes, isbn, readOnly, onClearScope, onClose }) => {
     const [text, setText] = useState('');
     const [view, setView] = useState<View>('chat');
     // ↑/↓ recuperam os pedidos anteriores; `recall` = quantos para trás (null = o rascunho, guardado em `draft`).
@@ -200,9 +200,9 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
             </div>
 
             {ai.scoped && (
-                <div className="mx-3 mt-2 flex items-center gap-2 rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-xs text-amber-900">
+                <div className="mx-3 mt-2 flex items-center gap-2 rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700">
                     <span className="min-w-0 flex-1 truncate"><b>{ai.scoped.texts.length === 1 ? 'Só o bloco destacado' : `Só os ${ai.scoped.texts.length} blocos destacados`}</b> no editor</span>
-                    <button onClick={ai.clearScope} aria-label="Pedir para o livro todo" title="Pedir para o livro todo" className="shrink-0 p-0.5 rounded hover:bg-amber-100"><X size={12} /></button>
+                    <button onClick={onClearScope} aria-label="Pedir para o livro todo" title="Pedir para o livro todo" className="shrink-0 p-0.5 rounded hover:bg-slate-200"><X size={12} /></button>
                 </div>
             )}
             <div className="p-3 border-t border-border flex gap-2">

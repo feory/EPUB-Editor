@@ -692,7 +692,7 @@ export function WorkPage() {
       )}
 
       {aiOpen && (
-        <AiSidebar ai={ai} alt={altReview} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} changes={aiChanges} isbn={isbn ?? ''} readOnly={work.readOnly} onClose={() => setAiOpen(false)} />
+        <AiSidebar ai={ai} alt={altReview} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} changes={aiChanges} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
         <button

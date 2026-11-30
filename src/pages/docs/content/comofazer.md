@@ -244,7 +244,7 @@ Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 ## 37. Mexer só em alguns parágrafos com a IA
 
 1. Seleciona no editor os parágrafos que queres (um ou vários).
-2. Abre o assistente e escreve o pedido. O aviso amarelo mostra que só esses blocos serão alterados.
+2. Abre o assistente e escreve o pedido. O aviso cinzento mostra que só esses blocos serão alterados.
 3. Para voltar ao livro todo, carrega no **×** do aviso.
 
 ## 38. Desfazer uma alteração feita pela IA

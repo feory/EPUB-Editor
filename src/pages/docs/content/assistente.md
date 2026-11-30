@@ -26,7 +26,7 @@ Há alterações que não têm exemplo desenhado (trocar texto, tipografia, mexe
 
 - Enquanto trabalha, a janela diz o que está a fazer («A ler o livro…», «A comparar os estilos com o PDF…») e há um botão **Parar** que cancela o pedido.
 - Na caixa de escrita, **↑** (no início do texto) e **↓** (no fim) percorrem os pedidos anteriores. Se um pedido falhar, o texto volta à caixa e não tens de o escrever de novo.
-- As respostas podem trazer botões azuis. **Cap. 12 ▸** leva o editor ao capítulo (e ao bloco) citado. **p. 79 ▸** abre o PDF de impressão nessa página **e** leva o editor ao mesmo ponto. Se o livro não tiver o marcador dessa página, só o PDF se move.
+- As respostas podem trazer botões. **Cap. 12 ▸** leva o editor ao capítulo (e ao bloco) citado. **p. 79 ▸** abre o PDF de impressão nessa página **e** leva o editor ao mesmo ponto. Se o livro não tiver o marcador dessa página, só o PDF se move.
 
 Os ícones no topo da janela:
 
@@ -45,9 +45,9 @@ A conversa fica guardada: se fechares o separador e voltares, ela continua lá. 
 
 Por omissão, o assistente olha para **o livro inteiro**.
 
-Se só queres mexer numa parte, **seleciona no editor** os parágrafos que interessam (um ou vários, com o rato). Esses blocos ficam destacados no texto e aparece por cima da caixa de escrita um aviso amarelo: *«Só os 3 blocos destacados»*. O assistente só toca nesses.
+Se só queres mexer numa parte, **seleciona no editor** os parágrafos que interessam (um ou vários, com o rato). Esses blocos ficam destacados no texto e aparece por cima da caixa de escrita um aviso cinzento: *«Só os 3 blocos destacados»*. O assistente só toca nesses.
 
-Para voltar ao livro todo, carrega no "X" desse aviso amarelo.
+Para voltar ao livro todo, carrega no "X" desse aviso cinzento.
 
 **Exemplos**
 
@@ -276,7 +276,7 @@ Para não teres surpresas:
 - **Não corrige saltos de nível de título por conta própria** numa auditoria: diz-te onde estão e tu decides.
 - **Não apaga estilos em uso**, nem apaga estilos sem lhe pedires.
 - **Aspas só em « »**. Outros estilos de aspas não estão disponíveis.
-- **A tipografia não funciona com blocos selecionados.** Tira o aviso amarelo (×) e pede de novo para o livro todo.
+- **A tipografia não funciona com blocos selecionados.** Tira o aviso cinzento (×) e pede de novo para o livro todo.
 - **Comprimir imagens não se desfaz** e não passa pelo Aplicar (secção 3.10). É a única exceção.
 - **Não corrige texto em falta** em relação ao PDF: mostra onde está a diferença e tu repões à mão.
 - **As comparações com o PDF precisam do PDF carregado** no painel do PDF.

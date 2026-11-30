@@ -110,6 +110,7 @@ interface WorkEditorProps {
 // namespaces reais tocaria todos os call-sites por um ganho só de navegação, sem locality
 // nova nenhuma — não compensa agora).
 export interface WorkEditorRef {
+    clearAiSelection: () => void;
     // Navegação / scroll
     scrollToContent: (text: string, paragraphIndex?: number) => void;
     /** N-ésimo parágrafo NÃO vazio (índice de `extractParagraphs`): ignora marcadores de capítulo e `<p>` vazios. */
@@ -216,12 +217,12 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     useEffect(() => { channelRef.current?.load(htmlContent, { undo: 'reset' }); }, [htmlContent]);
     useEffect(() => { editorRef.current?.nodeChanged(); }, [textPanelOpen]); // a barra da seleção relê live.textPanelOpen
     useEffect(() => { editorRef.current?.dispatch('aiopenchange'); }, [aiOpen]); // ao abrir o painel da IA, nenhum bloco fica ativo
-    useEffect(() => { // clique fora do editor (incl. zona do chat) limpa o bloco selecionado
+    useEffect(() => { // clique fora do editor (incl. zona do chat e painéis) tira o bloco do âmbito da IA
         if (!aiOpen) return;
         const onDown = (e: MouseEvent) => {
             const t = e.target as Element | null;
-            if (!t || !t.isConnected || editorRef.current?.getContainer()?.contains(t) || t.closest('.tox, [role="dialog"], aside.fixed:not([data-ai-sidebar]), [data-ai-sidebar] :is(textarea, input, select, button, a)')) return; // controlos do chat (escrever, enviar, ×) e painéis laterais mantêm o âmbito
-            editorRef.current?.dispatch('aiclearselection');
+            if (!t || !t.isConnected || editorRef.current?.getContainer()?.contains(t) || t.closest('.tox, [role="dialog"], [data-ai-sidebar] :is(textarea, input, select, button, a)')) return; // controlos do chat (escrever, enviar, ×) mantêm o âmbito
+            editorRef.current?.dispatch(t.closest('aside.fixed:not([data-ai-sidebar])') ? 'aiclearscope' : 'aiclearselection');
         };
         document.addEventListener('mousedown', onDown);
         return () => document.removeEventListener('mousedown', onDown);
@@ -289,6 +290,9 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     }, [activeChapterIndex]);
 
     useImperativeHandle(ref, () => ({
+        // × do âmbito: deseleciona no próprio editor, para o mesmo bloco poder voltar a ser escolhido.
+        clearAiSelection: () => { editorRef.current?.dispatch('aiclearselection'); },
+
         highlightDiffParagraphs: (indices: number[]) => {
             const editor = editorRef.current;
             if (!editor) return;

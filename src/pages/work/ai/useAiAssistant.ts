@@ -12,11 +12,11 @@ export interface AiLine { role: 'user' | 'assistant'; text: string }
 const LOST_PROPOSAL = 'A proposta que estava por aplicar perdeu-se ao recarregar a página; nada foi alterado. Pede de novo se a quiseres.';
 
 /** Estado do painel de IA: conversa (para mostrar), mensagens da API (para continuar), proposta pendente. A conversa sobrevive a recarregar (chatStore.ts). */
-export function useAiAssistant({ isbn, userId, workspace, selected }: {
+export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
     isbn: string | undefined;
     userId: string | number | undefined;
     workspace: AiWorkspace;
-    /** O bloco selecionado no editor (null = nenhum): estado reativo, por isso vem à parte do workspace. */
+    /** O bloco selecionado no editor (null = nenhum): limita o pedido a ele. Estado reativo, por isso vem à parte do workspace. */
     selected: SelectedBlocks | null;
 }) {
     const key = chatKey(isbn, userId);
@@ -33,11 +33,6 @@ export function useAiAssistant({ isbn, userId, workspace, selected }: {
     const history = useRef<AgentMessage[]>(stored ? (stored.pending ? [...stored.history, { role: 'user', content: `[Sistema: ${LOST_PROPOSAL}]` }] : stored.history) : []);
     const request = useRef('');
     const controller = useRef<AbortController | null>(null);
-    // O utilizador tira o âmbito (×) para o bloco atual; um bloco diferente volta a limitá-lo.
-    const selectedKey = selected ? `${selected.index}${selected.item ?? ''}:${selected.tags.join()}:${selected.texts.join('|')}` : null;
-    const [offFor, setOffFor] = useState<string | null>(null);
-    const scoped = selected && selectedKey !== offFor ? selected : null;
-    const clearScope = useCallback(() => setOffFor(selectedKey), [selectedKey]);
 
     // Guarda a conversa a cada mudança (as mensagens da API mudam sempre juntamente com `lines` ou `proposal`).
     const persist = useCallback(() => saveChat(key, { lines, history: history.current, pending: !!proposal }), [key, lines, proposal]);
@@ -116,5 +111,5 @@ export function useAiAssistant({ isbn, userId, workspace, selected }: {
         return { before, after: applyStylePlan(before, proposal.styles, proposal.edits, proposal.removals).css };
     }, [proposal, workspace]);
 
-    return { lines, proposal, previewCss, report, suggestions, busy, step, error, scoped, clearScope, send, stop, apply, discard, renameStyle, noteReverted, reset };
+    return { lines, proposal, previewCss, report, suggestions, busy, step, error, scoped, send, stop, apply, discard, renameStyle, noteReverted, reset };
 }
