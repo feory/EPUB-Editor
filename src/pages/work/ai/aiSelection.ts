@@ -13,6 +13,13 @@ const matchesAt = (els: Element[], at: number, sel: SelectedBlocks) => sel.item 
     ? (() => { const li = els[at]?.querySelectorAll('li')[sel.item!]; return !!li && blockKey(li.textContent) === sel.texts[0]; })()
     : at >= 0 && sel.texts.every((text, i) => els[at + i] && els[at + i].tagName.toLowerCase() === sel.tags[i] && blockKey(els[at + i].textContent) === text);
 
+/** A posição dos blocos entre `els`: a indicada se o texto bate; senão a única onde aparecem. A regra do destaque no editor e do pedido. */
+export function findBlocks(els: Element[], sel: SelectedBlocks): number | null {
+    if (matchesAt(els, sel.index, sel)) return sel.index;
+    const found = els.flatMap((_, i) => (matchesAt(els, i, sel) ? [i] : []));
+    return found.length === 1 ? found[0] : null;
+}
+
 /**
  * Onde estão os blocos nas `parts`. `activeChapter` -1 = o editor mostra o livro todo (a posição conta desde o início do livro).
  * Primeiro a posição indicada; se o texto não bate, procura a sequência na parte (ou no livro) mas só se for única. null = não se
@@ -22,17 +29,17 @@ export function locateBlocks(parts: string[], sel: SelectedBlocks, activeChapter
     const parsed = parts.map(childrenOf);
     const at = (chapter: number, index: number): RuleBlock => ({ chapter, index, texts: sel.texts, ...(sel.item !== undefined && { item: sel.item }) });
     if (activeChapter >= 0) {
-        if (matchesAt(parsed[activeChapter] ?? [], sel.index, sel)) return at(activeChapter, sel.index);
-    } else {
-        let offset = 0;
-        for (let ci = 0; ci < parsed.length; ci++) {
-            const local = sel.index - offset;
-            if (local >= 0 && local < parsed[ci].length) { if (matchesAt(parsed[ci], local, sel)) return at(ci, local); break; }
-            offset += parsed[ci].length;
-        }
+        const index = findBlocks(parsed[activeChapter] ?? [], sel);
+        return index === null ? null : at(activeChapter, index);
+    }
+    let offset = 0;
+    for (let ci = 0; ci < parsed.length; ci++) {
+        const local = sel.index - offset;
+        if (local >= 0 && local < parsed[ci].length) { if (matchesAt(parsed[ci], local, sel)) return at(ci, local); break; }
+        offset += parsed[ci].length;
     }
     const found: RuleBlock[] = [];
-    (activeChapter >= 0 ? [activeChapter] : parsed.map((_, i) => i)).forEach((ci) => parsed[ci]?.forEach((_, index) => { if (matchesAt(parsed[ci], index, sel)) found.push(at(ci, index)); }));
+    parsed.forEach((els, ci) => els.forEach((_, index) => { if (matchesAt(els, index, sel)) found.push(at(ci, index)); }));
     return found.length === 1 ? found[0] : null;
 }
 

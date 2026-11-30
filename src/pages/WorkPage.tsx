@@ -638,7 +638,6 @@ export function WorkPage() {
                 textPanelOpen={sidebars.showTextSidebar}
                 onBlockChange={setBlockInfo}
                 onSelectedBlock={setSelectedBlock}
-                aiScope={aiOpen && !!ai.scoped}
                 aiOpen={aiOpen}
                 htmlContent={work.htmlContent}
                 setHtmlContent={work.setHtmlContent}
@@ -721,8 +720,8 @@ export function WorkPage() {
         <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
-        // Um pedido frequente é sobre o livro todo (null): o bloco que estivesse selecionado com o chat fechado não o limita.
-        <AiLauncher onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt, null); }} />
+        // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
+        <AiLauncher onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt); }} />
       )}
 
       {sidebars.showTextSidebar && (

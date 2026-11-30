@@ -59,6 +59,7 @@ import { pickFolio } from '../../../services/page-list/nearest-page';
 import { normalizeEditorBody } from '../editor/normalizeBody';
 import type { IndiceLinkSubtitle } from '../editor/overlays/IndiceLinkPanel';
 import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
+import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
 import { imageSrc, imageIdsOf, bustSrc } from '../../../utils/book-image';
 
@@ -98,7 +99,6 @@ interface WorkEditorProps {
     textPanelOpen?: boolean;
     onBlockChange?: (info: BlockInfo) => void;
     onSelectedBlock?: (block: SelectedBlocks | null) => void;
-    aiScope?: boolean;
     aiOpen?: boolean;
     readOnly?: boolean;
     editorFont?: string;
@@ -188,7 +188,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, onToggleFocusMode, isFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiScope, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, onToggleFocusMode, isFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -198,7 +198,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     const live = useLive({
         htmlContent, setHtmlContent, grammarCache, onGrammarCheck, onImageUploaded, onVisiblePageChange,
         onToggleFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, ebookLabel, chapters, activeChapterIndex,
-        onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiScope, aiOpen, readOnly,
+        onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
     });
     const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getSubtitles: getIndiceSubtitles, onLink: onLinkIndiceEntry });
     const syncEditorHeightRef = useRef<() => void>(() => {});
@@ -216,18 +216,17 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     // (desfazer não pode trazer outro capítulo). Eco de um report (estado → prop) não recarrega.
     useEffect(() => { channelRef.current?.load(htmlContent, { undo: 'reset' }); }, [htmlContent]);
     useEffect(() => { editorRef.current?.nodeChanged(); }, [textPanelOpen]); // a barra da seleção relê live.textPanelOpen
-    useEffect(() => { editorRef.current?.dispatch('aiopenchange'); }, [aiOpen]); // ao abrir o painel da IA, nenhum bloco fica ativo
-    useEffect(() => { // clique fora do editor (incl. zona do chat e painéis) tira o bloco do âmbito da IA
+    // Âmbito da IA (editor/aiScope.ts): abre/fecha com a conversa e fica a saber dos cliques fora do editor.
+    const aiScopeRef = useRef<AiScope | null>(null);
+    useEffect(() => {
+        aiScopeRef.current?.setOpen(!!aiOpen);
         if (!aiOpen) return;
         const onDown = (e: MouseEvent) => {
-            const t = e.target as Element | null;
-            if (!t || !t.isConnected || editorRef.current?.getContainer()?.contains(t) || t.closest('.tox, [role="dialog"], [data-ai-sidebar] :is(textarea, input, select, button, a)')) return; // controlos do chat (escrever, enviar, ×) mantêm o âmbito
-            editorRef.current?.dispatch(t.closest('aside.fixed:not([data-ai-sidebar])') ? 'aiclearscope' : 'aiclearselection');
+            if (e.target) aiScopeRef.current?.click(clickKind(e.target as Element, editorRef.current?.getContainer()));
         };
         document.addEventListener('mousedown', onDown);
         return () => document.removeEventListener('mousedown', onDown);
     }, [aiOpen]);
-    useEffect(() => { editorRef.current?.dispatch('aiscopechange'); }, [aiScope]); // destaca/limpa os blocos do âmbito da IA
     useEffect(() => { editorRef.current?.dispatch('freemodechange'); }, [freeMode]); // o botão "Modo livre" relê live.freeMode
     useEffect(() => { editorRef.current?.dispatch('pdfpanelchange'); }, [showPrintPdfPanel]); // o botão "Ver PDF" relê live.showPrintPdfPanel
     useEffect(() => {
@@ -291,7 +290,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
 
     useImperativeHandle(ref, () => ({
         // × do âmbito: deseleciona no próprio editor, para o mesmo bloco poder voltar a ser escolhido.
-        clearAiSelection: () => { editorRef.current?.dispatch('aiclearselection'); },
+        clearAiSelection: () => { aiScopeRef.current?.clear(); },
 
         highlightDiffParagraphs: (indices: number[]) => {
             const editor = editorRef.current;
@@ -769,7 +768,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             const editor = editorRef.current;
             const block = editor?.getBody()?.children[index];
             if (!editor || !block) return;
-            editor.focus();
+            // sem focar o editor: com a conversa aberta, o cursor que lá estivesse passava a ser o âmbito da IA
             block.scrollIntoView({ behavior: 'instant', block: 'center' });
             pulseHighlight(block as HTMLElement);
         },
@@ -1039,6 +1038,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         setup: createEditorSetup({
                             onGrammarClick, onSave, onExport,
                             startHtmlEdit: overlays.startHtmlEdit,
+                            aiScopeRef,
                             openStyleMenu: overlays.openStyleMenu,
                             openIndiceLinkPanel: indiceLinkPanel.open,
                             live,
@@ -1105,7 +1105,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                     }}
                 />
                 {overlays.render}
-                {indiceLinkPanel.element}
+                <div data-editor-ui className="contents">{indiceLinkPanel.element}</div>
             </div>
             {imageCrop.cropImage && (
                 <ImageCropModal

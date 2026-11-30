@@ -649,7 +649,8 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         dismissGripMenu, gripAction, setHrWidth, deleteHr,
         styleAction, anchorAction, pageBreakAction, pageBreakRemoveAction, closeStyleMenu: () => menus.close('style'),
     };
-    const render = <><BlockOverlays {...internal} readOnly={readOnly} />{htmlEdit.element}</>;
+    // data-editor-ui: os menus estão fora do contentor do editor mas fazem parte dele (um clique não larga o âmbito da IA)
+    const render = <div data-editor-ui className="contents"><BlockOverlays {...internal} readOnly={readOnly} />{htmlEdit.element}</div>;
 
     return { render, mount: wireEditor, startHtmlEdit: htmlEdit.start, openStyleMenu };
 }

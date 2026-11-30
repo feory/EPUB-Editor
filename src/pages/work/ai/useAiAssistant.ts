@@ -23,7 +23,7 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
         chat: async (messages, signal) => (await ebooksApi.aiChat(live.current.isbn!, messages, signal)).data,
     }));
     const state = useSyncExternalStore(conversation.subscribe, conversation.state);
-    const send = useCallback((text: string, only: SelectedBlocks | null = scoped) => conversation.send(text, only), [conversation, scoped]);
+    const send = useCallback((text: string) => conversation.send(text, scoped), [conversation, scoped]);
 
     /** O CSS do livro antes e depois da proposta (para o exemplo visual): calculado uma vez por proposta, não a cada render. */
     const previewCss = useMemo(() => {

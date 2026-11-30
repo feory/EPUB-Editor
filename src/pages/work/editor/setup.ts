@@ -17,15 +17,14 @@ import { HEADING_STRIPPED_CLASSES } from '../../../utils/editor-classes';
 import { blockCssInfo } from './cssInfo';
 import { registerImageTools } from './imageTools';
 import { MARK, registerEphemeralMarks } from './ephemeral';
-import { selectedTopBlocks } from './selectedBlock';
+import { createAiScope, tinymceAiScopeHost, type AiScope } from './aiScope';
 import { isBreakClass, markerBefore, chapterBreakClass } from '../../../utils/chapter-filler';
 import { chapterMarkerHtml } from '../../../utils/chapters';
 import type { SelectedBlocks } from '../ai/aiSelection';
 
 export interface SetupLive {
     onBlockChange?: (info: BlockInfo) => void;      // caixa e bloco de texto sob o cursor (painel lateral)
-    aiOpen?: boolean;                               // painel da IA aberto: ao abrir, nenhum bloco fica ativo nem selecionado
-    aiScope?: boolean;                              // painel da IA aberto e limitado aos blocos selecionados → destacá-los no editor
+    aiOpen?: boolean;                               // conversa com a IA aberta (aiScope.ts)
     onSelectedBlock?: (blocks: SelectedBlocks | null) => void; // blocos de topo de texto onde está o cursor/a seleção (assistente de IA: "só estes blocos")
     ebookLabel: string;                             // título do ebook no canto direito da barra de estado
     onToggleFocusMode?: () => void;
@@ -43,6 +42,7 @@ interface SetupDeps {
     onSave?: () => void;
     onExport?: () => void;
     startHtmlEdit: (top: HTMLElement) => void;
+    aiScopeRef: { current: AiScope | null };
     openStyleMenu: (kind: 'para' | 'head') => void;
     openIndiceLinkPanel: (pIndex: number, currentTarget: string) => void; // '' = entrada sem ligação
     onCropImage: (imageId: string) => void;
@@ -265,47 +265,11 @@ export function createEditorSetup(deps: SetupDeps) {
         // Painel lateral: acompanha o que está sob o cursor (só emite quando muda).
         const watcher = createBlockWatcher(blocks, (info) => live.current.onBlockChange?.(info));
         editor.on('NodeChange', watcher.update);
-        let lastSelected = '';
-        let selected: SelectedBlocks | null = null;
-        // Destaca os blocos do âmbito da IA (marca efémera: não vai para o conteúdo gravado) e tira-a dos outros.
-        const markAiScope = () => {
-            const wanted = new Set<Element>();
-            if (live.current.aiScope && selected) {
-                const kids = editor.getBody().children;
-                if (selected.item !== undefined) { const li = kids[selected.index]?.querySelectorAll('li')[selected.item]; if (li) wanted.add(li); }
-                else for (let i = 0; i < selected.texts.length; i++) if (kids[selected.index + i]) wanted.add(kids[selected.index + i]);
-            }
-            const marked = editor.dom.select(`[${MARK.aiScope}]`) as Element[];
-            if (marked.length === wanted.size && marked.every((el) => wanted.has(el))) return;
-            marked.forEach((el) => { if (!wanted.has(el)) editor.dom.setAttrib(el, MARK.aiScope, null); });
-            wanted.forEach((el) => editor.dom.setAttrib(el, MARK.aiScope, '1'));
-        };
-        editor.on('aiscopechange', markAiScope); // despachado pelo WorkEditor quando a prop muda
-        // Ao abrir o painel da IA, nenhum bloco fica ativo (anel, mini-menu) nem selecionado (âmbito): tira o cursor do editor.
-        const clearAiScope = () => {
-            selected = null;
-            lastSelected = JSON.stringify(null);
-            live.current.onSelectedBlock?.(null);
-            markAiScope();
-        };
-        editor.on('aiclearscope', clearAiScope); // clique num painel lateral: o cursor fica (o painel edita o bloco sob ele)
-        const clearAiSelection = () => {
-            (editor.getDoc().activeElement as HTMLElement | null)?.blur();
-            editor.selection.getSel()?.removeAllRanges();
-            clearAiScope();
-            editor.nodeChanged(); // o bloco ativo (activeBlock.ts) reavalia-se sem cursor e limpa o anel
-        };
-        editor.on('aiopenchange', () => { if (live.current.aiOpen) clearAiSelection(); });
-        editor.on('aiclearselection', clearAiSelection); // clique fora do editor e do painel, ou × do âmbito (WorkEditor)
-        editor.on('NodeChange', () => { // o cursor continua nos blocos quando o foco passa para o painel da IA: só um NodeChange o muda
-            if (!editor.hasFocus() && live.current.aiOpen) { markAiScope(); return; } // o conteúdo pode ter sido recarregado (alteração da IA): volta a marcar o âmbito // sem foco com o painel aberto, a seleção (limpa ou herdada) não conta
-            selected = selectedTopBlocks(editor.getBody(), editor.selection.getRng());
-            markAiScope();
-            const json = JSON.stringify(selected);
-            if (json === lastSelected) return;
-            lastSelected = json;
-            live.current.onSelectedBlock?.(selected);
-        });
+        // Âmbito da IA ("só estes blocos"): as regras estão em aiScope.ts; o WorkEditor chega-lhe por `aiScopeRef`.
+        const aiScope = createAiScope(tinymceAiScopeHost(editor, (blocks) => live.current.onSelectedBlock?.(blocks)));
+        deps.aiScopeRef.current = aiScope;
+        editor.on('NodeChange', aiScope.refresh);
+        editor.on('init', () => aiScope.setOpen(!!live.current.aiOpen)); // o editor pode nascer com a conversa já aberta
         // Parágrafos/títulos/itens: abre o painel de edição do bloco.
         editor.ui.registry.addMenuItem('blockedit-item', {
             text: 'Editar bloco',

@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import '../../../services/indesign/happy-dom'; // DOMParser no bun
 import { runRules, blockKey, type BookRule } from '../../../utils/book-rules';
-import { locateBlocks, scopeRules, blockContext } from './aiSelection';
+import { locateBlocks, scopeRules, blockContext, findBlocks } from './aiSelection';
 import { selectedTopBlocks, type RangeLike } from '../editor/selectedBlock';
 import { runAgent } from './aiAgent';
 import { memoryWorkspace } from './testWorkspace';
@@ -112,4 +112,12 @@ test('runAgent com scope: as regras ficam limitadas aos blocos e as operações 
     expect(r.proposal?.reports[0].changed).toBe(2);
     expect(r.proposal?.reports[0].chapters).toEqual([1]);
     expect(r.proposal?.rules[0].select.block).toEqual(block);
+});
+
+test('findBlocks: a posição indicada; senão a única onde o texto aparece; senão nada', () => {
+    const els = (html: string) => Array.from(new DOMParser().parseFromString(html, 'text/html').body.children);
+    const sel = { index: 0, tags: ['p'], texts: ['dois'] };
+    expect(findBlocks(els('<p>dois</p><p>dois</p>'), sel)).toBe(0);
+    expect(findBlocks(els('<p>um</p><p>dois</p>'), sel)).toBe(1); // o bloco mudou de sítio
+    expect(findBlocks(els('<p>um</p><p>dois</p><p>dois</p>'), sel)).toBeNull();
 });
