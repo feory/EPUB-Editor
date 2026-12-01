@@ -1,5 +1,8 @@
 import { useState, useCallback } from 'react';
 
+/** Largura a partir da qual cabem a Estrutura, o editor e um painel lateral ao mesmo tempo. */
+const WIDE_SCREEN_PX = 1920;
+
 export type Panel = 'grammar' | 'validation' | 'imageGallery' | 'printPdf' | 'comments' | 'box' | 'text';
 
 // Um único painel lateral aberto de cada vez — activePanel substitui 5 booleans paralelos
@@ -12,7 +15,7 @@ export function useWorkPageSidebars() {
     const closeAllPanels = useCallback(() => setActivePanel(null), []);
     const togglePanel = useCallback((panel: Panel) => {
         setActivePanel(prev => prev === panel ? null : panel);
-        setIsSidebarOpen(false);
+        if (window.innerWidth < WIDE_SCREEN_PX) setIsSidebarOpen(false);
     }, []);
 
     // setShowXSidebar(bool) — API mantida para os call-sites existentes (todos só fecham
