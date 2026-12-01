@@ -276,6 +276,12 @@ test('keepTogether: junta a corrida de blocos selecionados seguidos num div.noBr
     expect(runRules(r.parts, [rule]).reports[0].changed).toBe(0);
 });
 
+test('keepTogether withNext: a âncora de capítulo entre os dois fica dentro do grupo; o marcador de capítulo corta', () => {
+    const rule: BookRule = { select: { tag: ['p'], hasClass: ['t'] }, action: { type: 'keepTogether', withNext: true } };
+    const r = runRules(['<p class="t">título</p><p class="chapter-anchor" id="a"></p><p>texto</p><p class="t">fim</p><p class="chapter-break" data-title="x">&nbsp;</p><p>outro</p>'], [rule]);
+    expect(r.parts[0]).toBe('<div class="noBreak"><p class="t">título</p><p class="chapter-anchor" id="a"></p><p>texto</p></div><p class="t">fim</p><p class="chapter-break" data-title="x">&nbsp;</p><p>outro</p>');
+});
+
 test('keepTogether withNext: cada bloco selecionado fica unido ao seguinte', () => {
     const rule: BookRule = { select: { tag: ['p'], hasClass: ['t'] }, action: { type: 'keepTogether', withNext: true } };
     const r = runRules(['<p class="t">título</p><p>texto</p><p>outro</p>'], [rule]);

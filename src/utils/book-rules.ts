@@ -225,7 +225,11 @@ function keepTogether(doc: Document, els: Element[], withNext: boolean): { wrapp
         if (inNoBreak(el) || el.parentElement?.classList.contains('noBreak')) continue;
         const next = el.nextElementSibling;
         if (withNext) {
-            if (next && !isFillerBlock(next) && !inNoBreak(next)) groups.push([el, next]);
+            // as âncoras de capítulo (p.chapter-anchor, sem texto) entre os dois vão dentro do grupo; marcadores e `hr` continuam a cortar
+            const run = [el];
+            let n = next;
+            while (n && /\bchapter-anchor/.test(n.className)) { run.push(n); n = n.nextElementSibling; }
+            if (n && !isFillerBlock(n) && !inNoBreak(n)) groups.push([...run, n]);
         } else if (!chosen.has(el.previousElementSibling as Element)) {
             const run = [el];
             for (let n = next; n && chosen.has(n) && !inNoBreak(n); n = n.nextElementSibling) run.push(n);
