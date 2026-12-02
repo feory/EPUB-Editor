@@ -1,3 +1,5 @@
+import { bandedOps } from './lcs-banded';
+
 export type WordPart = { type: 'equal' | 'insert' | 'delete'; text: string };
 
 export interface DiffItem {
@@ -12,15 +14,6 @@ export interface DiffItem {
 
 function normalize(text: string): string {
   return text.replace(/\s+/g, ' ').trim();
-}
-
-function lcsDP(a: string[], b: string[]): number[][] {
-  const m = a.length, n = b.length;
-  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-  for (let i = 1; i <= m; i++)
-    for (let j = 1; j <= n; j++)
-      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
-  return dp;
 }
 
 function consolidateParts(parts: WordPart[]): WordPart[] {
@@ -43,49 +36,34 @@ function charDiffAndSimilarity(editorText: string, refText: string): { charDiff:
 
   const aNorm = aOrig.map(c => c.toLowerCase());
   const bNorm = bOrig.map(c => c.toLowerCase());
-  const dp = lcsDP(aNorm, bNorm);
-  const lcsLen = dp[aNorm.length][bNorm.length];
-  const sim = (2 * lcsLen) / (aNorm.length + bNorm.length);
-
   const raw: WordPart[] = [];
-  let i = aOrig.length, j = bOrig.length;
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && aNorm[i - 1] === bNorm[j - 1]) {
-      raw.unshift({ type: 'equal', text: aOrig[i - 1] });
-      i--; j--;
-    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
-      raw.unshift({ type: 'delete', text: bOrig[j - 1] });
-      j--;
-    } else {
-      raw.unshift({ type: 'insert', text: aOrig[i - 1] });
-      i--;
-    }
+  let i = 0, j = 0, lcsLen = 0;
+  for (const op of bandedOps(aNorm, bNorm)) {
+    if (op === 0) { raw.push({ type: 'equal', text: aOrig[i++] }); j++; lcsLen++; }
+    else if (op === 1) raw.push({ type: 'delete', text: bOrig[j++] });
+    else raw.push({ type: 'insert', text: aOrig[i++] });
   }
+  const sim = (2 * lcsLen) / (aNorm.length + bNorm.length);
   return { charDiff: consolidateParts(raw), sim };
 }
 
 export function diffParagraphs(editorParas: string[], refParas: string[], editorFormats?: string[], refFormats?: string[]): DiffItem[] {
   const a = editorParas.map(normalize);
   const b = refParas.map(normalize);
-  const m = a.length, n = b.length;
-
-  const dp = lcsDP(a, b);
-
   const raw: DiffItem[] = [];
-  let i = m, j = n;
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && a[i - 1] === b[j - 1]) {
-      const ef = editorFormats?.[i - 1], rf = refFormats?.[j - 1];
-      raw.unshift(ef !== undefined && rf !== undefined && ef !== rf
-        ? { type: 'format', editorText: editorParas[i - 1], refText: refParas[j - 1], editorIndex: i - 1, editorFormat: ef, refFormat: rf }
-        : { type: 'equal', editorText: editorParas[i - 1], refText: refParas[j - 1], editorIndex: i - 1 });
-      i--; j--;
-    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
-      raw.unshift({ type: 'delete', refText: refParas[j - 1] });
-      j--;
+  let i = 0, j = 0;
+  for (const op of bandedOps(a, b)) {
+    if (op === 0) {
+      const ef = editorFormats?.[i], rf = refFormats?.[j];
+      raw.push(ef !== undefined && rf !== undefined && ef !== rf
+        ? { type: 'format', editorText: editorParas[i], refText: refParas[j], editorIndex: i, editorFormat: ef, refFormat: rf }
+        : { type: 'equal', editorText: editorParas[i], refText: refParas[j], editorIndex: i });
+      i++; j++;
+    } else if (op === 1) {
+      raw.push({ type: 'delete', refText: refParas[j++] });
     } else {
-      raw.unshift({ type: 'insert', editorText: editorParas[i - 1], editorIndex: i - 1 });
-      i--;
+      raw.push({ type: 'insert', editorText: editorParas[i], editorIndex: i });
+      i++;
     }
   }
 
