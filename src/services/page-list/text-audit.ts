@@ -6,6 +6,7 @@ import { rowsOfPage } from './pdf-rows';
 import { detectFolios } from './pdf-text';
 import { fold } from './pdf-styles';
 import { SKIP_CHAPTER } from './style-audit';
+import { TextIndex } from './text-index';
 
 const MIN_LINE = 20;      // chars normalizados: abaixo disto uma linha (título curto, nº, "Fim") casa em qualquer lado
 const WINDOW = 30;        // um bloco do livro verifica-se em janelas deste tamanho
@@ -74,7 +75,7 @@ function bookBlocks(html: string): { blocks: { chapter: string; text: string; no
 export function auditText(pages: PdfPageText[], html: string): TextAudit {
     const { printed } = detectFolios(pages);
     const { blocks, imgAt } = bookBlocks(html);
-    const bookFlat = blocks.map((b) => b.norm).join('');
+    const bookIdx = new TextIndex(blocks.map((b) => b.norm).join(''));
 
     const rows = pages.map((page, i) => (printed[i] !== null ? rowsOf(page.items).slice(1) : rowsOf(page.items))); // 1.ª linha = cabeçalho corrente
     const isColumns = rows.map((r) => { const split = r.filter((x) => x.length > 1).length; return split >= COLUMN_ROWS && split >= r.length * COLUMN_SHARE; });
@@ -87,17 +88,17 @@ export function auditText(pages: PdfPageText[], html: string): TextAudit {
     // O texto do PDF todo conta para saber o que o livro tem a mais; mas só se procura no livro o que vem depois da 1.ª página com texto dele:
     // a ficha técnica e o Índice do impresso (antes do corpo) não existem iguais no livro.
     // Uma capitular é uma letra grande à parte que o PDF cola à linha vizinha: a linha também casa sem a 1.ª letra.
-    const found = (norm: string) => bookFlat.includes(norm) || bookFlat.includes(norm.slice(1));
+    const found = (norm: string) => bookIdx.includes(norm) || bookIdx.includes(norm.slice(1));
     const inBook = (p: { norm: string }[]) => p.filter((l) => l.norm.length >= MIN_LINE && found(l.norm)).length;
     const first = kept.findIndex((p) => inBook(p) >= FIRST_BODY_LINES);
     const audit: TextAudit = { pdfLines: 0, bookBlocks: blocks.length, missing: [], extra: [], columnPages: [], columnBlocks: 0, figureText: [] };
     const columnWords = new Set(kept.filter((_, i) => isColumns[i]).flat().flatMap((l) => l.text.split(/\s+/).map(fold)));
-    const pdfFlat = kept.flat().map((l) => l.norm).join('');
+    const pdfIdx = new TextIndex(kept.flat().map((l) => l.norm).join(''));
     kept.forEach((p, i) => {
         if (first < 0 || i < first) return;
         if (isColumns[i]) { audit.columnPages.push(i + 1); return; }
         // Onde esta página cai no livro (pelas suas linhas que lá existem): se aí há uma imagem, o que não se encontra é provavelmente o texto dela.
-        const at = p.filter((l) => l.norm.length >= MIN_LINE).map((l) => bookFlat.indexOf(l.norm)).filter((n) => n >= 0);
+        const at = p.filter((l) => l.norm.length >= MIN_LINE).map((l) => bookIdx.indexOf(l.norm)).filter((n) => n >= 0);
         const hasImage = at.length > 0 && imgAt.some((o) => o >= Math.min(...at) - FIGURE_REACH && o <= Math.max(...at) + FIGURE_REACH);
         for (const l of p) {
             if (l.norm.length < MIN_LINE) continue;
@@ -109,7 +110,7 @@ export function auditText(pages: PdfPageText[], html: string): TextAudit {
     });
     for (const b of blocks) {
         const starts = Array.from({ length: Math.ceil(b.norm.length / WINDOW) }, (_, k) => Math.min(k * WINDOW, Math.max(0, b.norm.length - WINDOW)));
-        const absent = starts.filter((s) => !pdfFlat.includes(b.norm.slice(s, s + WINDOW))).length;
+        const absent = starts.filter((s) => !pdfIdx.includes(b.norm.slice(s, s + WINDOW))).length;
         if (absent * 2 <= starts.length) continue;
         const words = b.text.split(/\s+/).map(fold).filter(Boolean);
         if (columnWords.size && words.filter((w) => columnWords.has(w)).length >= words.length * WORD_SHARE) audit.columnBlocks++;
