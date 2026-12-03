@@ -581,7 +581,8 @@ export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: st
     // nav/capa (xhtml fora do conteúdo): só troca o(s) stylesheet(s) pelo novo
     for (const item of items.filter(i => i.type === 'application/xhtml+xml' && !docs.has(i.href))) {
         const path = opfDir + item.href;
-        const text = await zip.file(path)!.async('text');
+        // <li></li> vazio (landmarks do InDesign) é erro no EPUBCheck: o nav exige <a> ou <span>
+        const text = (await zip.file(path)!.async('text')).replace(/\s*<li>\s*<\/li>/g, '');
         const replaced = text.replace(/<link\b[^>]*rel="stylesheet"[^>]*\/?>\s*/g, '');
         zip.file(path, /<link\b[^>]*rel="stylesheet"/.test(text)
             ? replaced.replace('</head>', `\t<link href="${cssRel(item.href)}" rel="stylesheet" type="text/css"/>\n</head>`)

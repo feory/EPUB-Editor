@@ -399,3 +399,10 @@ test('ISBN e editora: acrescentados ao OPF e lidos pela importação; pageBreakS
     expect(other.match(/<dc:identifier/g)).toHaveLength(1);
     expect(other).toContain('<dc:identifier id="bookid">9789724429755</dc:identifier>');
 });
+
+test('nav: <li> vazio (landmarks do InDesign) sai; os outros ficam', async () => {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">texto</p>' }], TOC + '</nav><nav epub:type="landmarks"><ol><li><a href="c1.xhtml">Um</a></li><li>\n</li></ol>');
+    const nav = await (await JSZip.loadAsync(await convert(epub).then(r => r.bytes))).file('OEBPS/toc.xhtml')!.async('text');
+    expect(nav).not.toMatch(/<li>\s*<\/li>/);
+    expect(nav.match(/<li>/g)).toHaveLength(2);
+});
