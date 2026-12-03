@@ -1,10 +1,11 @@
 import { test, expect } from 'bun:test';
 import JSZip from 'jszip';
 import { Window } from 'happy-dom';
+import '../indesign/happy-dom'; // DOMParser do bun (adaptador)
 import { linkFootnotes } from './notes';
 
 const win = new Window() as unknown as Record<string, unknown>;
-Object.assign(globalThis, { DOMParser: win.DOMParser, document: win.document, NodeFilter: win.NodeFilter, window: win });
+Object.assign(globalThis, { document: win.document, NodeFilter: win.NodeFilter, window: win });
 
 const refs = (html: string) => (html.match(/epub:type="noteref"/g) || []).length;
 const defs = (html: string) => (html.match(/epub:type="footnote"/g) || []).length;

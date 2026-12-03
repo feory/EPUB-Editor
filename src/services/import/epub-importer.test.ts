@@ -1,12 +1,7 @@
-import { test, expect, beforeAll, mock } from 'bun:test';
-import { Window } from 'happy-dom';
+import { test, expect, mock } from 'bun:test';
+import '../indesign/happy-dom'; // extractEpub usa o DOMParser global (browser)
 import JSZip from 'jszip';
 import { extractEpub, parseOpfMetadata } from './epub-importer';
-
-// extractEpub usa o DOMParser global (browser)
-beforeAll(() => {
-    Object.assign(globalThis, { DOMParser: new Window().DOMParser });
-});
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9]);
 

@@ -1,11 +1,12 @@
 import { test, expect, beforeAll } from 'bun:test';
 import { Window } from 'happy-dom';
+import '../services/indesign/happy-dom'; // DOMParser do bun (adaptador)
 import { cleanEditorHtml, cleanHtml } from './html-cleaner';
 
 beforeAll(() => {
   const win = new Window();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  Object.assign(globalThis as any, { document: win.document, DOMParser: win.DOMParser, NodeFilter: win.NodeFilter });
+  Object.assign(globalThis as any, { document: win.document, NodeFilter: win.NodeFilter });
 });
 
 test('cleanEditorHtml: tira o destaque temporário preso (highlight-pulse) sem tocar noutras classes', () => {

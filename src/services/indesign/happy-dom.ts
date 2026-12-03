@@ -21,4 +21,7 @@ export class DOMParser extends win.DOMParser {
 }
 
 // Node: html-cleaner compara `nodeType === Node.TEXT_NODE`; sem ele os testes só passavam se outro ficheiro o registasse antes.
-Object.assign(globalThis, { DOMParser, XMLSerializer: win.XMLSerializer, Node: win.Node });
+Object.assign(globalThis, { XMLSerializer: win.XMLSerializer, Node: win.Node });
+// Só de leitura: um teste que o troque pelo do happy-dom em bruto falha logo, em vez de perder o adaptador em silêncio
+// (os testes correm no mesmo processo — o último a escrever o global ganhava para os ficheiros seguintes).
+Object.defineProperty(globalThis, 'DOMParser', { value: DOMParser, writable: false, configurable: false });

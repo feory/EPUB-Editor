@@ -2,17 +2,11 @@
  * buildSections reusa classifyChapterPart (a regra de nível/título do editor) em vez de a reimplementar —
  * este teste tranca o comportamento observável.
  */
-import { test, expect, beforeAll } from 'bun:test';
-import { Window } from 'happy-dom';
+import { test, expect } from 'bun:test';
+import '../../indesign/happy-dom'; // insertChapterMarkers (o limpador de HTML) usa DOMParser global — não existe fora do browser.
 import { buildSections } from './chapters';
 import { insertChapterMarkers, splitChapterSegments, classifyChapterPart, stripHidden } from '../../../utils/chapters';
 
-// insertChapterMarkers (o limpador de HTML) usa DOMParser global — não existe fora do browser.
-beforeAll(() => {
-    const win = new Window();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (globalThis as any).DOMParser = win.DOMParser;
-});
 
 test('buildSections: capítulo h1 com título no marcador', () => {
     const html = '<p class="chapter-break-h1" data-title="Um">x</p><h1>Um</h1><p>corpo</p>';

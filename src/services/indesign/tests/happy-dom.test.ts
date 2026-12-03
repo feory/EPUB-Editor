@@ -1,4 +1,4 @@
-import { DOMParser } from '../happy-dom'; // a classe, não o global: outros testes trocam o global pelo happy-dom em bruto
+import '../happy-dom';
 import { test, expect } from 'bun:test';
 
 test('adapter XML do bun: PIs do IDML e CDATA com <?xpacket?> não cortam o documento', () => {
