@@ -10,8 +10,8 @@ export function registerBlockFormats(editor: Editor) {
         // selector (não block): aplica a classe ao bloco existente sem lhe trocar a tag —
         // block:'p' não fazia nada dentro de um <li> (o TinyMCE não troca a tag de um item
         // de lista por um <p>, quebraria a lista), impossibilitando estilo de parágrafo em
-        // bullets. selector:'p,li' cobre ambos.
-        BLOCK_CLASS_STYLES.forEach(({ format }) => editor.formatter.register(format, { selector: 'p,li', classes: format }));
+        // bullets. selector:'p,li' cobre ambos; td/th porque as células de tabela têm o texto direto (sem <p>).
+        BLOCK_CLASS_STYLES.forEach(({ format }) => editor.formatter.register(format, { selector: 'p,li,td,th', classes: format }));
         editor.formatter.register('small-text', { inline: 'small' });
         // Override do formato nativo (senão sai <span style="text-decoration:underline">) —
         // <u> é o que o import de EPUB já produz (reverseUnderline), consistente e sem CSS.
@@ -63,7 +63,7 @@ export const registeredCharStyles = (editor: Editor): string[] => Object.keys(ed
 export function syncCustomStyleFormats(editor: Editor, custom: string[], charStyles: string[] = []) {
     registeredCharStyles(editor).filter((c) => !charStyles.includes(c)).forEach((c) => editor.formatter.unregister(c)); // estilo apagado
     charStyles.forEach((c) => ensureCharStyleFormat(editor, c));
-    custom.forEach((c) => { if (!editor.formatter.has(c)) editor.formatter.register(c, { selector: 'p,li,h1,h2,h3,h4,h5,h6', classes: c }); });
+    custom.forEach((c) => { if (!editor.formatter.has(c)) editor.formatter.register(c, { selector: 'p,li,td,th,h1,h2,h3,h4,h5,h6', classes: c }); });
     (editor as unknown as { dispatch(name: string, args: object): void })
         .dispatch('addStyleModifications', { items: styleFormatsWith(custom), replace: true });
 }
