@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import '../../indesign/happy-dom';
 
-const { insertFigures, placeFigures, placeNumberedFigures } = await import('./figures');
+const { insertFigures, placeFigures, placeNumberedFigures, floatingFigureLabel, placeFloatingFigures } = await import('./figures');
 
 const fig = (imageId: string) => ({ imageId, label: { kind: 'fig' as const, num: '1.1' }, captionLines: ['figura 1.1 Alicerces do marketing 7.0.'] });
 
@@ -67,4 +67,23 @@ test('"Figura A.3" (anexo): a referência com letra casa e a imagem entra', () =
     expect(placed).toBe(1);
     expect(html).toContain('data-image-id="anexoA3"');
     expect(placeNumberedFigures('<p>FIGURA A.3 Esquema.</p>', ['Figura A.3']).placed).toBe(1);
+});
+
+test('placeFigures: figura ancorada na story (já no HTML) não se repete; imagens a mais não vão para legendas de quadro com tabela', async () => {
+    const html = '<p class="p-center"><img data-image-id="fig_1" src="placeholder" alt="" /></p><p>Figura 1: Utilização dos serviços</p>'
+        + '<p>Quadro 2. Marcos</p><p>no Reino Unido</p><table><tr><td>1948</td></tr></table>';
+    const figs = [{ imageId: 'fig_1', label: { kind: 'fig' as const, num: '1' }, captionLines: ['Figura 1: Utilização dos serviços'] }];
+    const { html: out, placed } = await placeFigures(html, figs, ['fig_1', 'ROSTOS_2', 'Sigla']);
+    expect(placed).toBe(0);
+    expect(out.match(/<img/g)?.length).toBe(1);
+});
+
+test('caixa de figura solta (story à parte): vai para depois do parágrafo que a refere, não para o fim', () => {
+    const box = '<p class="p-center"><img data-image-id="fig_10" src="placeholder" alt="" /></p><p>Figura 10 — Resultados preliminares</p>';
+    const label = floatingFigureLabel(box)!;
+    expect(label).toEqual({ kind: 'fig', num: '10' });
+    expect(floatingFigureLabel('<p>Texto</p><p>Figura 10 — sem imagem</p>')).toBeNull();
+    const out = placeFloatingFigures('<p>Os resultados (Figura 10) evidenciam.</p><p>Seguinte.</p>', [{ html: box, label }]);
+    expect(out.indexOf('fig_10')).toBeGreaterThan(out.indexOf('evidenciam'));
+    expect(out.indexOf('fig_10')).toBeLessThan(out.indexOf('Seguinte'));
 });

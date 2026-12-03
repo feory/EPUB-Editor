@@ -13,12 +13,28 @@ export interface IdmlStyles {
     charStyles: Map<string, CharStyle>;
     paraIndents: Map<string, ParaStyle>;
     colors: Map<string, FillColor>;
+    panelFill?: string; // cor dos retângulos vazios com preenchimento (caixa desenhada por trás do texto), ver scanPanelFill
 }
 
 export const NO_STYLES: IdmlStyles = { charStyles: new Map(), paraIndents: new Map(), colors: new Map() };
 
 export async function readIdmlStyles(zip: JSZip): Promise<IdmlStyles> {
-    return { charStyles: await scanCharStyles(zip), paraIndents: await scanParaIndents(zip), colors: await scanColors(zip) };
+    const colors = await scanColors(zip);
+    return { charStyles: await scanCharStyles(zip), paraIndents: await scanParaIndents(zip), colors, panelFill: await scanPanelFill(zip, colors) };
+}
+
+// Caixa cinzenta desenhada como retângulo vazio por trás do texto (não é sombreado do parágrafo): a cor mais usada nesses
+// retângulos, já resolvida. Os parágrafos que lá ficam não se sabem pelo IDML (posição calculada pelo InDesign) — ver paragraphShade.
+async function scanPanelFill(zip: JSZip, colors: Map<string, FillColor>): Promise<string | undefined> {
+    const count = new Map<string, number>();
+    for (const f of zip.file(/^Spreads\/.*\.xml$/)) {
+        for (const m of (await f.async('string')).matchAll(/<Rectangle\b([^>]*)>([\s\S]*?)<\/Rectangle>/g)) {
+            if (/<(Image|PDF|EPS|PICT|WMF|ImportedPage)\b/.test(m[2])) continue;
+            const fill = resolveFillColor({ ...NO_STYLES, colors }, /\bFillColor="([^"]*)"/.exec(m[1])?.[1] ?? null, /\bFillTint="([^"]*)"/.exec(m[1])?.[1] ?? null);
+            if (fill && fill !== 'rgb(255,255,255)') count.set(fill, (count.get(fill) ?? 0) + 1);
+        }
+    }
+    return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
 // FontStyle/Capitalization definidos no ESTILO DE CARÁCER (Resources/Styles.xml), aplicados
@@ -61,7 +77,8 @@ async function scanColors(zip: JSZip): Promise<Map<string, { space: 'CMYK' | 'RG
 // componente proporcionalmente antes de converter CMYK→RGB (fórmula standard: R=255(1-C)(1-K)).
 export function resolveFillColor(styles: IdmlStyles, colorRef: string | null, tintAttr: string | null): string {
     if (!colorRef || colorRef === 'Swatch/None' || colorRef === 'Color/None') return '';
-    const tint = (parseFloat(tintAttr ?? '100') || 0) / 100;
+    const raw = parseFloat(tintAttr ?? '100') || 0;
+    const tint = (raw < 0 ? 100 : raw) / 100; // -1 = tom não definido no InDesign = 100%
     if (tint <= 0) return '';
     const def = styles.colors.get(colorRef);
     if (!def) return '';

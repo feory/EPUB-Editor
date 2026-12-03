@@ -98,6 +98,19 @@ export interface NoteCounter { n: number; star: number; defs: string[] }
 /** `boxedNumeral`: o segmento é só um numeral a branco, em caixa preta no InDesign (ver boxed.ts). */
 export interface Segment { text: string; notes: string[]; raw?: string; boxedNumeral?: string }
 
+// Glifos Wingdings: o IDML guarda o código privado (U+F0xx), que sem a fonte sai como quadrado vazio.
+// shortcut: só os glifos vistos nos livros; acrescentar aqui quando aparecer outro.
+const WINGDINGS: Record<string, string> = { '\uf06f': '□' };
+const runFont = (el: Element): string => {
+    let csr = el.parentElement;
+    while (csr && csr.tagName !== 'CharacterStyleRange') csr = csr.parentElement;
+    const props = csr && Array.from(csr.children).find(c => c.tagName === 'Properties');
+    return props?.getElementsByTagName('AppliedFont')[0]?.textContent || '';
+};
+
+// Itálico falso (fonte sem itálico, ex. DIN): o InDesign inclina o run com Skew em vez de FontStyle="Italic".
+const skewed = (el: Element, fs: string) => (parseFloat(el.getAttribute('Skew') || '0') > 0 ? `${fs} Italic` : fs);
+
 // Aplica itálico/negrito (FontStyle do CharacterStyleRange) a um pedaço de texto já escapado.
 function withFontStyle(text: string, fs: string): string {
     if (!text.trim()) return text;
@@ -127,7 +140,11 @@ function indentStyle(rc: RenderContext, psr: Element, fullPS: string): string {
 function paragraphShade(rc: RenderContext, psr: Element, fullPS: string): string {
     const def = rc.styles.paraIndents.get(fullPS)?.shading;
     const onAttr = psr.getAttribute('ParagraphShadingOn');
-    if (!(onAttr !== null ? onAttr === 'true' : def?.on)) return '';
+    if (!(onAttr !== null ? onAttr === 'true' : def?.on)) {
+        // shortcut: caixa desenhada (retângulo por trás) = parágrafos com recuo igual à esquerda e à direita; confirmar pelo PDF se falhar noutros livros.
+        const left = parseFloat(psr.getAttribute('LeftIndent') || '0');
+        return rc.styles.panelFill && left > 0 && Math.abs(left - parseFloat(psr.getAttribute('RightIndent') || '0')) < 0.01 ? rc.styles.panelFill : '';
+    }
     const tint = psr.getAttribute('ParagraphShadingTint') ?? def?.tint ?? '100';
     const color = psr.getAttribute('ParagraphShadingColor') ?? def?.color ?? 'Color/Black';
     const resolved = resolveFillColor(rc.styles, color, tint);
@@ -224,6 +241,7 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
             const el = child as Element;
             if (el.tagName === 'Content') {
                 let raw = cleanText(el.textContent || '');
+                if (/wingdings/i.test(runFont(el))) raw = raw.replace(/[\uf000-\uf0ff]/g, c => WINGDINGS[c] ?? c);
                 if (cap === 'AllCaps') raw = raw.toUpperCase();
                 let t = esc(raw);
                 if (cap === 'SmallCaps' && t.trim()) t = `<span class="small-caps">${t}</span>`;
@@ -311,7 +329,7 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
                 // Índice gerado pelo InDesign: o texto das entradas vive dentro de HyperlinkTextSource,
                 // que por sua vez pode envolver CharacterStyleRange. Actualiza os atributos de
                 // formatação quando descemos para um CharacterStyleRange interior.
-                const childFs = el.getAttribute('FontStyle') || fs;
+                const childFs = skewed(el, el.getAttribute('FontStyle') || fs);
                 const childCap = el.getAttribute('Capitalization') || cap;
                 const childPos = el.getAttribute('Position') || pos;
                 const childColor = resolveFillColor(rc.styles, el.getAttribute('FillColor'), el.getAttribute('FillTint')) || color;
@@ -329,7 +347,7 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
             // FontStyle/Capitalization: atributo do próprio run VENCE; senão herda do estilo de
             // carácter aplicado (CharacterStyle/Bold etc.) — ver IdmlStyles.charStyles (styles.ts).
             const acsDef = rc.styles.charStyles.get(csr.getAttribute('AppliedCharacterStyle') || '');
-            const fs = csr.getAttribute('FontStyle') || acsDef?.fontStyle || paraFS || '';
+            const fs = skewed(csr, csr.getAttribute('FontStyle') || acsDef?.fontStyle || paraFS || '');
             // Capitalization do InDesign: SmallCaps (numerais romanos "século xx", "capítulo iv")
             // → <span class="small-caps">; AllCaps → maiúsculas. Sem isto sairiam minúsculos.
             const cap = csr.getAttribute('Capitalization') || acsDef?.cap || paraCap || '';
@@ -384,14 +402,17 @@ function renderIdmlTable(rc: RenderContext, tableEl: Element, counter: NoteCount
         const row = parseInt(rowStr) || 0;
         maxRow = Math.max(maxRow, row);
         const lines: string[] = [];
-        let allCentered = true; // texto centrado só se TODOS os parágrafos com texto o estiverem
+        const centered: boolean[] = [];
         for (const psr of Array.from(cell.children)) {
             if (psr.tagName !== 'ParagraphStyleRange') continue;
             const text = renderPsr(rc, psr, counter).map(s => s.text).filter(Boolean).join('<br>');
             if (!text) continue;
             lines.push(text);
-            if (psr.getAttribute('Justification') !== 'CenterAlign') allCentered = false;
+            centered.push(psr.getAttribute('Justification') === 'CenterAlign');
         }
+        const allCentered = centered.every(Boolean); // célula centrada só se TODOS os parágrafos com texto o estiverem
+        // Alinhamento misto (ex. título centrado + texto à esquerda): um <p> por parágrafo, para o título não perder o centrado.
+        const mixed = centered.some(Boolean) && !allCentered;
         const span = (name: string, attr: string) => { const n = parseInt(cell.getAttribute(name) || '1'); return n > 1 ? ` ${attr}="${n}"` : ''; };
         const bg = resolveFillColor(rc.styles, cell.getAttribute('FillColor'), cell.getAttribute('FillTint'));
         let rowMap = grid.get(row);
@@ -400,7 +421,8 @@ function renderIdmlTable(rc: RenderContext, tableEl: Element, counter: NoteCount
             lines.length && allCentered ? 'text-align:center' : '',
             cell.getAttribute('VerticalJustification') === 'CenterAlign' ? 'vertical-align:middle' : '',
         ].filter(Boolean);
-        rowMap.set(col, { html: lines.join('<br>'), bg, attrs: span('RowSpan', 'rowspan') + span('ColumnSpan', 'colspan'), align: align.join(';') });
+        const html = mixed ? lines.map((l, i) => `<p${centered[i] ? ' class="p-center"' : ''}>${l}</p>`).join('') : lines.join('<br>');
+        rowMap.set(col, { html, bg, attrs: span('RowSpan', 'rowspan') + span('ColumnSpan', 'colspan'), align: align.join(';') });
     }
     // Tabela só com gráficos (ex. figura ancorada numa célula): a imagem entra à parte (figures.ts) — a tabela ficava vazia.
     const empty = [...grid.values()].every(row => [...row.values()].every(c => !c.html));

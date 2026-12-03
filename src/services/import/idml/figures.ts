@@ -215,7 +215,7 @@ const RASTER = /\.(jpe?g|png|gif|tiff?|webp)$/i;
 const CONVERTIBLE = /\.(pdf|eps|psd)$/i;
 export { toRasterName };
 
-export async function buildFigures(idmlZip: JSZip, detectSpacing = false): Promise<Figure[]> {
+export async function buildFigures(idmlZip: JSZip, detectSpacing = false, bodyStories: ReadonlySet<string> = new Set()): Promise<Figure[]> {
     const storyCache = new Map<string, string>();
     const story = async (id: string) => {
         if (!storyCache.has(id)) storyCache.set(id, await idmlZip.file(`Stories/Story_${id}.xml`)?.async('string') ?? '');
@@ -265,6 +265,7 @@ export async function buildFigures(idmlZip: JSZip, detectSpacing = false): Promi
         // duas tabelas de stories diferentes podem partilhar uma spread, e casar pela spread
         // inteira atribuía a legenda de uma à outra). Casar por STORY, não por spread.
         for (const sid of storyIds) {
+            if (bodyStories.has(sid)) continue; // já renderizada no corpo, com as tabelas inline no sítio
             const stx = await story(sid);
             const stTables = parseTables(stx);
             if (stTables.length === 0) continue;
@@ -300,6 +301,39 @@ const captionHtml = (line: string, fmt?: CaptionFmt, runs: CaptionRun[] = []): s
     const label = escapeHtml(fmt!.upper ? line.slice(0, labelLen).toUpperCase() : line.slice(0, labelLen));
     return (fmt!.bold ? `<strong>${label}</strong>` : label) + rest;
 };
+
+// Referência a uma figura no corpo ("(Figura 10)", "fig. 2.1").
+function refRe({ kind, num }: NonNullable<Figure['label']>): RegExp {
+    const k = kind === 'gráfico' ? 'gr[áa]fico' : kind === 'fig' ? 'figuras?|fig' : kind; // quadro/tabela/mapa literais; "Figura 1.1" tem de casar
+    return new RegExp(`[\\(\\[]?\\s*(?:${k})\\.?\\s*${numPattern(num)}\\b`, 'i');
+}
+
+// Rótulo da legenda de uma story curta com imagem (caixa de figura solta, não ancorada no texto); null se não é uma.
+export function floatingFigureLabel(html: string): Figure['label'] | null {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const ps = Array.from(doc.body.querySelectorAll('p'));
+    if (!doc.querySelector('img') || ps.length > 6) return null;
+    for (const p of ps) { const lab = clean(p.textContent || '').match(LABEL_RE); if (lab) return toLabel(lab); }
+    return null;
+}
+
+/** Caixas de figura soltas: cada uma vai para depois do 1.º parágrafo que a refere ("(Figura 10)"); sem referência, para o fim. */
+export function placeFloatingFigures(html: string, blocks: { html: string; label: NonNullable<Figure['label']> }[]): string {
+    if (blocks.length === 0) return html;
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    for (const b of blocks) {
+        const re = refRe(b.label);
+        const target = targetBlocksOf(doc).find(p => { const t = clean(p.textContent || ''); return re.test(t) && !LABEL_RE.test(t); });
+        const frag = doc.createElement('div');
+        frag.innerHTML = b.html;
+        let ref: Node | null = target ?? null;
+        while (frag.firstChild) {
+            const node = frag.firstChild;
+            if (ref) { ref.parentNode!.insertBefore(node, ref.nextSibling); ref = node; } else doc.body.appendChild(node);
+        }
+    }
+    return doc.body.innerHTML;
+}
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -339,8 +373,7 @@ export function insertFigures(html: string, figures: Figure[]): { html: string; 
         }
 
         const { kind, num } = fig.label!;
-        const k = kind === 'gráfico' ? 'gr[áa]fico' : kind === 'fig' ? 'figuras?|fig' : kind; // quadro/tabela/mapa literais; "Figura 1.1" tem de casar
-        const re = new RegExp(`[\\(\\[]?\\s*(?:${k})\\.?\\s*${numPattern(num)}\\b`, 'i');
+        const re = refRe(fig.label!);
         // Mesma legenda para 2+ imagens (painéis de uma figura): as seguintes entram a seguir à última imagem, sob UMA legenda.
         const key = `${kind}${num}`;
         const lastVisual = placedVisual.get(key);
@@ -418,6 +451,10 @@ export function placeInlineFigures(html: string, imageIds: string[]): { html: st
         if (p.classList.contains('p-legendas')) return false; // já colocada por insertFigures
         const next = p.nextElementSibling;
         if (next && (next.tagName === 'IMG' || next.tagName === 'TABLE')) return false; // já tem visual
+        const prev = p.previousElementSibling;
+        if (prev && (prev.tagName === 'IMG' || (prev.tagName === 'P' && prev.querySelector('img') && !prev.textContent?.trim()))) return false; // figura ancorada antes da legenda
+        // legenda de quadro/tabela partida em 2 parágrafos, com a tabela logo a seguir
+        if (/^\s*(quadros?|tabelas?)\b/i.test(p.textContent || '') && next?.nextElementSibling?.tagName === 'TABLE') return false;
         return true;
     });
     if (captions.length === 0) return { html, placed: 0 };
@@ -551,9 +588,13 @@ const placedImageIds = (html: string): Set<string> => new Set([...html.matchAll(
  * Cada passo só vê as imagens que os anteriores não colocaram. `imageIds` = as imagens da galeria do livro.
  */
 export async function placeFigures(html: string, figures: Figure[], imageIds: string[], pdf?: PrintPdf): Promise<{ html: string; placed: number }> {
+    // Figuras ancoradas na story (Rectangle inline, ver story.ts) já estão no sítio: não as voltar a colocar.
+    const hasTextCaptions = figures.some(f => f.imageId && f.label);
+    const anchored = placedImageIds(html);
+    figures = figures.filter(f => !f.imageId || !anchored.has(f.imageId));
+    imageIds = imageIds.filter(id => !anchored.has(id));
     const byRef = insertFigures(html, figures);
     const inline = placeInlineFigures(byRef.html, imageIds);
-    const hasTextCaptions = figures.some(f => f.imageId && f.label);
     const used = placedImageIds(inline.html);
     const numbered = placeNumberedFigures(inline.html, hasTextCaptions ? [] : imageIds.filter(id => !used.has(id)));
     let out = numbered.html;

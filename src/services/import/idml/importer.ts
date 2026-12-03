@@ -7,7 +7,7 @@ import { verifyBlankSpacing } from '../../page-list/blank-spacing';
 import { createPrintPdf } from '../../page-list/print-pdf';
 import { pdfToJpeg, getPdfPageCount } from '../../page-list/pdf-pages';
 import { anchorsFromPages } from '../../page-list/pdf-text';
-import { buildFigures, placeFigures, toRasterName } from './figures';
+import { buildFigures, floatingFigureLabel, placeFigures, placeFloatingFigures, toRasterName } from './figures';
 import type { ExtractedDocument, DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../document-importer';
 import { readIdmlStyles } from './styles';
 import { unboxWhite, BOXED_H1_OPEN } from './boxed';
@@ -471,7 +471,12 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
     let opening: string[] | null = null; // "CAPÍTULO N" à espera da story do título
 
     // Livros divididos em vários docs InDesign → processar cada .idml por ordem e concatenar.
+    // Stories renderizadas no corpo, por .idml: as tabelas delas já saem inline (renderIdmlTable) — buildFigures não as repete.
+    const bodyStories: Set<string>[] = [];
+    const floatingFigures: Parameters<typeof placeFloatingFigures>[1] = [];
     for (const idmlZip of idmlZips) {
+        const rendered = new Set<string>();
+        bodyStories.push(rendered);
         // estilos deste pacote (negrito/itálico/versaletes, recuos, cores de células) + opção de espaçamento
         const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing };
         const { ordered, frameCount, frontImageNames, boxed } = await readingOrder(idmlZip);
@@ -480,6 +485,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
         for (const storyId of ordered) {
             const xml = await idmlZip.file(`Stories/Story_${storyId}.xml`)?.async('string');
             if (!xml) continue;
+            const render = () => { rendered.add(storyId); return renderStory(rc, xml, counter, mapping); };
             // Ficha Técnica (colofão): capítulo próprio, uma só vez (pode repetir-se entre IDMLs).
             // Frontespício (capa/rosto/logo) vai logo antes, no 1º momento em que a Ficha surge.
             if (isFichaTecnica(xml)) {
@@ -496,7 +502,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
             // Índice: o InDesign separa a coluna de números de página numa story própria.
             if (threaded && isTocPageNumberColumn(rc, xml)) continue;
             if (isIndiceFigurasTabelas(rc, xml)) {
-                const html = renderStory(rc, xml, counter, mapping);
+                const html = render();
                 if (html) parts.push(markIndiceBlocks(html));
                 continue;
             }
@@ -505,7 +511,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
             // "regra do livro" em insertFigures), aqui a posição natural no fluxo É a posição
             // certa; dropá-la faz a legenda desaparecer do corpo (só sobrevive no Índice).
             if (FIGURA_TITULO_RE.test(xml)) {
-                const html = renderStory(rc, xml, counter, mapping);
+                const html = render();
                 if (html) parts.push(html);
                 continue;
             }
@@ -527,7 +533,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
             if (!threaded && !STRUCTURAL_STYLES.test(xml) && !hasUserMappedStyle(xml, mapping)) {
                 // Epígrafe/citação de abertura (story 1 frame com recuo de bloco).
                 if (isBlockQuoteStory(xml)) {
-                    const html = renderStory(rc, xml, counter, mapping);
+                    const html = render();
                     if (html) parts.push(html);
                     continue;
                 }
@@ -546,13 +552,16 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
                 }
                 continue;
             }
-            const html = renderStory(rc, xml, counter, mapping);
+            const html = render();
             if (!html) continue;
             // Divisória "PARTE N" (story de 1 frame): o corpo é uma só story encadeada, emitida na
             // 1.ª página dela — esta ficaria depois de todos os capítulos. Com PDF, é reposta no sítio
             // pela página de abertura (ver partBlocks abaixo).
             const partKey = !threaded && pdf ? titleBlockSearchKey(rc, xml) : '';
             if (PART_TITLE_RE.test(partKey)) { partBlocks.push({ html, searchKey: partKey }); continue; }
+            // Caixa com figura + legenda solta na página (não ancorada no texto): emitida aqui ficaria depois do corpo todo.
+            const floatLabel = floatingFigureLabel(html);
+            if (floatLabel) { floatingFigures.push({ html, label: floatLabel }); continue; }
             parts.push(html);
         }
     }
@@ -595,9 +604,10 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
         html = res.html;
         pageBreaks = { inserted: res.inserted, total: res.total };
     }
+    html = placeFloatingFigures(html, floatingFigures);
     // Figuras: imagem/tabela + legenda no ponto da referência no corpo (todos os IDMLs).
     const figs: Awaited<ReturnType<typeof buildFigures>> = [];
-    for (const idmlZip of idmlZips) figs.push(...await buildFigures(idmlZip, detectSpacing));
+    for (const [i, idmlZip] of idmlZips.entries()) figs.push(...await buildFigures(idmlZip, detectSpacing, bodyStories[i]));
     const figRes = await placeFigures(html, figs, [...images.keys()], print);
     html = figRes.html;
 
