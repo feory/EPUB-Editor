@@ -1,5 +1,6 @@
 import type { DocxStyleTarget, DocxStyleMapping } from '../document-importer';
 import { resolveFillColor, type IdmlStyles } from './styles';
+import { STORY_MARK } from './figures';
 import { isWhite, isNumeral, boxedNumeralHtml } from './boxed';
 import { sanitizeImageFilename, toRasterName } from '../../../utils/format';
 
@@ -427,7 +428,11 @@ function renderIdmlTable(rc: RenderContext, tableEl: Element, counter: NoteCount
     // Tabela só com gráficos (ex. figura ancorada numa célula): a imagem entra à parte (figures.ts) — a tabela ficava vazia.
     const empty = [...grid.values()].every(row => [...row.values()].every(c => !c.html));
     if (empty && tableEl.getElementsByTagName('Rectangle').length > 0) return '';
-    const out: string[] = ['<table>'];
+    // A story de origem fica marcada (temporária, placeFigures tira-a): as figuras-tabela dessa story já estão no corpo.
+    let story = tableEl.parentElement;
+    while (story && story.tagName !== 'Story') story = story.parentElement;
+    const storyId = story?.getAttribute('Self');
+    const out: string[] = [storyId ? `<table ${STORY_MARK}="${storyId}">` : '<table>'];
     for (let r = 0; r <= maxRow; r++) {
         const rowMap = grid.get(r);
         if (!rowMap) continue;
@@ -449,7 +454,7 @@ function renderIdmlTable(rc: RenderContext, tableEl: Element, counter: NoteCount
 // referências da tabela e o parágrafo solto sai. Só quando TODOS os números do parágrafo existem como
 // sobrescrito na tabela — senão não se mexe.
 const NOTE_REF = '<sup><a href="#footnote-(\\d+)" class="footnote-ref">\\d+<\\/a><\\/sup>';
-const TABLE_THEN_REFS_RE = new RegExp(`(<table>[\\s\\S]*?<\\/table>)\\s*<p\\b[^>]*>((?:\\s*${NOTE_REF})+)\\s*<\\/p>`, 'g');
+const TABLE_THEN_REFS_RE = new RegExp(`(<table\\b[^>]*>[\\s\\S]*?<\\/table>)\\s*<p\\b[^>]*>((?:\\s*${NOTE_REF})+)\\s*<\\/p>`, 'g');
 const WRAPPED_SUP_RE = /<sup>(?:<(\w+)>)*(\d+)(?:<\/\w+>)*<\/sup>/g;
 
 export function adoptTableNoteRefs(html: string): string {

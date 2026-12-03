@@ -9,7 +9,7 @@ const win = new Window();
 // imagens PDF ancoradas), corta o documento nesse ponto sem erro — a story principal de um livro lia
 // 220 de 1207 parágrafos. Antes de lhe passar o XML: tira as PIs (os importadores ignoram-nas) e
 // troca CDATA por texto escapado (mesmo textContent).
-class DOMParser extends win.DOMParser {
+export class DOMParser extends win.DOMParser {
     parseFromString(source: string, type: Parameters<InstanceType<typeof win.DOMParser>['parseFromString']>[1]) {
         if (type === 'application/xml' || type === 'text/xml') {
             source = source

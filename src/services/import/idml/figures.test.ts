@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import '../../indesign/happy-dom';
 
-const { insertFigures, placeFigures, placeNumberedFigures, floatingFigureLabel, placeFloatingFigures } = await import('./figures');
+const { insertFigures, placeFigures, placeNumberedFigures, floatingFigureLabel } = await import('./figures');
 
 const fig = (imageId: string) => ({ imageId, label: { kind: 'fig' as const, num: '1.1' }, captionLines: ['figura 1.1 Alicerces do marketing 7.0.'] });
 
@@ -78,12 +78,26 @@ test('placeFigures: figura ancorada na story (já no HTML) não se repete; image
     expect(out.match(/<img/g)?.length).toBe(1);
 });
 
-test('caixa de figura solta (story à parte): vai para depois do parágrafo que a refere, não para o fim', () => {
+test('caixa de figura solta (story à parte): vai para depois do parágrafo que a refere, não para o fim', async () => {
     const box = '<p class="p-center"><img data-image-id="fig_10" src="placeholder" alt="" /></p><p>Figura 10 — Resultados preliminares</p>';
     const label = floatingFigureLabel(box)!;
     expect(label).toEqual({ kind: 'fig', num: '10' });
     expect(floatingFigureLabel('<p>Texto</p><p>Figura 10 — sem imagem</p>')).toBeNull();
-    const out = placeFloatingFigures('<p>Os resultados (Figura 10) evidenciam.</p><p>Seguinte.</p>', [{ html: box, label }]);
+    const { html: out, placed } = await placeFigures('<p>Os resultados (Figura 10) evidenciam.</p><p>Seguinte.</p>', [{ blockHtml: box, label, captionLines: [] }], ['fig_10']);
+    expect(placed).toBe(1);
+    expect(out.match(/fig_10/g)).toHaveLength(1); // a imagem da caixa não se repete por outra estratégia
     expect(out.indexOf('fig_10')).toBeGreaterThan(out.indexOf('evidenciam'));
     expect(out.indexOf('fig_10')).toBeLessThan(out.indexOf('Seguinte'));
+});
+
+test('placeFigures: tabela de uma story que o corpo já tem inline não se repete; a marca temporária sai', async () => {
+    const body = '<p>Quadro 1. Marcos</p><table data-idml-story="u1"><tr><td>1863</td></tr></table>';
+    const figs = [
+        { tableHtml: '<table><tr><td>1863</td></tr></table>', storyId: 'u1', label: { kind: 'quadro' as const, num: '1' }, captionLines: ['Quadro 1. Marcos'] },
+        { tableHtml: '<table><tr><td>noutra caixa</td></tr></table>', storyId: 'u2', label: { kind: 'quadro' as const, num: '1' }, captionLines: ['Quadro 1. Marcos'] },
+    ];
+    const { html } = await placeFigures(body, figs, []);
+    expect(html.match(/<table/g)).toHaveLength(2);
+    expect(html).toContain('noutra caixa');
+    expect(html).not.toContain('data-idml-story');
 });

@@ -24,6 +24,8 @@ export interface CaptionRun { text: string; italic: boolean; bold: boolean }
 export interface Figure {
     imageId?: string;                      // imagem da galeria (sanitizeImageFilename) — figuras raster
     tableHtml?: string;                    // <table> reconstruída — Quadros (sem raster)
+    storyId?: string;                      // story de onde veio a tableHtml (se o corpo já a tem inline, não se repete)
+    blockHtml?: string;                    // caixa de figura solta (imagem + legenda já renderizadas, story à parte): vai para a referência
     label?: { kind: FigureKind; num: string }; // string: "2.1" não cabe em number sem colidir com "2.10"
     captionLines: string[];                // legenda + fonte + notas (cada uma um <p>); [0] = legenda
     captionSpacing?: string;               // classe p-top/p-bottom para captionLines[0] (DETECT_SPACING)
@@ -215,7 +217,7 @@ const RASTER = /\.(jpe?g|png|gif|tiff?|webp)$/i;
 const CONVERTIBLE = /\.(pdf|eps|psd)$/i;
 export { toRasterName };
 
-export async function buildFigures(idmlZip: JSZip, detectSpacing = false, bodyStories: ReadonlySet<string> = new Set()): Promise<Figure[]> {
+export async function buildFigures(idmlZip: JSZip, detectSpacing = false): Promise<Figure[]> {
     const storyCache = new Map<string, string>();
     const story = async (id: string) => {
         if (!storyCache.has(id)) storyCache.set(id, await idmlZip.file(`Stories/Story_${id}.xml`)?.async('string') ?? '');
@@ -265,7 +267,6 @@ export async function buildFigures(idmlZip: JSZip, detectSpacing = false, bodySt
         // duas tabelas de stories diferentes podem partilhar uma spread, e casar pela spread
         // inteira atribuía a legenda de uma à outra). Casar por STORY, não por spread.
         for (const sid of storyIds) {
-            if (bodyStories.has(sid)) continue; // já renderizada no corpo, com as tabelas inline no sítio
             const stx = await story(sid);
             const stTables = parseTables(stx);
             if (stTables.length === 0) continue;
@@ -275,7 +276,7 @@ export async function buildFigures(idmlZip: JSZip, detectSpacing = false, bodySt
             for (const tbl of stTables) {
                 if (usedTables.has(tbl)) continue; // story threaded por vários frames/spreads → mesma tabela repetida
                 usedTables.add(tbl);
-                figures.push({ tableHtml: tbl, label: tblCap?.label, captionLines: tblCap ? [tblCap.text, ...stExtras] : [], captionSpacing: tblCap?.spacingCls, captionFmt: tblCap?.fmt, captionRuns: tblCap?.runs });
+                figures.push({ tableHtml: tbl, storyId: sid, label: tblCap?.label, captionLines: tblCap ? [tblCap.text, ...stExtras] : [], captionSpacing: tblCap?.spacingCls, captionFmt: tblCap?.fmt, captionRuns: tblCap?.runs });
             }
         }
     }
@@ -318,14 +319,14 @@ export function floatingFigureLabel(html: string): Figure['label'] | null {
 }
 
 /** Caixas de figura soltas: cada uma vai para depois do 1.º parágrafo que a refere ("(Figura 10)"); sem referência, para o fim. */
-export function placeFloatingFigures(html: string, blocks: { html: string; label: NonNullable<Figure['label']> }[]): string {
+function placeFloatingFigures(html: string, blocks: Figure[]): string {
     if (blocks.length === 0) return html;
     const doc = new DOMParser().parseFromString(html, 'text/html');
     for (const b of blocks) {
-        const re = refRe(b.label);
+        const re = refRe(b.label!);
         const target = targetBlocksOf(doc).find(p => { const t = clean(p.textContent || ''); return re.test(t) && !LABEL_RE.test(t); });
         const frag = doc.createElement('div');
-        frag.innerHTML = b.html;
+        frag.innerHTML = b.blockHtml!;
         let ref: Node | null = target ?? null;
         while (frag.firstChild) {
             const node = frag.firstChild;
@@ -575,6 +576,10 @@ export async function placeFiguresByPosition(html: string, figures: Figure[], pd
 }
 
 /** Ids das imagens já colocadas no HTML (`data-image-id`). */
+/** Marca temporária da story de origem numa <table> renderizada inline (story.ts); placeFigures lê-a e tira-a. */
+export const STORY_MARK = 'data-idml-story';
+const STORY_MARK_RE = new RegExp(` ${STORY_MARK}="([^"]*)"`, 'g');
+
 const placedImageIds = (html: string): Set<string> => new Set([...html.matchAll(/data-image-id="([^"]+)"/g)].map(m => m[1]));
 
 /**
@@ -588,10 +593,14 @@ const placedImageIds = (html: string): Set<string> => new Set([...html.matchAll(
  * Cada passo só vê as imagens que os anteriores não colocaram. `imageIds` = as imagens da galeria do livro.
  */
 export async function placeFigures(html: string, figures: Figure[], imageIds: string[], pdf?: PrintPdf): Promise<{ html: string; placed: number }> {
-    // Figuras ancoradas na story (Rectangle inline, ver story.ts) já estão no sítio: não as voltar a colocar.
+    // Cada visual entra UMA vez: o que o corpo já tem (tabelas e imagens ancoradas na story, ver story.ts) não se volta a colocar.
     const hasTextCaptions = figures.some(f => f.imageId && f.label);
+    const inlineStories = new Set([...html.matchAll(STORY_MARK_RE)].map(m => m[1]));
+    html = html.replace(STORY_MARK_RE, '');
+    const floating = figures.filter(f => f.blockHtml);
+    html = placeFloatingFigures(html, floating);
     const anchored = placedImageIds(html);
-    figures = figures.filter(f => !f.imageId || !anchored.has(f.imageId));
+    figures = figures.filter(f => !f.blockHtml && !(f.imageId && anchored.has(f.imageId)) && !(f.storyId && inlineStories.has(f.storyId)));
     imageIds = imageIds.filter(id => !anchored.has(id));
     const byRef = insertFigures(html, figures);
     const inline = placeInlineFigures(byRef.html, imageIds);
@@ -613,5 +622,5 @@ export async function placeFigures(html: string, figures: Figure[], imageIds: st
             out = reviewFigures(out, await pdf.styles(), { strict: true }).html;
         } catch { /* sem PDF legível mantém-se a colocação por texto */ }
     }
-    return { html: out, placed: byRef.placed + inline.placed + numbered.placed + byPosition };
+    return { html: out, placed: floating.length + byRef.placed + inline.placed + numbered.placed + byPosition };
 }
