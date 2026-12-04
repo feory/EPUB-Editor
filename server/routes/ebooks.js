@@ -19,7 +19,7 @@ export function listEbooks(req, user) {
 
 export async function createEbook(req, user) {
   const body = await req.json();
-  const { ebook_isbn, physical_isbn, title, author } = body;
+  const { ebook_isbn, physical_isbn, title, author, description, publisher, language, pub_date } = body;
   if (!ebook_isbn || !title || !author)
     return new Response("Missing fields", { status: 400, headers: corsHeaders });
   if (!safeSegment(ebook_isbn))
@@ -28,7 +28,9 @@ export async function createEbook(req, user) {
     return Response.json({ error: 'ISBN já existe' }, { status: 409, headers: corsHeaders });
   const ebookDir = join(DATA_DIR, ebook_isbn);
   if (!existsSync(ebookDir)) mkdirSync(ebookDir, { recursive: true });
-  stmt.insertEbook.run(ebook_isbn, physical_isbn, title, author, 'in_progress', Number(user.sub));
+  // Sinopse/editora/língua/data do formulário de criação (antes ignoradas: o editar dos metadados abria-as vazias).
+  stmt.insertEbook.run(ebook_isbn, physical_isbn, title, author, 'in_progress', Number(user.sub),
+    description || null, publisher || null, language || null, pub_date || null);
   logActivity(actorFromUser(user), 'ebook_create',
     { target: ebook_isbn, meta: { title, author }, req });
   return Response.json({ message: 'success', data: body }, { headers: corsHeaders });

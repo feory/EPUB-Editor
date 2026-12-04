@@ -5,7 +5,7 @@ import { test, expect } from 'bun:test';
 import { SignJWT } from 'jose';
 import { SECRET } from './middleware/auth.js';
 import { stmt } from './database.js';
-import { makeUser, makeEbook } from './test-helpers.js';
+import { makeUser, makeEbook, uid } from './test-helpers.js';
 
 const { handleRequest } = await import('./router.js');
 
@@ -150,4 +150,15 @@ test('limite de corpo por rota: o por omissão é 1 MiB, os uploads têm o seu e
   expect((await send(owner, 'POST', `/api/ebooks/${isbn}/content`, declared(60 * MB))).status).toBe(413);
   // fora dos livros: 1 MiB
   expect((await send(owner, 'PUT', '/api/docs/x', declared(2 * MB))).status).toBe(413);
+});
+
+test('criar ebook grava a sinopse, a editora, a língua e a data do formulário (o editar dos metadados lê-as daí)', async () => {
+  const owner = makeUser();
+  const isbn = uid('isbn');
+  const body = { ebook_isbn: isbn, physical_isbn: '', title: 'T', author: 'A', description: 'Sinopse.', publisher: 'Minotauro', language: 'en', pub_date: '2026-12-04' };
+  expect((await call(owner, 'POST', '/api/ebooks', { body })).status).toBe(200);
+  expect(stmt.getEbook.get(isbn)).toMatchObject({ description: 'Sinopse.', publisher: 'Minotauro', language: 'en', pub_date: '2026-12-04' });
+  const bare = uid('isbn');
+  await call(owner, 'POST', '/api/ebooks', { body: { ebook_isbn: bare, title: 'T', author: 'A' } });
+  expect(stmt.getEbook.get(bare)).toMatchObject({ description: null, publisher: null, language: 'pt' }); // sem os campos: língua por omissão
 });

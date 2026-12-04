@@ -164,7 +164,7 @@ export const stmt = {
       (SELECT ebook_isbn FROM ebook_shares WHERE user_id = ?)) ORDER BY e.created_at DESC
   `),
   getEbook:             db.prepare('SELECT * FROM ebooks WHERE ebook_isbn = ?'),
-  insertEbook:          db.prepare('INSERT INTO ebooks (ebook_isbn, physical_isbn, title, author, status, user_id) VALUES (?, ?, ?, ?, ?, ?)'),
+  insertEbook:          db.prepare("INSERT INTO ebooks (ebook_isbn, physical_isbn, title, author, status, user_id, description, publisher, language, pub_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, 'pt'), ?)"),
   updateStatus:         db.prepare('UPDATE ebooks SET status = ? WHERE ebook_isbn = ?'),
   softDeleteEbook:      db.prepare("UPDATE ebooks SET deleted_at = datetime('now') WHERE ebook_isbn = ?"),
   restoreEbook:         db.prepare('UPDATE ebooks SET deleted_at = NULL WHERE ebook_isbn = ?'),

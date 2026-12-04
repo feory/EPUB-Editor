@@ -12,7 +12,7 @@ export function makeUser({ role = 'user', first = null, last = null, passwordHas
 }
 
 export function makeEbook(owner, isbn = uid('isbn')) {
-  stmt.insertEbook.run(isbn, null, 'Título', 'Autor', 'in_progress', owner.id);
+  stmt.insertEbook.run(isbn, null, 'Título', 'Autor', 'in_progress', owner.id, null, null, null, null);
   return isbn;
 }
 
