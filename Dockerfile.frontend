@@ -5,12 +5,12 @@ COPY package.json package-lock.json* ./
 RUN npm install --legacy-peer-deps
 COPY . .
 # Skip tsc (type errors don't affect runtime); build with Vite directly
+# O TinyMCE (núcleo, tema, skin e plugins) vai no bundle (imports em WorkEditor.tsx): sem cópia à parte.
 RUN npx vite build
-# Guarantee TinyMCE assets are present (belt-and-suspenders over vite-plugin-static-copy)
-RUN mkdir -p dist/assets && cp -r node_modules/tinymce dist/assets/tinymce
 
 # Serve stage
-FROM nginx:alpine
+# slim: o nginx.conf só usa gzip (sem njs/xslt/geoip/templates envsubst)
+FROM nginx:alpine-slim
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80

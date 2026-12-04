@@ -49,6 +49,7 @@ import 'tinymce/plugins/fullscreen/plugin';
 import 'tinymce/plugins/insertdatetime/plugin';
 import 'tinymce/plugins/media/plugin';
 import 'tinymce/plugins/table/plugin';
+import 'tinymce/plugins/quickbars/plugin';
 import 'tinymce/plugins/help/plugin';
 import 'tinymce/plugins/wordcount/plugin';
 import 'tinymce/skins/ui/oxide/skin.css';

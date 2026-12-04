@@ -4,7 +4,6 @@
   "version": "0.10.4",
   "type": "module",
   "scripts": {
-    "postinstall": "cp -r node_modules/tinymce public/tinymce 2>/dev/null || true",
     "dev": "vite",
     "dev:full": "concurrently -n front,api -c cyan,yellow \"bun run dev\" \"bun run server:dev\"",
     "typecheck": "tsc -b",
