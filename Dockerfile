@@ -1,3 +1,10 @@
+# Java só para o EPUBCheck (tools/epubcheck): runtime mínimo com jlink (~60MB) em vez do
+# default-jre-headless (~200MB). Módulos = `jdeps --print-module-deps` do epubcheck.jar + lib/
+# (+ jdk.charsets: leitura de EPUBs noutras codificações). Ao atualizar o EPUBCheck, repetir o jdeps.
+FROM eclipse-temurin:21-jdk AS jre
+RUN jlink --add-modules java.base,java.compiler,java.desktop,java.security.jgss,java.sql,java.xml,jdk.unsupported,jdk.xml.dom,jdk.charsets \
+    --strip-debug --no-man-pages --no-header-files --compress=zip-6 --output /opt/jre
+
 FROM oven/bun:1.4-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -13,7 +20,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gosu \
     ghostscript \
     imagemagick \
-    default-jre-headless \
     ca-certificates \
     gnupg \
     rclone \
@@ -30,12 +36,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dbus-x11 \
     && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
     && apt-get install -y nodejs \
+    # gnupg só serviu ao setup do NodeSource (o curl fica: healthcheck do docker-compose)
+    && apt-get purge -y --auto-remove gnupg \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
 # Install @daisy/ace globally
 RUN npm install -g @daisy/ace \
     && npm cache clean --force \
+    # `ace` usa o runner Electron (node_modules/electron): o Chrome que o puppeteer descarrega (~636MB) e o
+    # zip de instalação do Electron (~113MB) em /root/.cache nunca são usados. Na MESMA layer, senão não poupa.
+    && rm -rf /root/.cache \
+    # Nada compila nem instala pacotes Node em runtime: headers (~54MB), npm e corepack fora;
+    # a licença do Chromium (~19MB) não é usada pelo ace.
+    && rm -rf /usr/include/node /usr/lib/node_modules/npm /usr/lib/node_modules/corepack \
+        /usr/bin/npm /usr/bin/npx /usr/bin/corepack \
+        /usr/lib/node_modules/@daisy/ace/node_modules/electron/dist/LICENSES.chromium.html \
     # Remove all Electron locales except en-US (~150MB savings)
     && find /usr/lib/node_modules/@daisy/ace/node_modules/electron/dist/locales \
        -name "*.pak" ! -name "en-US.pak" -delete 2>/dev/null || true
@@ -53,25 +69,25 @@ RUN ACE_BIN=$(which ace) \
 # Verify ace works headlessly
 RUN ace --version && echo "✓ ace ready"
 
+COPY --from=jre /opt/jre /opt/jre
+ENV JAVA_HOME=/opt/jre \
+    PATH="/opt/jre/bin:${PATH}"
+
 # Create non-root user BEFORE copying files so COPY --chown doesn't duplicate /app in a new layer
 RUN useradd -m -u 1001 appuser
 
 WORKDIR /app
 
 # Install production dependencies.
-# Fase 2: o backend importa apenas `jose` e `sharp` (resto das deps é do frontend,
-# que se compila na imagem nginx) — podamos tudo o resto na MESMA layer para não
-# duplicar tamanho. Ver server/*.js imports antes de adicionar algo à lista de manter.
+# O backend importa apenas `jose` e `sharp` (o resto das deps é do frontend, que se compila
+# na imagem nginx): o package.json fica só com esses dois, nas versões que lá estão, antes
+# de instalar. Ver os imports de server/*.js antes de acrescentar algo à lista.
 COPY package.json ./
-RUN bun install --production \
-    && rm -rf /root/.bun/install/cache \
-    && rm -rf node_modules/@codemirror node_modules/@uiw node_modules/@tanstack \
-        node_modules/@tinymce node_modules/@tailwindcss node_modules/tinymce \
-        node_modules/react node_modules/react-dom node_modules/react-router-dom \
-        node_modules/react-virtuoso node_modules/react-image-crop \
-        node_modules/lucide-react node_modules/axios node_modules/file-saver \
-        node_modules/jszip node_modules/fflate node_modules/mammoth node_modules/pdfjs-dist \
-        node_modules/concurrently
+RUN bun -e "const f='package.json',p=JSON.parse(await Bun.file(f).text()),keep=['jose','sharp']; \
+      p.dependencies=Object.fromEntries(keep.map(k=>[k,p.dependencies[k]])); delete p.devDependencies; \
+      await Bun.write(f,JSON.stringify(p,null,2))" \
+    && bun install --production \
+    && rm -rf /root/.bun/install/cache
 
 COPY --chown=appuser:appuser server.js ./
 COPY --chown=appuser:appuser server/ ./server/
