@@ -28,6 +28,8 @@ export interface RuleSelect {
     startsWith?: string;
     /** A 1.ª LETRA do texto (sem contar aspas, travessões, números…) é minúscula ou maiúscula: a minúscula marca um parágrafo que continua o anterior (ex. a segunda parte de uma citação). */
     startsCase?: 'lower' | 'upper';
+    /** O texto do bloco começa por um número (sem contar espaços): `true` = qualquer algarismo; "." = número (com níveis) + ponto + espaço ("1. Introdução", "5.2. Entrevista"); ")" = número + parêntese ("2) …"). */
+    startsNumber?: true | '.' | ')';
     /** Tem, no atributo style (inline), TODAS estas propriedades (ex. ["margin-left"]). */
     hasStyle?: string[];
     /** O bloco de conteúdo imediatamente anterior é um destes títulos (salta marcadores, âncoras, `hr` e vazios). */
@@ -131,6 +133,7 @@ export function validateRules(rules: BookRule[], knownClasses?: ReadonlySet<stri
         // h2 sem marcador de capítulo é só um título (ex. corrigir h1 → h3): só a partir de outros títulos, nunca de parágrafos.
         if (a.type === 'retag' && a.to === 'h2' && s.tag?.some((t) => !/^h[3-6]$/.test(t))) errors.push(`${at}: retag para h2 só a partir de h3–h6`);
         if (s.startsCase !== undefined && s.startsCase !== 'lower' && s.startsCase !== 'upper') errors.push(`${at}: "startsCase" tem de ser "lower" ou "upper"`);
+        if (s.startsNumber !== undefined && !(String(s.startsNumber) in STARTS_NUMBER)) errors.push(`${at}: "startsNumber" tem de ser true, "." ou ")"`);
         if (s.startsWith !== undefined && (typeof s.startsWith !== 'string' || blockKey(s.startsWith).length < 2 || s.startsWith.length > 120)) errors.push(`${at}: "startsWith" tem de ter 2–120 caracteres`);
         if (a.type === 'addClass' || a.type === 'removeClass') {
             if (!CLASS_RE.test(a.value) || a.value.startsWith('chapter-')) errors.push(`${at}: classe inválida "${a.value}"`);
@@ -157,6 +160,8 @@ const nextContent = (el: Element): Element | null => {
     return next;
 };
 /** A 1.ª letra do texto é minúscula ou maiúscula? (null se não há letras, ou se a letra não tem caixa) */
+const STARTS_NUMBER: Record<string, RegExp> = { true: /^\s*\d/, '.': /^\s*\d+(?:\.\d+)*\.\s/, ')': /^\s*\d+\)/ };
+
 const firstLetterCase = (text: string | null): 'lower' | 'upper' | null => {
     const letter = /\p{L}/u.exec(text ?? '')?.[0];
     if (!letter) return null;
@@ -203,6 +208,7 @@ function select(doc: Document, s: RuleSelect): Element[] {
         if (s.noClass && s.noClass.some((c) => el.classList.contains(c))) return false;
         if (s.hasStyle && !s.hasStyle.every((p) => styleDecls(el).some((d) => d.name === p))) return false;
         if (s.startsCase && firstLetterCase(el.textContent) !== s.startsCase) return false;
+        if (s.startsNumber !== undefined && !STARTS_NUMBER[String(s.startsNumber)]?.test(el.textContent ?? '')) return false;
         if (s.startsWith !== undefined && !blockKey(el.textContent).toLowerCase().startsWith(blockKey(s.startsWith).toLowerCase())) return false;
         if (s.afterHeading && !(s.following ? inRunAfterHeading(el, s.afterHeading) : afterHeadingOk(el, s.afterHeading))) return false;
         if (s.afterClass && !(s.following ? inRunAfterClass(el, s.afterClass) : hasAll(prevContent(el), s.afterClass))) return false;

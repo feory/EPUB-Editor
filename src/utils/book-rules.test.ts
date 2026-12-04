@@ -224,6 +224,21 @@ test('startsCase: a 1.ª letra do texto, sem contar aspas, travessões nem núme
     expect(validateRules([{ ...rule, select: { ...rule.select, startsCase: 'x' as 'lower' } }]).length).toBeGreaterThan(0);
 });
 
+test('startsNumber: parágrafos que começam por um algarismo (sem contar espaços)', () => {
+    const rule: BookRule = { select: { tag: ['p'], startsNumber: true }, action: { type: 'wrap', tag: 'strong' } };
+    const html = '<p>1. Introdução</p><p> 2) Segundo</p><p>Capítulo 3</p><p>— 4 travessão</p>';
+    const out = runRules([chapter('Um', html)], [rule]).parts[0];
+    expect(out).toContain('<p><strong>1. Introdução</strong></p><p><strong> 2) Segundo</strong></p><p>Capítulo 3</p><p>— 4 travessão</p>');
+    expect(validateRules([{ ...rule, select: { ...rule.select, startsNumber: false as unknown as true } }]).length).toBeGreaterThan(0);
+    // "." = só numeração: número + ponto + espaço
+    const numbered = '<p>1. Introdução</p><p>5.2. Entrevista motivacional</p><p>1.1.3. Três níveis</p><p>5.2 Sem ponto final</p><p>12. Doze</p><p>1.5 milhões</p><p>1948. Foi</p><p>1948 foi</p><p>2) Dois</p>';
+    const dot = runRules([chapter('Um', numbered)], [{ ...rule, select: { tag: ['p'], startsNumber: '.' } }]).parts[0];
+    expect(dot).toContain('<p><strong>1. Introdução</strong></p><p><strong>5.2. Entrevista motivacional</strong></p><p><strong>1.1.3. Três níveis</strong></p><p>5.2 Sem ponto final</p><p><strong>12. Doze</strong></p><p>1.5 milhões</p><p><strong>1948. Foi</strong></p><p>1948 foi</p><p>2) Dois</p>');
+    const paren = runRules([chapter('Um', numbered)], [{ ...rule, select: { tag: ['p'], startsNumber: ')' } }]).parts[0];
+    expect(paren).toContain('<p>1948 foi</p><p><strong>2) Dois</strong></p>');
+    expect(validateRules([{ ...rule, select: { tag: ['p'], startsNumber: ':' as '.' } }]).length).toBeGreaterThan(0);
+});
+
 test('notAfterClass: com hasClass igual apanha o PRIMEIRO de cada sequência seguida (o início do capítulo conta)', () => {
     const rule: BookRule = { select: { tag: ['p'], hasClass: ['p-quote'], notAfterClass: ['p-quote'] }, action: { type: 'addClass', value: 'p-top' } };
     const out = runRules([chapter('Um', '<p class="p-quote">q1</p><p class="p-quote">q2</p><p>t</p><p class="p-quote">q3</p><hr><p class="p-quote">q4</p><h3>T</h3><p class="p-quote">q5</p>')], [rule]).parts[0];

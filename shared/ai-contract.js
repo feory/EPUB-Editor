@@ -16,7 +16,7 @@ export const STYLE_PROPS = /** @type {const} */ ([
 /** Ações e chaves do select do motor de regras (src/utils/book-rules.ts verifica, em compilação, que são todas as do seu tipo). */
 export const RULE_ACTION_TYPES = /** @type {const} */ (['addClass', 'removeClass', 'removeStyle', 'unwrap', 'wrap', 'keepTogether', 'retag', 'delete']);
 export const RULE_SELECT_KEYS = /** @type {const} */ ([
-  'tag', 'hasClass', 'noClass', 'hasStyle', 'startsWith', 'startsCase', 'afterHeading', 'afterClass', 'beforeClass', 'notAfterClass',
+  'tag', 'hasClass', 'noClass', 'hasStyle', 'startsWith', 'startsCase', 'startsNumber', 'afterHeading', 'afterClass', 'beforeClass', 'notAfterClass',
   'following', 'chapters', 'exceptChapters', 'deep', 'position', 'block',
 ]);
 
@@ -87,7 +87,7 @@ export const TOOL_SCHEMAS = {
 };
 
 const RULES_DOC = `Lista de regras, aplicadas por ordem (a seguinte vê o resultado da anterior). Cada regra: { select, action }.
-select: { tag: string[] (obrigatório, minúsculas, ex. ["p"]), hasClass?: string[] (tem todas), noClass?: string[] (não tem nenhuma), hasStyle?: string[] (o atributo style inline tem todas estas propriedades, ex. ["margin-left"]), startsWith?: string (o texto do bloco começa por isto, 2–120 caracteres: aponta para UM título ou parágrafo concreto, p. ex. o que um relatório de validação cita), startsCase?: "lower"|"upper" (a 1.ª LETRA do texto, sem contar aspas, travessões ou números, é minúscula/maiúscula; "lower" apanha os parágrafos que continuam o anterior, p. ex. a 2.ª parte de uma citação partida: hasClass ["p-quote"] + startsCase "lower"),
+select: { tag: string[] (obrigatório, minúsculas, ex. ["p"]), hasClass?: string[] (tem todas), noClass?: string[] (não tem nenhuma), hasStyle?: string[] (o atributo style inline tem todas estas propriedades, ex. ["margin-left"]), startsWith?: string (o texto do bloco começa por isto, 2–120 caracteres: aponta para UM título ou parágrafo concreto, p. ex. o que um relatório de validação cita), startsCase?: "lower"|"upper" (a 1.ª LETRA do texto, sem contar aspas, travessões ou números, é minúscula/maiúscula; "lower" apanha os parágrafos que continuam o anterior, p. ex. a 2.ª parte de uma citação partida: hasClass ["p-quote"] + startsCase "lower"), startsNumber?: true|"."|")" (o texto começa por um número, sem contar espaços; true = qualquer algarismo ("1948 …" incluído); "." = número, com ou sem níveis, + ponto + espaço, só numeração ("1. Introdução", "12. …", "5.2. Entrevista", "1.1.3. …"; não apanha "1.5 milhões" nem "1948 …"); ")" = número + parêntese ("2) …"). É o critério para "parágrafos que começam por um número"/"numerados"),
 afterHeading?: ("h1"|"h2"|"h3")[] (o bloco de conteúdo imediatamente anterior é um destes títulos; salta marcadores, âncoras, hr e vazios),
 afterClass?: string[] (o bloco de conteúdo imediatamente anterior tem TODAS estas classes, ex. ["p-top","p-bottom","p-bold"]: apanha só o parágrafo a seguir a cada um; salta marcadores, âncoras, hr e vazios; com following:true apanha TODOS os blocos a seguir, até ao próximo bloco com essas classes, um título h1–h3 ou o fim do capítulo: é o que serve para "todos os parágrafos entre blocos X"; usa noClass para deixar de fora os que já têm outro estilo),
 beforeClass?: string[] (o inverso de afterClass: o bloco de conteúdo imediatamente SEGUINTE tem TODAS estas classes, ex. o parágrafo que vem antes de uma citação),
