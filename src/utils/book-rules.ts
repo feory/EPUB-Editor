@@ -50,8 +50,10 @@ export interface RuleSelect {
     exceptChapters?: number[];
     /** Por omissão só filhos diretos do corpo; `true` entra em caixas, listas, células… */
     deep?: boolean;
-    /** Só o primeiro / último irmão (ex. `deep` + tag li: o primeiro item de CADA lista). */
-    position?: 'first' | 'last';
+    /** Só o primeiro / último irmão (ex. `deep` + tag li: o primeiro item de CADA lista); `notFirst` = todos menos o primeiro (o 2.º e seguintes). */
+    position?: 'first' | 'last' | 'notFirst';
+    /** Com `deep`: o bloco está dentro de um elemento com TODAS estas classes (ex. ["box"] = dentro de uma caixa). */
+    insideClass?: string[];
     /**
      * Só os blocos selecionados: os filhos `index`, `index+1`… do corpo da parte `chapter`, cada um com o texto que começa pelo
      * `texts[i]` correspondente (ver `blockKey`). Quem o põe é o editor (blocos selecionados), nunca o modelo; se o livro mudou e
@@ -117,7 +119,8 @@ export function validateRules(rules: BookRule[], knownClasses?: ReadonlySet<stri
         if (!s.tag?.length || !s.tag.every((t) => TAG_RE.test(t))) errors.push(`${at}: "tag" obrigatória (ex. ["p"])`);
         if (s.block && !(Number.isInteger(s.block.chapter) && s.block.chapter >= 0 && Number.isInteger(s.block.index) && s.block.index >= 0 && (s.block.item === undefined || (Number.isInteger(s.block.item) && s.block.item >= 0)) && Array.isArray(s.block.texts) && s.block.texts.length > 0 && s.block.texts.length <= MAX_BLOCKS && s.block.texts.every((t) => typeof t === 'string'))) errors.push(`${at}: "block" inválido`);
         if (s.deep && (s.afterHeading || s.afterClass || s.beforeClass || s.notAfterClass)) errors.push(`${at}: "afterHeading"/"afterClass"/"beforeClass"/"notAfterClass" só valem ao nível do corpo (sem "deep")`);
-        if (s.position && s.position !== 'first' && s.position !== 'last') errors.push(`${at}: "position" tem de ser "first" ou "last"`);
+        if (s.position && !['first', 'last', 'notFirst'].includes(s.position)) errors.push(`${at}: "position" tem de ser "first", "last" ou "notFirst"`);
+        if (s.insideClass !== undefined && (!s.deep || !Array.isArray(s.insideClass) || !s.insideClass.length || !s.insideClass.every((c) => CLASS_RE.test(c)))) errors.push(`${at}: "insideClass" é uma lista de classes e precisa de "deep": true`);
         if (s.following && !s.afterClass && !s.afterHeading) errors.push(`${at}: "following" só vale com "afterClass" ou "afterHeading"`);
         for (const key of ['afterClass', 'beforeClass', 'notAfterClass'] as const) {
             const list = s[key];
@@ -203,7 +206,8 @@ function select(doc: Document, s: RuleSelect): Element[] {
     const els = s.deep ? Array.from(doc.body.querySelectorAll(s.tag.join(','))) : Array.from(doc.body.children).filter((e) => s.tag.includes(e.tagName.toLowerCase()));
     return els.filter((el) => {
         if (isStructureBlock(el)) return false;
-        if (s.position && (s.position === 'first' ? el.previousElementSibling : el.nextElementSibling)) return false;
+        if (s.position === 'notFirst' ? !el.previousElementSibling : s.position && (s.position === 'first' ? el.previousElementSibling : el.nextElementSibling)) return false;
+        if (s.insideClass && !el.parentElement?.closest(s.insideClass.map((c) => `.${c}`).join(''))) return false;
         if (s.hasClass && !s.hasClass.every((c) => el.classList.contains(c))) return false;
         if (s.noClass && s.noClass.some((c) => el.classList.contains(c))) return false;
         if (s.hasStyle && !s.hasStyle.every((p) => styleDecls(el).some((d) => d.name === p))) return false;

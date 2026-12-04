@@ -239,6 +239,14 @@ test('startsNumber: parágrafos que começam por um algarismo (sem contar espaç
     expect(validateRules([{ ...rule, select: { tag: ['p'], startsNumber: ':' as '.' } }]).length).toBeGreaterThan(0);
 });
 
+test('insideClass + position notFirst: do 2.º parágrafo em diante dentro de cada caixa', () => {
+    const rule: BookRule = { select: { tag: ['p'], deep: true, insideClass: ['box'], position: 'notFirst' }, action: { type: 'addClass', value: 'p-small' } };
+    const html = '<p>fora 1</p><p>fora 2</p><div class="box"><p>c1</p><p>c2</p><p>c3</p></div><div class="box b-caixa"><p>d1</p><p>d2</p></div>';
+    const out = runRules([chapter('Um', html)], [rule]).parts[0];
+    expect(out).toContain('<p>fora 1</p><p>fora 2</p><div class="box"><p>c1</p><p class="p-small">c2</p><p class="p-small">c3</p></div><div class="box b-caixa"><p>d1</p><p class="p-small">d2</p></div>');
+    expect(validateRules([{ ...rule, select: { ...rule.select, deep: undefined } }]).length).toBeGreaterThan(0); // insideClass precisa de deep
+});
+
 test('notAfterClass: com hasClass igual apanha o PRIMEIRO de cada sequência seguida (o início do capítulo conta)', () => {
     const rule: BookRule = { select: { tag: ['p'], hasClass: ['p-quote'], notAfterClass: ['p-quote'] }, action: { type: 'addClass', value: 'p-top' } };
     const out = runRules([chapter('Um', '<p class="p-quote">q1</p><p class="p-quote">q2</p><p>t</p><p class="p-quote">q3</p><hr><p class="p-quote">q4</p><h3>T</h3><p class="p-quote">q5</p>')], [rule]).parts[0];
