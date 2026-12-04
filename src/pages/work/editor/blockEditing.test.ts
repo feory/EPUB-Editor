@@ -122,3 +122,11 @@ test('imagem selecionada: não há "texto selecionado" (senão o painel saltava 
     expect(info.image).not.toBeNull();
     expect(info.selection).toBeNull();
 });
+
+test('seleção numa célula de tabela com o texto direto (sem <p>): os caracteres editam-se, o bloco não', () => {
+    const base = fakeEditor('<table><tr><td>abc <span style="color: rgb(255, 0, 0)">def</span></td></tr></table>', (r) => r.querySelector('span')!);
+    const ed: EditorLike = { ...base, selectedText: () => ({ read: (css) => (base.root.querySelector('span') as HTMLElement).style.getPropertyValue(css), formats: () => [] }) };
+    const info = inspectBlock(ed);
+    expect(info.selection).toMatchObject({ color: '#ff0000' });
+    expect(info.text).toBeNull();
+});

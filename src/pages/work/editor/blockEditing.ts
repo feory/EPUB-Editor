@@ -70,11 +70,13 @@ export function inspectBlock(ed: EditorLike): BlockInfo {
     const el = ed.closest(node, TEXT_BLOCK_SELECTOR);
     const isText = !!el && !isBreakClass(el.className);
     const isImage = node.nodeName === 'IMG'; // uma imagem selecionada conta como seleção não recolhida, mas não é texto selecionado
+    // Caracteres: também numa célula com o texto direto (<td>texto</td>, sem <p>) — o bloco em si (text/class/style) não é a célula.
+    const hasText = isText || !!ed.closest(node, 'td,th');
     return {
         box: box ? readBoxProps(box) : null,
         grid: grid ? readGridProps(grid) : null,
         image: isImage ? readImageProps(node as HTMLElement) : null,
-        selection: isText && !isImage && ed.selectedText ? ((sel) => (sel ? { ...readSelectionProps(sel.read), formats: sel.formats() } : null))(ed.selectedText()) : null,
+        selection: hasText && !isImage && ed.selectedText ? ((sel) => (sel ? { ...readSelectionProps(sel.read), formats: sel.formats() } : null))(ed.selectedText()) : null,
         text: isText ? {
             tag: el.nodeName.toLowerCase(),
             classes: Array.from(el.classList).filter((c) => !/^(mce-|diff-)/.test(c)),
