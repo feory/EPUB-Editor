@@ -683,21 +683,36 @@ async function extractHtmlFromDocx(file: File, extractOptions: ExtractOptions = 
         return match;
     });
 
-    // Marcadores em texto plano: só número COLADO ao carácter anterior (letra/pontuação,
-    // sem espaço) vira ref — "riqueza total.10" sim, "os 10 por cento" não.
-    // (?<![<\d/]) bloqueia decimais ("3.14") e dígitos de TAGS com atributos ("<h3 class=...").
-    html = html.replace(/(?<![<\d/])([a-záàâãéêíóôõúüç).\]»”".,;:!?])(\d{1,3})(?=[\s<.,;:!?)\]»”"])/gi, (match, before, num) => {
-        if (footnoteNumbers.has(num)) {
-            return `${before}<sup><a href="#footnote-${num}" class="footnote-ref">${num}</a></sup>`;
-        }
-        return match;
-    });
+    html = linkPlainNoteMarkers(html, footnoteNumbers);
 
     html = html.replace(/<a href="#(footnote|endnote)-(\d+)">(\d+)<\/a>/g, (_match, _type, num, text) => {
         return `<sup><a href="#footnote-${num}" class="footnote-ref">${text}</a></sup>`;
     });
 
     return { html, images };
+}
+
+/**
+ * Marcadores de nota em texto plano: só número COLADO ao carácter anterior (letra/pontuação, sem espaço) vira ref —
+ * "riqueza total.10" sim, "os 10 por cento" não. (?<!\d) bloqueia decimais ("3.14"). Só no TEXTO: nunca dentro de tags
+ * (atributos), de <a> nem de URLs — "www1.ci.uc.pt" ou "tvi24.iol.pt" não são chamadas (partiam o href e o endereço).
+ */
+const PLAIN_MARKER = /(?<!\d)([a-záàâãéêíóôõúüç).\]»”".,;:!?])(\d{1,3})(?=[\s,;:!?)\]»”"]|\.(?![a-z0-9áàâãéêíóôõúüç])|$)/gi; // "24.iol.pt" = domínio
+const IN_URL = /(?:https?:\/\/|www)\S*$/i;
+export function linkPlainNoteMarkers(html: string, footnoteNumbers: Set<string>): string {
+    let inLink = 0;
+    return html.split(/(<[^>]+>)/).map((part) => {
+        if (part.startsWith('<')) {
+            if (/^<a\b/i.test(part)) inLink++;
+            else if (/^<\/a>/i.test(part)) inLink = Math.max(0, inLink - 1);
+            return part;
+        }
+        if (inLink) return part;
+        return part.replace(PLAIN_MARKER, (match, before: string, num: string, offset: number) =>
+            footnoteNumbers.has(num) && !IN_URL.test(part.slice(0, offset + 1))
+                ? `${before}<sup><a href="#footnote-${num}" class="footnote-ref">${num}</a></sup>`
+                : match);
+    }).join('');
 }
 
 /**

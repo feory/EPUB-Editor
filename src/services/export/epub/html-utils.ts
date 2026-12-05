@@ -75,8 +75,23 @@ const addBoxSemantics = (html: string): string =>
     html.replace(BOX_VARIANT_DIV, (tag, attrs: string, variant: string) =>
         /\bepub:type=/.test(attrs) ? tag : `<div${attrs} epub:type="${BOX_EPUB_TYPE[variant]}" role="${BOX_ROLE[variant] ?? 'note'}">`);
 
+// Entidades HTML fora do mapa (&ntilde; &egrave; &deg; &oelig;…): o XHTML não as conhece e o escape final fazia delas
+// "&amp;ntilde;" — o leitor mostrava "Ni&ntilde;o". O browser descodifica qualquer uma; as 5 do XML ficam (são válidas).
+const XML_ENTITY = /^&(?:amp|lt|gt|quot|apos);$/;
+const decodedEntities = new Map<string, string>();
+const decodeEntity = (tok: string): string => {
+    if (XML_ENTITY.test(tok)) return tok;
+    let char = decodedEntities.get(tok);
+    if (char === undefined) {
+        const text = decodeHtmlEntities(tok);
+        char = text === tok ? tok : escapeXml(text); // desconhecida: fica como texto (o escape final trata o &)
+        decodedEntities.set(tok, char);
+    }
+    return char;
+};
+
 export const cleanHtmlForXhtml = (html: string): string => {
-    let cleaned = html.replace(ENTITY_TOKEN, (tok) => ENTITY_MAP.get(tok) ?? tok);
+    let cleaned = html.replace(ENTITY_TOKEN, (tok) => ENTITY_MAP.get(tok) ?? decodeEntity(tok));
 
     cleaned = addBoxSemantics(cleanEpubHtml(cleaned));
 

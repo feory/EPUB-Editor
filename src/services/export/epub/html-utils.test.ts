@@ -1,4 +1,5 @@
 import { test, expect } from 'bun:test';
+import '../../indesign/happy-dom'; // decodeHtmlEntities usa o DOMParser (browser)
 import { cleanHtmlForXhtml, linkUrls } from './html-utils';
 
 test('cleanHtmlForXhtml auto-fecha <col> sem tocar em <colgroup>', () => {
@@ -33,4 +34,9 @@ test('linkUrls: endereços com www. (sem http) também ficam clicáveis, com hre
     expect(linkUrls('<p>rui@www.a.pt</p>')).toBe('<p>rui@www.a.pt</p>');
     expect(linkUrls('<p>https://x.pt/www.a.pt</p>')).toBe('<p><a href="https://x.pt/www.a.pt">https://x.pt/www.a.pt</a></p>');
     expect(linkUrls('<p>www. e www.pt</p>')).toBe('<p>www. e www.pt</p>');
+});
+
+test('cleanHtmlForXhtml descodifica entidades HTML fora do mapa (não as escapa para &amp;)', () => {
+    const out = cleanHtmlForXhtml('<p>Ni&ntilde;o, Herm&egrave;s, 40&deg;, &Scaron;imle&scaron;a, c&oelig;ur, AT&amp;T, &lt;b&gt;, &foo;</p>');
+    expect(out).toBe('<p>Niño, Hermès, 40°, Šimleša, cœur, AT&amp;T, &lt;b&gt;, &amp;foo;</p>');
 });
