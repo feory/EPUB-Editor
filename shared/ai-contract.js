@@ -4,6 +4,11 @@
 // tudo ao modelo continua à mão em server/routes/ai.js; server/ai-contract.test.js verifica as pontas.
 // O Dockerfile copia esta pasta (o servidor corre sem src/).
 
+/** Destinos que a IA pode sugerir para um estilo de parágrafo do IDML (os da modal de importação, sem notas de rodapé). */
+export const IDML_STYLE_TARGETS = /** @type {const} */ ([
+  'auto', 'h1', 'h2', 'h3', 'p', 'p-indent', 'p-center', 'p-small', 'p-bold', 'p-italic', 'p-bold-italic', 'p-quote', 'p-legendas', 'p-uppercase',
+]);
+
 /** Propriedades CSS que um estilo novo/alterado pode ter. */
 export const STYLE_PROPS = /** @type {const} */ ([
   'font-size', 'font-weight', 'font-style', 'font-variant', 'line-height', 'letter-spacing',

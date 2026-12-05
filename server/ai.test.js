@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 
 process.env.JWT_SECRET ??= 'test-secret'; // config.js exige-o ao ser importado
-const { makeChat, makeAlt } = await import('./routes/ai.js');
+const { makeChat, makeAlt, makeIdmlStyles } = await import('./routes/ai.js');
 const makeChatWith = makeChat;
 const { uid, post } = await import('./test-helpers.js');
 const { TOOL_SPECS } = await import('../shared/ai-contract.js');
@@ -257,4 +257,38 @@ test('Importação InDesign: o chat usa o prompt e as ferramentas próprias; o a
   const alt = makeAlt(altBackend(() => reply('{"alt":"Barco","decorative":false}')), async (_isbn, _id, image) => inlineImage(image));
   const { results } = await (await alt(altReq([{ id: '0', media_type: 'image/png', data: 'QUJD' }, { id: '1' }]), null, user())).json();
   expect(results).toEqual([{ id: '0', alt: 'Barco', decorative: false }, { id: '1', error: 'Imagem não encontrada' }]);
+});
+
+test('idml-styles: uma chamada com os estilos; só passa o que é válido', async () => {
+  const b = altBackend(() => reply('```json\n' + JSON.stringify({ styles: {
+    'Titulo': { target: 'h2', why: 'subtítulo' },
+    'AUTORES': { target: 'p', centered: true, top: 'sim' },
+    'Bibliografia': { target: 'p', new: { name: 'bibliografia', props: { 'margin-left': '1.18em', 'text-indent': '-1.18em', position: 'absolute' } } },
+    'Inventado': { target: 'h1' },
+    'Corpo': { target: 'h9' },
+  } }) + '\n```'));
+  const styles = [
+    { name: 'Titulo', count: 140, sample: 'Conclusão', css: { 'font-size': '0.83em', 'font-family': 'Celeste' } },
+    { name: 'AUTORES', count: 30, sample: 'Joana', css: {} },
+    { name: 'Bibliografia', count: 18, sample: 'May, C.', css: {} },
+    { name: 'Corpo', count: 600, sample: 'Texto', css: {} },
+  ];
+  const res = await makeIdmlStyles(b)(post({ styles }), 'isbn', user());
+  expect(res.status).toBe(200);
+  expect((await res.json()).styles).toEqual({
+    Titulo: { target: 'h2', why: 'subtítulo' },
+    AUTORES: { target: 'p', why: '', centered: true },
+    Bibliografia: { target: 'p', why: '', new: { name: 'bibliografia', props: { 'margin-left': '1.18em', 'text-indent': '-1.18em' } } },
+    Corpo: { target: 'auto', why: '' },
+  });
+  expect(b.calls.length).toBe(1);
+  expect(b.calls[0].tools).toEqual([]);
+  expect(b.calls[0].messages[0].content).not.toContain('font-family'); // só propriedades permitidas seguem para o modelo
+});
+
+test('idml-styles: sem IA 503, pedido inválido 400, resposta sem JSON 502', async () => {
+  expect((await makeIdmlStyles(null)(post({ styles: [{ name: 'x' }] }), 'isbn', user())).status).toBe(503);
+  const b = altBackend(() => reply('não sei'));
+  expect((await makeIdmlStyles(b)(post({ styles: [] }), 'isbn', user())).status).toBe(400);
+  expect((await makeIdmlStyles(b)(post({ styles: [{ name: 'x' }] }), 'isbn', user())).status).toBe(502);
 });

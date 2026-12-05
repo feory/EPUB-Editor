@@ -2,6 +2,15 @@ import apiClient, { getAccessToken, clientId } from './client';
 import type { GrammarMatch } from '../pages/work/hooks/useEbookGrammar';
 
 /** Uma alteração da IA registada no livro; `htmlFile`/`cssFile` = o estado ANTERIOR guardado no histórico. */
+/** Sugestão da IA para um estilo do IDML (server/routes/ai.js parseIdmlStyles). Com `new`, `target` é ignorado. */
+export interface IdmlStyleSuggestion {
+    target: string;
+    centered?: boolean;
+    top?: boolean;
+    new?: { name: string; props: Record<string, string> };
+    why: string;
+}
+
 export interface AiChange {
     id: string;
     at: string;
@@ -230,6 +239,10 @@ export const ebooksApi = {
     aiAlt: (isbn: string, images: { id: string; chapter: string; before: string; after: string }[], language: string) =>
         apiClient.post<{ results: ({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[]; usage: { input_tokens: number; output_tokens: number } }>(
             `/ebooks/${isbn}/ai-alt`, { images, language }, { timeout: 180_000 }),
+
+    // Importação IDML: a IA sugere, por estilo de parágrafo, um destino do editor ou um estilo novo (uma só chamada ao modelo)
+    aiIdmlStyles: (isbn: string, styles: { name: string; count: number; sample: string; css: Record<string, string> }[]) =>
+        apiClient.post<{ styles: Record<string, IdmlStyleSuggestion> }>(`/ebooks/${isbn}/ai-idml-styles`, { styles }, { timeout: 180_000 }),
 
     // Relatório do assistente como página HTML (devolve o endereço)
     saveReport: (isbn: string, html: string) =>

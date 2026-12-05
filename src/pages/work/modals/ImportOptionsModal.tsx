@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { FileUp, Info, Loader2 } from 'lucide-react';
+import { FileUp, Info, Loader2, Sparkles } from 'lucide-react';
 import type { ImportOptions } from '../../../utils/html-cleaner';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
@@ -7,10 +7,16 @@ import { CONVERSION_OPTIONS } from './conversionOptions';
 import { scanDocxStyles } from '../../../services/import/document-importer';
 import { scanIdmlStyles } from '../../../services/import/idml/importer';
 import type { DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../../../services/import/document-importer';
+import { applyIdmlSuggestions } from '../../../services/import/idml/suggestions';
+import { ebooksApi } from '../../../api/ebooks-api';
+import { aiErrorMessage } from '../ai/aiError';
+import { DEFAULT_CSS } from '../../../context/StyleContext';
 
 interface ImportOptionsModalProps {
     file: File;
     fileName: string;
+    /** Livro em que se importa: com ele, a importação IDML oferece "Sugerir com IA". */
+    isbn?: string;
     onConfirm: (options: ImportOptions, styleMapping?: DocxStyleMapping) => void;
     onClose: () => void;
 }
@@ -46,7 +52,9 @@ const TARGET_OPTIONS: { value: DocxStyleTarget; label: string }[] = [
     { value: 'footnote', label: 'Nota de rodapé' },
 ];
 
-const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, fileName, onConfirm, onClose }) => {
+const CUSTOM = '__custom__'; // valor do <select> para o estilo novo sugerido pela IA
+
+const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, fileName, isbn, onConfirm, onClose }) => {
     useBodyScrollLock();
     const [options, setOptions] = useState<ImportOptions>({
         indentAllParagraphs: false,
@@ -65,6 +73,22 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const [styles, setStyles] = useState<DocxStyleInfo[]>([]);
     const [mapping, setMapping] = useState<DocxStyleMapping>({});
     const [tab, setTab] = useState<'mapping' | 'conversions'>(isMapping ? 'mapping' : 'conversions');
+    // Sugestão da IA (só IDML): estilos novos propostos, motivo e erro por estilo, e o estado do pedido.
+    const [ai, setAi] = useState<{ busy: boolean; error: string; customs: Record<string, { cls: string; body: string }>; why: Record<string, string>; errors: Record<string, string> }>(
+        { busy: false, error: '', customs: {}, why: {}, errors: {} });
+
+    const suggest = async () => {
+        if (!isbn || ai.busy) return;
+        setAi(prev => ({ ...prev, busy: true, error: '' }));
+        try {
+            const res = await ebooksApi.aiIdmlStyles(isbn, styles.map(s => ({ name: s.styleId, count: s.count, sample: s.sample, css: s.css ?? {} })));
+            const r = applyIdmlSuggestions(mapping, res.data.styles, DEFAULT_CSS);
+            setMapping(r.mapping);
+            setAi({ busy: false, error: '', customs: r.customs, why: r.why, errors: r.errors });
+        } catch (e) {
+            setAi(prev => ({ ...prev, busy: false, error: aiErrorMessage(e) }));
+        }
+    };
 
     useEffect(() => {
         if (!isMapping) return;
@@ -92,8 +116,11 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     }, [file, isMapping, isIdml]);
 
     const toggle = (key: keyof ImportOptions) => setOptions(prev => ({ ...prev, [key]: !prev[key] }));
-    const setTarget = (styleId: string, target: DocxStyleTarget) =>
-        setMapping(prev => ({ ...prev, [styleId]: { ...prev[styleId], target } }));
+    // CUSTOM volta a pôr o estilo novo sugerido; qualquer outro destino tira-o.
+    const setTarget = (styleId: string, value: string) =>
+        setMapping(prev => ({ ...prev, [styleId]: value === CUSTOM
+            ? { ...prev[styleId], custom: ai.customs[styleId] }
+            : { ...prev[styleId], target: value as DocxStyleTarget, custom: undefined } }));
     const setCentered = (styleId: string, centered: boolean) =>
         setMapping(prev => ({ ...prev, [styleId]: { ...prev[styleId], centered } }));
     const setTop = (styleId: string, top: boolean) =>
@@ -150,15 +177,29 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                             ) : styles.length === 0 ? (
                                 <p className="text-sm text-text-muted py-2">Nenhum estilo de parágrafo detetado.</p>
                             ) : (
+                                <>
+                                {isIdml && isbn && (
+                                    <div className="flex items-center gap-3">
+                                        <button onClick={() => void suggest()} disabled={ai.busy}
+                                            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-60">
+                                            {ai.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                                            {ai.busy ? 'A analisar os estilos…' : 'Sugerir com IA'}
+                                        </button>
+                                        <span className="text-xs text-text-muted">A IA escolhe um estilo do editor para cada estilo do InDesign, ou propõe um estilo novo. Revê antes de importar.</span>
+                                    </div>
+                                )}
+                                {ai.error && <p className="text-sm text-rose-600">{ai.error}</p>}
                                 <div className="grid grid-cols-2 gap-2">
                                     {styles.map(s => (
-                                        <div key={s.styleId} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-slate-50/50">
+                                        <div key={s.styleId} title={ai.why[s.styleId]} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-slate-50/50">
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2">
                                                     <span className="text-sm font-medium text-text-main truncate">{displayStyleName(s.name)}</span>
                                                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{s.count}</span>
                                                 </div>
                                                 {s.sample && <p className="text-xs text-text-muted truncate">{s.sample}</p>}
+                                                {mapping[s.styleId]?.custom && <p className="text-xs text-emerald-700 truncate" title={mapping[s.styleId]!.custom!.body}>.{mapping[s.styleId]!.custom!.cls} {'{'} {mapping[s.styleId]!.custom!.body} {'}'}</p>}
+                                                {ai.errors[s.styleId] && <p className="text-xs text-rose-600 truncate" title={ai.errors[s.styleId]}>Estilo novo recusado: {ai.errors[s.styleId]}</p>}
                                             </div>
                                             {mapping[s.styleId]?.target !== 'p-center' && (
                                                 <label className="shrink-0 flex items-center gap-1.5 text-xs text-text-muted cursor-pointer" title="Centrar o parágrafo/título">
@@ -183,10 +224,11 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                                 </label>
                                             )}
                                             <select
-                                                value={mapping[s.styleId]?.target ?? 'auto'}
-                                                onChange={e => setTarget(s.styleId, e.target.value as DocxStyleTarget)}
+                                                value={mapping[s.styleId]?.custom ? CUSTOM : mapping[s.styleId]?.target ?? 'auto'}
+                                                onChange={e => setTarget(s.styleId, e.target.value)}
                                                 className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
                                             >
+                                                {ai.customs[s.styleId] && <option value={CUSTOM}>✚ novo: {ai.customs[s.styleId].cls}</option>}
                                                 {TARGET_OPTIONS.map(o => (
                                                     <option key={o.value} value={o.value}>{o.label}</option>
                                                 ))}
@@ -194,6 +236,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                         </div>
                                     ))}
                                 </div>
+                                </>
                             )}
                         </div>
                     )}

@@ -9,11 +9,22 @@ import type { ImportOptions } from '../../../utils/html-cleaner';
 import type { ImageSettings } from '../../../components/MarginPreview';
 import type { NotificationType } from '../../../context/NotificationContext';
 import { bustImageSrcs } from '../../../utils/book-image';
+import { createCustomStyle } from '../../../utils/book-css';
 
 interface UseEbookImportOptions {
     isbn: string | undefined;
     onImport: (html: string) => void;
     showNotification: (type: NotificationType, message: string) => void;
+}
+
+/** CSS de partida do livro importado: o do editor + os estilos novos que o mapeamento (sugestão da IA no IDML) escolheu. */
+export function withCustomStyles(css: string, mapping: DocxStyleMapping | undefined): string {
+    for (const entry of Object.values(mapping ?? {})) {
+        if (!entry.custom) continue;
+        const res = createCustomStyle(css, entry.custom.cls, entry.custom.body);
+        if ('css' in res) css = res.css; // o mesmo estilo em dois estilos do IDML: a 2.ª vez já existe
+    }
+    return css;
 }
 
 export function useEbookImport({ isbn, onImport, showNotification }: UseEbookImportOptions) {
@@ -47,8 +58,9 @@ export function useEbookImport({ isbn, onImport, showNotification }: UseEbookImp
         // mostrava as novas). `?v=` força o pedido — o mesmo cache-bust do editor ao cortar/substituir imagens.
         result.html = bustImageSrcs(result.html);
         setImportStep('A guardar…');
-        await ebooksApi.saveStyle(isbn!, DEFAULT_CSS);
-        setCustomCss(DEFAULT_CSS);
+        const css = withCustomStyles(DEFAULT_CSS, decisions.styleMapping);
+        await ebooksApi.saveStyle(isbn!, css);
+        setCustomCss(css);
         return result;
     };
 

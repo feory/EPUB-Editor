@@ -35,12 +35,16 @@ export interface DocxStyleInfo {
     sample: string;    // 1º texto não-vazio (paraText, ≤40 chars)
     suggested: DocxStyleTarget;
     suggestedCentered: boolean; // estilo de título com jc=center na definição
+    /** Só IDML: o aspeto do estilo em CSS (propriedades de STYLE_PROPS, em em relativos ao corpo) — o que a IA lê para sugerir. */
+    css?: Record<string, string>;
 }
 
 // `centered` adiciona a classe p-center ao alvo (título h1-h6 OU parágrafo p/p-indent/…).
 // `top` adiciona p-top (espaço acima) — só aplicado no import IDML (idml/importer.ts).
 export interface DocxStyleMapEntry {
     target: DocxStyleTarget;
+    /** Só IDML: estilo NOVO (sugerido pela IA) — os parágrafos recebem `cls` e a importação cria a regra no CSS do livro. Vence `target`. */
+    custom?: { cls: string; body: string };
     centered?: boolean;
     top?: boolean;
 }

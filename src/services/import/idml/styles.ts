@@ -129,3 +129,76 @@ async function scanParaIndents(zip: JSZip): Promise<Map<string, ParaStyle>> {
     }
     return map;
 }
+
+// Aspeto de cada estilo de parágrafo (Resources/Styles.xml), com a herança BasedOn resolvida — para a sugestão de
+// estilos da IA na importação (o render usa scanParaIndents, que lê só o próprio estilo). Medidas em pontos.
+export type ParaLook = {
+    pointSize?: number; justification?: string; fontStyle?: string; cap?: string;
+    left?: number; first?: number; spaceBefore?: number; spaceAfter?: number; fill?: string;
+};
+const LOOK_ATTRS: [keyof ParaLook, string, boolean][] = [
+    ['pointSize', 'PointSize', true], ['justification', 'Justification', false], ['fontStyle', 'FontStyle', false],
+    ['cap', 'Capitalization', false], ['left', 'LeftIndent', true], ['first', 'FirstLineIndent', true],
+    ['spaceBefore', 'SpaceBefore', true], ['spaceAfter', 'SpaceAfter', true], ['fill', 'FillColor', false],
+];
+
+/** Nome do estilo (o que `styleName` dá ao AppliedParagraphStyle) → aspeto, já com o que herda dos estilos-base. */
+export async function readParaLooks(zip: JSZip): Promise<Map<string, ParaLook>> {
+    const xml = await zip.file('Resources/Styles.xml')?.async('string') ?? '';
+    const own = new Map<string, { look: ParaLook; basedOn?: string }>();
+    for (const m of xml.matchAll(/<ParagraphStyle\b([^>]*?)(\/>|>([\s\S]*?)<\/ParagraphStyle>)/g)) {
+        const self = /\bSelf="([^"]*)"/.exec(m[1])?.[1];
+        if (!self) continue;
+        const look: ParaLook = {};
+        for (const [key, attr, num] of LOOK_ATTRS) {
+            const v = new RegExp(`\\b${attr}="([^"]*)"`).exec(m[1])?.[1];
+            if (v === undefined) continue;
+            (look as Record<string, unknown>)[key] = num ? parseFloat(v) || 0 : v;
+        }
+        // <BasedOn type="object">ParagraphStyle/X</BasedOn> ou type="string" com o id sem o prefixo
+        const base = /<BasedOn[^>]*>([^<]*)<\/BasedOn>/.exec(m[3] ?? '')?.[1];
+        own.set(self, { look, basedOn: base ? (base.startsWith('ParagraphStyle/') ? base : `ParagraphStyle/${base}`) : undefined });
+    }
+    const resolved = new Map<string, ParaLook>();
+    const resolve = (self: string, seen: Set<string>): ParaLook => {
+        const hit = resolved.get(self);
+        if (hit) return hit;
+        const s = own.get(self);
+        if (!s) return {};
+        seen.add(self);
+        const inherited = s.basedOn && !seen.has(s.basedOn) ? resolve(s.basedOn, seen) : {};
+        const look = { ...inherited, ...s.look };
+        resolved.set(self, look);
+        return look;
+    };
+    const out = new Map<string, ParaLook>();
+    for (const self of own.keys()) out.set(self.split('/').pop() || '', resolve(self, new Set()));
+    return out;
+}
+
+const round = (n: number) => String(Math.round(n * 100) / 100);
+const hex = (rgb: string) => '#' + (rgb.match(/\d+/g) ?? []).map((c) => Number(c).toString(16).padStart(2, '0')).join('');
+
+/**
+ * Aspeto → declarações CSS (só propriedades de STYLE_PROPS e valores sem parênteses, o que planStyles aceita). Medidas em em
+ * relativas ao corpo (`bodyPt`, o tamanho do estilo mais usado). O que é igual ao corpo (tamanho, preto, justificado) não sai.
+ */
+export function paraLookToCss(look: ParaLook, bodyPt: number, styles: IdmlStyles): Record<string, string> {
+    const css: Record<string, string> = {};
+    const em = (pt?: number) => (pt && Math.abs(pt) >= 0.5 ? `${round(pt / bodyPt)}em` : '');
+    if (look.pointSize && Math.abs(look.pointSize / bodyPt - 1) > 0.04) css['font-size'] = `${round(look.pointSize / bodyPt)}em`;
+    const align = { CenterAlign: 'center', RightAlign: 'right', LeftAlign: 'left', CenterJustified: 'center' }[look.justification ?? ''];
+    if (align) css['text-align'] = align;
+    if (/bold|black|heavy|semibold/i.test(look.fontStyle ?? '')) css['font-weight'] = 'bold';
+    if (/italic|oblique/i.test(look.fontStyle ?? '')) css['font-style'] = 'italic';
+    if (look.cap === 'AllCaps') css['text-transform'] = 'uppercase';
+    if (look.cap === 'SmallCaps' || look.cap === 'CapToSmallCap') css['font-variant'] = 'small-caps';
+    const left = em(look.left), first = em(look.first), top = em(look.spaceBefore), bottom = em(look.spaceAfter);
+    if (left) css['margin-left'] = left;
+    if (first) css['text-indent'] = first;
+    if (top) css['margin-top'] = top;
+    if (bottom) css['margin-bottom'] = bottom;
+    const color = look.fill ? resolveFillColor(styles, look.fill, null) : '';
+    if (color && color !== 'rgb(0,0,0)') css['color'] = hex(color);
+    return css;
+}

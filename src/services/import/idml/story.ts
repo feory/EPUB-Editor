@@ -47,6 +47,7 @@ function targetToTag(target: DocxStyleTarget, centered?: boolean, top?: boolean)
 // ausente → default interno (STYLE_MAP), que inclui o 'merge' dos números de capítulo.
 function resolveStyle(name: string, mapping: DocxStyleMapping): { tag: string; cls?: string } | 'merge' {
     const entry = mapping[name];
+    if (entry?.custom) return { tag: 'p', cls: [entry.custom.cls, entry.centered ? 'p-center' : '', entry.top ? 'p-top' : ''].filter(Boolean).join(' ') };
     if (entry && entry.target !== 'auto') return targetToTag(entry.target, entry.centered, entry.top);
     const base = STYLE_MAP[name] ?? { tag: 'p' };
     // 'auto' com "Centrado"/"Topo" marcado: mantém a classificação por omissão, força as classes nela.
@@ -90,7 +91,7 @@ export function hasUserMappedStyle(xml: string, mapping: DocxStyleMapping): bool
     let m: RegExpExecArray | null;
     while ((m = re.exec(xml)) !== null) {
         const entry = mapping[styleName(m[1])];
-        if (entry && entry.target !== 'auto') return true;
+        if (entry && (entry.custom || entry.target !== 'auto')) return true;
     }
     return false;
 }
@@ -593,7 +594,7 @@ export function renderStory(rc: RenderContext, xml: string, counter: NoteCounter
         const indexBody = inIndexChapter && !heurTitle && rawMap.tag === 'p';
         const map = (indexBody || suppressHeading) ? { tag: 'p' as const } : rawMap;
         // Honrar o LeftIndent do IDML só em <p> PLANO e NÃO mapeado (estilo escolhido vence; índice = auto).
-        const mapped = !indexBody && !suppressHeading && !!(mapping[sn] && mapping[sn].target !== 'auto');
+        const mapped = !indexBody && !suppressHeading && !!(mapping[sn] && (mapping[sn].custom || mapping[sn].target !== 'auto'));
         const { tag, cls } = heurTitle ? { tag: 'h1' as const, cls: 'p-center' } : map; // isHeuristicTitle exige CenterAlign → o h1 fica centrado
         const spacing = tag === 'p' ? spacingClasses(rc, psr, fullPS) : '';
         // Alinhamento centrado é um OVERRIDE inline do parágrafo (desvio do default do estilo,

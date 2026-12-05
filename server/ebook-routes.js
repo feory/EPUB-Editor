@@ -57,6 +57,7 @@ export const EBOOK_ROUTES = [
   ['POST', 'report', ({ req, isbn }) => report.saveReport(req, isbn), { lockExempt: true, maxBody: 2.1 * MB }], // não altera o livro
   ['GET', 'report/:file', ({ isbn, params }) => report.getReport(isbn, params.file), { public: true }],
   ['POST', 'ai-alt', ({ req, isbn, user }) => ai.altText(req, isbn, user)],
+  ['POST', 'ai-idml-styles', ({ req, isbn, user }) => ai.idmlStyles(req, isbn, user)], // sugestão de estilos na importação IDML
   ['GET', 'ai-changes', ({ isbn }) => aiChanges.list(isbn)],
   ['POST', 'ai-changes', ({ req, isbn, user }) => aiChanges.add(req, isbn, user)],
   ['POST', 'validate-accessibility', ({ req, isbn }) => validation.validateAccessibility(req, isbn), { maxBody: 128 * MB }],

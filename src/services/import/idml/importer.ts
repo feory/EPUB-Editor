@@ -9,7 +9,7 @@ import { pdfToJpeg, getPdfPageCount } from '../../page-list/pdf-pages';
 import { anchorsFromPages } from '../../page-list/pdf-text';
 import { buildFigures, floatingFigureLabel, placeFigures, toRasterName, type Figure } from './figures';
 import type { ExtractedDocument, DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../document-importer';
-import { readIdmlStyles } from './styles';
+import { readIdmlStyles, readParaLooks, paraLookToCss, type ParaLook, type IdmlStyles } from './styles';
 import { unboxWhite, BOXED_H1_OPEN } from './boxed';
 import {
     renderPsr, renderStory, adoptTableNoteRefs, isHeuristicTitle, accumulateSpacing, hasUserMappedStyle, styleName,
@@ -636,9 +636,11 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
         const { idmlZips } = await loadIdmlPackage(file);
         const used = new Map<string, { count: number; sample: string }>();
         const spacingAcc = new Map<string, SpacingStyleInfo>();
+        const looks = new Map<string, { look: ParaLook; styles: IdmlStyles }>(); // 1.º IDML que define o estilo
         for (const idmlZip of idmlZips) {
             const { ordered, frameCount } = await readingOrder(idmlZip);
             const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing: false };
+            for (const [name, look] of await readParaLooks(idmlZip)) if (!looks.has(name)) looks.set(name, { look, styles: rc.styles });
             for (const storyId of ordered) {
                 const xml = await idmlZip.file(`Stories/Story_${storyId}.xml`)?.async('string');
                 if (!xml) continue;
@@ -658,10 +660,17 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
                 }
             }
         }
-        const styles = [...used].map(([name, { count, sample }]) => ({
-            styleId: name, name, count, sample,
-            suggested: IDML_SUGGEST[name] ?? 'auto', suggestedCentered: false,
-        })).sort((a, b) => b.count - a.count);
+        const sorted = [...used].sort((a, b) => b[1].count - a[1].count);
+        // Corpo = o estilo mais usado: o tamanho dos outros sai em em relativos a ele.
+        const bodyPt = (sorted[0] && looks.get(sorted[0][0])?.look.pointSize) || 12;
+        const styles = sorted.map(([name, { count, sample }]) => {
+            const l = looks.get(name);
+            return {
+                styleId: name, name, count, sample,
+                suggested: IDML_SUGGEST[name] ?? 'auto', suggestedCentered: false,
+                css: l ? paraLookToCss(l.look, bodyPt, l.styles) : {},
+            };
+        });
         const spacing = [...spacingAcc.values()].sort((a, b) => b.count - a.count);
         return { styles, spacing };
     } catch (err) {

@@ -875,6 +875,7 @@ export function WorkPage() {
         <ImportOptionsModal
           file={pendingImportFile}
           fileName={pendingImportFile.name}
+          isbn={isbn}
           onConfirm={handleImportConfirm}
           onClose={() => setPendingImportFile(null)}
         />
