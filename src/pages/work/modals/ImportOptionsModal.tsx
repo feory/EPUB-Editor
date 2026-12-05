@@ -185,7 +185,12 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             {ai.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
                                             {ai.busy ? 'A analisar os estilos…' : 'Sugerir com IA'}
                                         </button>
-                                        <span className="text-xs text-text-muted">A IA escolhe um estilo do editor para cada estilo do InDesign, ou propõe um estilo novo. Revê antes de importar.</span>
+                                        <span className="relative group shrink-0">
+                                            <Info size={16} className="text-text-muted hover:text-primary transition-colors" />
+                                            <span className="absolute left-0 bottom-full mb-2 w-64 p-2.5 rounded-lg bg-slate-900 text-white text-xs leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
+                                                A IA escolhe um estilo do editor para cada estilo do InDesign, ou propõe um estilo novo. Revê antes de importar.
+                                            </span>
+                                        </span>
                                     </div>
                                 )}
                                 {ai.error && <p className="text-sm text-rose-600">{ai.error}</p>}
