@@ -22,16 +22,25 @@ import { isBreakClass, markerBefore, chapterBreakClass } from '../../../utils/ch
 import { chapterMarkerHtml } from '../../../utils/chapters';
 import type { SelectedBlocks } from '../ai/aiSelection';
 
+/**
+ * Os botões de alternar da barra do editor cujo estado vive na página (painel, modo): o nome é o do botão na barra. Botão novo =
+ * uma entrada aqui + `toggles={{ nome: { on, toggle } }}` no WorkEditor. O WorkEditor despacha `togglechange` quando um `on` muda.
+ */
+export const TOGGLE_BUTTONS = {
+    pdfview: { icon: 'document-properties', tooltip: 'Ver PDF' },
+    // Modo livre: o PDF e o editor deixam de se acompanhar (scroll de um não move o outro).
+    freemode: { icon: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)' },
+    focusmode: { icon: 'fullscreen', tooltip: 'Modo Foco' },
+} as const;
+export type ToggleName = keyof typeof TOGGLE_BUTTONS;
+export type EditorToggles = Partial<Record<ToggleName, { on: boolean; toggle: () => void }>>;
+
 export interface SetupLive {
     onBlockChange?: (info: BlockInfo) => void;      // caixa e bloco de texto sob o cursor (painel lateral)
     aiOpen?: boolean;                               // conversa com a IA aberta (aiScope.ts)
     onSelectedBlock?: (blocks: SelectedBlocks | null) => void; // blocos de topo de texto onde está o cursor/a seleção (assistente de IA: "só estes blocos")
     ebookLabel: string;                             // título do ebook no canto direito da barra de estado
-    onToggleFocusMode?: () => void;
-    onTogglePrintPdf?: () => void;
-    showPrintPdfPanel?: boolean;                    // painel de PDF aberto → botão "Ver PDF" ativo
-    onToggleFreeMode?: () => void;
-    freeMode?: boolean;                             // modo livre ligado → botão "Modo livre" ativo
+    toggles: EditorToggles;                         // botões de alternar da barra (estado na página)
     textPanelOpen?: boolean;                        // painel "Editor de Texto" aberto → a barra da seleção esconde-se
     chapters: { title: string; level: string }[];   // capítulos do livro + índice do aberto (botão "Ligar a capítulo…")
     activeChapterIndex: number;
@@ -669,31 +678,18 @@ export function createEditorSetup(deps: SetupDeps) {
             }))),
         });
 
-        editor.ui.registry.addToggleButton('pdfview', {
-            icon: 'document-properties', tooltip: 'Ver PDF',
-            onAction: () => live.current.onTogglePrintPdf?.(),
-            onSetup: (api) => {
-                const update = () => api.setActive(!!live.current.showPrintPdfPanel);
-                update();
-                editor.on('pdfpanelchange', update); // despachado pelo WorkEditor quando a prop muda
-                return () => editor.off('pdfpanelchange', update);
-            },
-        });
-        // Modo livre: o PDF e o editor deixam de se acompanhar (scroll de um não move o outro).
-        editor.ui.registry.addToggleButton('freemode', {
-            icon: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)',
-            onAction: () => live.current.onToggleFreeMode?.(),
-            onSetup: (api) => {
-                const update = () => api.setActive(!!live.current.freeMode);
-                update();
-                editor.on('freemodechange', update); // despachado pelo WorkEditor quando a prop muda
-                return () => editor.off('freemodechange', update);
-            },
-        });
-        editor.ui.registry.addButton('focusmode', {
-            icon: 'fullscreen', tooltip: 'Modo Foco',
-            onAction: () => live.current.onToggleFocusMode?.(),
-        });
+        for (const [name, button] of Object.entries(TOGGLE_BUTTONS) as [ToggleName, (typeof TOGGLE_BUTTONS)[ToggleName]][]) {
+            editor.ui.registry.addToggleButton(name, {
+                ...button,
+                onAction: () => live.current.toggles[name]?.toggle(),
+                onSetup: (api) => {
+                    const update = () => api.setActive(!!live.current.toggles[name]?.on);
+                    update();
+                    editor.on('togglechange', update);
+                    return () => editor.off('togglechange', update);
+                },
+            });
+        }
 
         editor.ui.registry.addToggleButton('box', {
             icon: 'ps-box',

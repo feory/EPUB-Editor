@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { useCommentEditorSync } from '../useCommentEditorSync';
+import type { Navigator } from '../chapterJump';
 
 beforeAll(() => {
     const win = new Window();
@@ -40,7 +41,7 @@ function mount({ inEditor = true, open = true } = {}) {
             editorRef: editorRef as any,
             threads: [], resolveComment: () => {}, deleteComment: () => {},
             addComment: (c) => { log.push(`add:${c.anchorId}:${c.text}:${c.parentId ?? ''}`); }, commentsOpen,
-            fullHtmlContent: '', activeChapterIndex: -1, setActiveChapterIndex: () => {},
+            fullHtmlContent: '', activeChapterIndex: -1, navigator: {} as Navigator,
             saveContentSilently: () => { log.push('save'); },
             removeAnchorFromBook: (id) => { log.push(`book:${id}`); },
         });

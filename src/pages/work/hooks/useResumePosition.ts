@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { WorkEditorRef } from '../components/WorkEditor';
+import type { Navigator } from './chapterJump';
 
 /** Onde ficou o cursor: capítulo (-1 = livro inteiro) e N-ésimo parágrafo não vazio desse capítulo. */
 export interface ResumePosition { chapter: number; paragraph: number }
@@ -25,9 +26,9 @@ const writeResume = (userId: number | string, isbn: string, p: ResumePosition) =
  */
 export function useResumePosition(opts: {
     isbn: string | undefined; userId: number | string | undefined; editorRef: RefObject<WorkEditorRef | null>;
-    ready: boolean; chapterCount: number; activeChapterIndex: number; setActiveChapterIndex: (i: number) => void;
+    ready: boolean; chapterCount: number; activeChapterIndex: number; navigator: Navigator;
 }) {
-    const { isbn, userId, editorRef, ready, chapterCount, activeChapterIndex, setActiveChapterIndex } = opts;
+    const { isbn, userId, editorRef, ready, chapterCount, activeChapterIndex, navigator } = opts;
     const [pending, setPending] = useState<ResumePosition | null>(null);
     const [tracking, setTracking] = useState(false);
     const [asked, setAsked] = useState(false);
@@ -58,10 +59,7 @@ export function useResumePosition(opts: {
         const p = pending;
         setPending(null);
         setTracking(true);
-        if (!p) return;
-        const go = () => editorRef.current?.scrollToParagraph(p.paragraph, true);
-        if (p.chapter === activeRef.current) go();
-        else { editorRef.current?.afterChapterChange(go); setActiveChapterIndex(p.chapter); }
+        if (p) navigator.paragraph(p.chapter, p.paragraph, true);
     };
     const dismiss = () => {
         if (isbn && userId != null) { try { localStorage.removeItem(keyOf(userId, isbn)); } catch { /* sem armazenamento */ } }

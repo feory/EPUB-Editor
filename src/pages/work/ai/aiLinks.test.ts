@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import '../../../services/indesign/happy-dom'; // DOMParser no bun
-import { splitLinks, blockOffset } from './aiLinks';
+import { splitLinks } from './aiLinks';
 import { buildChecklist } from './publicationChecklist';
 
 test('splitLinks: texto e ligações por ordem, com ou sem bloco', () => {
@@ -34,9 +34,4 @@ test('os caminhos que a lista de verificação indica são todos reconhecidos', 
     const facts = { metadata: { title: '', author: '', ebook_isbn: '' }, hasCover: false, images: { total: 1, withoutAlt: 1 }, indice: { exists: true, linked: 0, linkable: 1 }, pageMarkers: 0 };
     const validations = (['footnotes', 'links', 'epub', 'accessibility'] as const).map((kind) => ({ kind, digest: null }));
     for (const { resolver } of buildChecklist(facts, validations)) if (resolver) expect(splitLinks(resolver).some((p) => typeof p !== 'string' && 'place' in p)).toBe(true);
-});
-
-test('blockOffset: blocos de topo dos capítulos anteriores (posição no livro todo)', () => {
-    const parts = ['<p>a</p><p>b</p>', '<h1>t</h1>', '<p>c</p><p>d</p><p>e</p>'];
-    expect([0, 1, 2, 3].map((c) => blockOffset(parts, c))).toEqual([0, 2, 3, 6]);
 });

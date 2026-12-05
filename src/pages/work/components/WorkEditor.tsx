@@ -21,7 +21,7 @@ import { useImageCrop } from './images/useImageCrop';
 import { ImageCropModal } from './images/ImageCropModal';
 import { applyBlockEdit, type BlockEdit, type BlockInfo } from '../editor/blockEditing';
 import { tinymceEditorLike } from '../editor/blockEditingTinymce';
-import { createEditorSetup } from '../editor/setup';
+import { createEditorSetup, TOGGLE_BUTTONS, type EditorToggles, type ToggleName } from '../editor/setup';
 import { syncCustomStyleFormats } from '../editor/formats';
 import { paragraphStyles, charStyles } from '../../../utils/user-styles';
 import { useLive } from '../../../hooks/useLive';
@@ -86,12 +86,7 @@ interface WorkEditorProps {
     onSave?: () => void;
     onExport?: () => void;
     onImageUploaded?: () => void;
-    onToggleFocusMode?: () => void;
-    isFocusMode?: boolean;
-    onTogglePrintPdf?: () => void;
-    showPrintPdfPanel?: boolean;
-    onToggleFreeMode?: () => void;
-    freeMode?: boolean;                             // modo livre: o PDF e o editor não se acompanham
+    toggles?: EditorToggles;                        // botões de alternar da barra (Ver PDF, Modo livre, Modo Foco): ligado + clique
     onVisiblePageChange?: (page: number) => void;
     onLinkIndiceEntry?: (pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
     getIndiceSubtitles?: () => IndiceLinkSubtitle[];
@@ -189,7 +184,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, onToggleFocusMode, isFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -198,7 +193,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     const ebookLabel = `${isbn ?? ''}${title ? ` - ${title}` : ''}`;
     const live = useLive({
         htmlContent, setHtmlContent, grammarCache, onGrammarCheck, onImageUploaded, onVisiblePageChange,
-        onToggleFocusMode, onTogglePrintPdf, showPrintPdfPanel, onToggleFreeMode, freeMode, ebookLabel, chapters, activeChapterIndex,
+        toggles, ebookLabel, chapters, activeChapterIndex,
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
     });
     const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getSubtitles: getIndiceSubtitles, onLink: onLinkIndiceEntry });
@@ -228,8 +223,9 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         document.addEventListener('mousedown', onDown);
         return () => document.removeEventListener('mousedown', onDown);
     }, [aiOpen]);
-    useEffect(() => { editorRef.current?.dispatch('freemodechange'); }, [freeMode]); // o botão "Modo livre" relê live.freeMode
-    useEffect(() => { editorRef.current?.dispatch('pdfpanelchange'); }, [showPrintPdfPanel]); // o botão "Ver PDF" relê live.showPrintPdfPanel
+    const togglesOn = (Object.keys(TOGGLE_BUTTONS) as ToggleName[]).map((name) => !!toggles[name]?.on).join();
+    useEffect(() => { editorRef.current?.dispatch('togglechange'); }, [togglesOn]); // os botões de alternar releem live.toggles
+    const isFocusMode = !!toggles.focusmode?.on;
     useEffect(() => {
         const el = editorRef.current?.getContainer()?.querySelector('[data-ps-ebook-label]') as HTMLElement | null;
         if (el) { el.textContent = ebookLabel; el.title = ebookLabel; }

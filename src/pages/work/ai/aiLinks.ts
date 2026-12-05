@@ -51,7 +51,3 @@ export function splitLinks(text: string): AiPiece[] {
     if (last < text.length) out.push(...splitPlaces(text.slice(last)));
     return out;
 }
-
-/** Quantos blocos de topo há nos capítulos antes de `chapter`: a posição do capítulo quando o editor mostra o livro todo. */
-export const blockOffset = (parts: string[], chapter: number): number =>
-    parts.slice(0, chapter).reduce((n, part) => n + new DOMParser().parseFromString(part, 'text/html').body.children.length, 0);

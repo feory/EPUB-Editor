@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { WorkEditorRef } from '../components/WorkEditor';
 import type { CommentThread, useComments } from './useComments';
-import { useGoToChapterMarker } from './useGoToChapterMarker';
+import type { Navigator } from './chapterJump';
 
 export interface CommentThreadView extends CommentThread {
     // Span âncora já não existe no HTML do livro (apagado à mão no editor) — thread fica
@@ -16,7 +16,7 @@ interface UseCommentEditorSyncDeps extends CommentsApi {
     editorRef: RefObject<WorkEditorRef | null>;
     fullHtmlContent: string;
     activeChapterIndex: number;
-    setActiveChapterIndex: (index: number) => void;
+    navigator: Navigator;
     saveContentSilently: () => void;
     // Tira a âncora do HTML do livro inteiro (capítulo não montado no editor).
     removeAnchorFromBook: (anchorId: string) => void;
@@ -32,17 +32,14 @@ interface UseCommentEditorSyncDeps extends CommentsApi {
  */
 export function useCommentEditorSync({
     editorRef, threads, resolveComment, deleteComment, addComment, commentsOpen,
-    fullHtmlContent, activeChapterIndex, setActiveChapterIndex, saveContentSilently, removeAnchorFromBook,
+    fullHtmlContent, activeChapterIndex, navigator, saveContentSilently, removeAnchorFromBook,
 }: UseCommentEditorSyncDeps) {
     // anchor_id de uma thread ainda sem comentário nenhum (span acabado de criar no editor,
     // à espera do 1º texto). Vive aqui, não no estado do servidor: o seu ciclo é o da âncora.
     const [draftAnchorId, setDraftAnchorId] = useState<string | null>(null);
 
-    const goTo = useGoToChapterMarker<string>(
-        editorRef, fullHtmlContent, setActiveChapterIndex,
-        (anchorId) => `data-comment-id="${anchorId}"`,
-        (editor, anchorId) => editor.scrollToComment(anchorId),
-    );
+    const goTo = useCallback((anchorId: string) =>
+        navigator.marker(`data-comment-id="${anchorId}"`, () => !!editorRef.current?.scrollToComment(anchorId)), [navigator, editorRef]);
 
     // 1 scan do HTML do livro por mudança de conteúdo, em vez de um .includes() por thread
     // renderizada a cada render da sidebar.

@@ -50,8 +50,7 @@ import { PrintPdfSidebar } from './work/components/PrintPdfSidebar';
 import { useDiffComparison } from './work/hooks/useDiffComparison';
 import { useWorkPanels } from './work/hooks/useWorkPanels';
 import { useWorkPageSidebars } from './work/hooks/useWorkPageSidebars';
-import { useGoToChapterMarker } from './work/hooks/useGoToChapterMarker';
-import { useGoToParagraph } from './work/hooks/useGoToParagraph';
+import { useChapterNavigator } from './work/hooks/useChapterNavigator';
 import { useGrammarAvailable } from './work/hooks/useGrammarAvailable';
 import { useNotification } from '../context/NotificationContext';
 import { printPdfs } from './work/printPdfs';
@@ -61,9 +60,6 @@ import { sanitizeImageFilename } from '../utils/format';
 import { getStoredFont, storeFont, getStoredFontSize, storeFontSize } from './work/utils/editorFonts';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { imageTag } from '../utils/book-image';
-import { splitChapters } from '../utils/chapters';
-import { blockOffset } from './work/ai/aiLinks';
-import { scrollInChapter, type ChapterPorts } from './work/hooks/chapterJump';
 
 const HistoryModal = lazy(() => import('./work/modals/HistoryModal').then(m => ({ default: m.HistoryModal })));
 const CompareModal = lazy(() => import('./work/modals/CompareModal').then(m => ({ default: m.CompareModal })));
@@ -98,9 +94,11 @@ export function WorkPage() {
     const entry = isbn ? await printPdfs.get(isbn).catch(() => null) : null;
     work.handleFormatIndex(entry ? await entry.pdf.pages().catch(() => null) : null);
   };
+  // Todos os saltos no editor (diff, retomar, PDF, Galeria, comentários, validação, IA) passam por aqui — ver createNavigator.
+  const navigator = useChapterNavigator(editorRef, work.fullHtmlContent, work.activeChapterIndex, work.setActiveChapterIndex);
   const resume = useResumePosition({
     isbn, userId: user?.id, editorRef, ready: !work.isLoadingChapter && work.fullHtmlContent.length > 0,
-    chapterCount: work.chapters.length, activeChapterIndex: work.activeChapterIndex, setActiveChapterIndex: work.setActiveChapterIndex,
+    chapterCount: work.chapters.length, activeChapterIndex: work.activeChapterIndex, navigator,
   });
 
   useEffect(() => {
@@ -333,12 +331,6 @@ export function WorkPage() {
   const handleDragOver = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragOver(true); }, []);
   const handleDragLeave = useCallback((e: React.DragEvent) => { e.preventDefault(); setIsDragOver(false); }, []);
 
-  // O que o protocolo "trocar de capítulo e saltar" precisa do editor e do capítulo ativo (ver chapterJump.ts).
-  const chapterPorts = (): ChapterPorts => ({
-    active: work.activeChapterIndex,
-    afterChapterChange: (then) => editorRef.current?.afterChapterChange(then),
-    setActive: work.setActiveChapterIndex,
-  });
   const handleGoToIssue = (context: string, paragraphIndex?: number) => {
     editorRef.current?.scrollToContent(context, paragraphIndex);
   };
@@ -349,30 +341,18 @@ export function WorkPage() {
     const go = () => { if (!(target?.html && editorRef.current?.scrollToHtml(target.html))) handleGoToIssue(context); };
     const n = /section(\d+)\.xhtml/.exec(target?.file ?? '');
     const chapter = n ? Number(n[1]) - 1 : -1;
-    if (chapter >= 0 && chapter < work.chapters.length) scrollInChapter(chapterPorts(), chapter, go);
+    if (chapter >= 0 && chapter < work.chapters.length) navigator.inChapter(chapter, go);
     else go();
   };
 
-  // Clique numa página do painel de PDF → salta para o marcador de page-list correspondente;
-  // clique em "localizar" na Galeria → idem para uma imagem. Ambos os marcadores só existem no
-  // DOM do capítulo ATIVO (editor carrega capítulos um a um) — ver useGoToChapterMarker.
-  const handleGoToPdfPage = useGoToChapterMarker<number>(
-    editorRef, work.fullHtmlContent, work.setActiveChapterIndex,
-    (folio) => `data-page="${folio}"`,
-    (editor, folio) => editor.scrollToPage(folio),
-  );
-  const handleGoToImage = useGoToChapterMarker<string>(
-    editorRef, work.fullHtmlContent, work.setActiveChapterIndex,
-    (imageId) => `data-image-id="${imageId}"`,
-    (editor, imageId) => editor.scrollToImage(imageId),
-  );
-  // Botões nas respostas do assistente ([[cap:N,bloco:M]]): salta para o capítulo (e bloco) no editor. Com o livro todo aberto
-  // (-1) a posição conta desde o início; num capítulo, é local e, se for outro, muda-se primeiro e o scroll corre depois.
+  // Clique numa página do painel de PDF → salta para o marcador de page-list correspondente; "localizar" na Galeria → idem para uma imagem.
+  const handleGoToPdfPage = useCallback((folio: number) =>
+    navigator.marker(`data-page="${folio}"`, () => !!editorRef.current?.scrollToPage(folio)), [navigator]);
+  const handleGoToImage = useCallback((imageId: string) =>
+    navigator.marker(`data-image-id="${imageId}"`, () => !!editorRef.current?.scrollToImage(imageId)), [navigator]);
+  // Botões nas respostas do assistente ([[cap:N,bloco:M]]): salta para o capítulo (e bloco) no editor.
   const handleGoToAiLocation = (chapter: number, block?: number) => {
-    const editor = editorRef.current;
-    if (!editor || chapter < 0 || chapter >= work.chapters.length) return;
-    const wholeBook = work.activeChapterIndex === -1;
-    scrollInChapter(chapterPorts(), chapter, () => editorRef.current?.scrollToBlock((wholeBook ? blockOffset(splitChapters(work.fullHtmlContent), chapter) : 0) + (block ?? 0)));
+    if (chapter >= 0 && chapter < work.chapters.length) navigator.block(chapter, block ?? 0);
   };
   // Botões de página nas respostas do assistente ([[pdf:N]] / [[pag:N]]): abre o painel do PDF e salta para lá. `n` muda a cada clique (repetir a mesma página volta a saltar).
   // Modo livre: o PDF e o editor deixam de se acompanhar (o scroll de um não move o outro). Fica guardado no browser.
@@ -416,9 +396,7 @@ export function WorkPage() {
     };
     open[place]();
   };
-  const handleGoToVersionDiffItem = useGoToParagraph(
-    editorRef, work.fullHtmlContent, work.activeChapterIndex, work.setActiveChapterIndex,
-  );
+  const handleGoToVersionDiffItem = navigator.bookParagraph;
   // Seam entre o estado de comentários (useComments, servidor) e o editor (editorRef, DOM
   // do TinyMCE) — ver candidato A do architecture review desta sessão.
   const commentSync = useCommentEditorSync({
@@ -430,7 +408,7 @@ export function WorkPage() {
     commentsOpen: sidebars.showCommentsSidebar,
     fullHtmlContent: work.fullHtmlContent,
     activeChapterIndex: work.activeChapterIndex,
-    setActiveChapterIndex: work.setActiveChapterIndex,
+    navigator,
     saveContentSilently: work.saveContentSilently,
     removeAnchorFromBook: work.handleRemoveCommentAnchor,
   });
@@ -626,12 +604,11 @@ export function WorkPage() {
                 ref={editorRef}
                 isbn={isbn}
                 title={work.title}
-                onToggleFocusMode={handleToggleFocusMode}
-                isFocusMode={isFocusMode}
-                onTogglePrintPdf={() => panels.toggle('printPdf')}
-                showPrintPdfPanel={sidebars.showPrintPdfSidebar}
-                onToggleFreeMode={toggleFreeMode}
-                freeMode={freeMode}
+                toggles={{
+                  pdfview: { on: sidebars.showPrintPdfSidebar, toggle: () => panels.toggle('printPdf') },
+                  freemode: { on: freeMode, toggle: toggleFreeMode },
+                  focusmode: { on: isFocusMode, toggle: handleToggleFocusMode },
+                }}
                 onVisiblePageChange={setEditorVisiblePage}
                 onLinkIndiceEntry={work.handleLinkIndiceEntryManual}
                 getIndiceSubtitles={work.getIndiceSubtitles}
