@@ -127,3 +127,14 @@ test('reverter: só ao confirmar, com nota ao modelo; se falha, fica por confirm
     expect(c.state().pendingRevert).toBeNull();
     expect(lastNote(saved())).toContain('REVERTEU');
 });
+
+test('cada pedido leva o resumo do livro (sem o passo do survey_book), mas o histórico guarda só o pedido', async () => {
+    const { c, sent, saved } = setup([text('um'), text('dois')]);
+    await c.send('primeiro', null);
+    await c.send('segundo', null);
+    const last = String(sent[1].at(-1)!.content);
+    expect(last).toContain('[Resumo do livro agora');
+    expect(last).toContain('"chapters"');
+    expect(last.endsWith('segundo')).toBe(true);
+    expect(saved().history.map((m) => String(m.content))).toEqual(['primeiro', 'um', 'segundo', 'dois']);
+});

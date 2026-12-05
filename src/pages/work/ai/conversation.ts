@@ -7,6 +7,7 @@ import type { AiWorkspace } from './aiWorkspace';
 import type { AiChange } from '../../../api/ebooks-api';
 import { aiErrorMessage } from './aiError';
 import { compactHistory, type StoredChat } from './chatStore';
+import { surveyBook } from '../../../utils/book-survey';
 import { changeAction } from './tools/revertChange';
 
 export interface AiLine { role: 'user' | 'assistant'; text: string }
@@ -67,12 +68,17 @@ export function createConversation({ workspace, chat, stored, save }: {
         say('user', request);
         set({ proposal: null, pendingRevert: null, suggestions: [], error: '', busy: true });
         try {
+            const asked = block ? blockContext(workspace.parts(), block) + request : request;
+            // O resumo vai em CADA pedido (o histórico guarda só o texto, sem resultados de ferramentas): poupa ao modelo o passo
+            // do survey_book (~5 s). Não fica no histórico: o próximo pedido leva o do livro nessa altura.
+            const survey = block ? '' : `[Resumo do livro agora (o mesmo que survey_book devolve):\n${JSON.stringify(surveyBook(workspace.parts(), workspace.css()))}]\n`;
             const result = await runAgent({
-                messages: [...history, { role: 'user', content: block ? blockContext(workspace.parts(), block) + request : request }],
+                messages: [...history, { role: 'user', content: survey + asked }],
                 scope: block, signal: abort.signal, send: chat, workspace,
                 onStep: (step) => { if (mine === epoch) set({ step }); },
             });
             if (mine !== epoch) return true;
+            result.messages[history.length] = { role: 'user', content: asked };
             history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
             set({
                 lines: [...state.lines, { role: 'assistant', text: result.text || '(sem resposta)' }],
