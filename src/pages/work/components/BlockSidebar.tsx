@@ -7,14 +7,14 @@ import { BOX_VARIANTS, boxToCss, cssToBox, type BoxProps, type BoxBorderStyle } 
 import { boxStyles, paragraphStyles } from '../../../utils/user-styles';
 import type { StyleCatalogue, StyleSet } from '../hooks/useStyleCatalogue';
 import { useEditorFrame } from '../hooks/useEditorFrame';
-import { useStyles } from '../../../context/StyleContext';
+import { useStyleDraft, type StyleCodec } from './useStyleDraft';
 import { EMPTY_TEXT, textPropsFrom, textPatchToDecls, type TextProps, type TextAlign, type Len } from '../editor/textProps';
 import type { BlockInfo, BlockEdit } from '../editor/blockEditing';
 import { readRule, hasRule } from '../../../utils/css-rule';
 import { GRID_RATIOS, EMPTY_GRID, type GridProps } from '../editor/gridProps';
 import { IMAGE_ALIGNS, EMPTY_IMAGE, type ImageProps } from '../editor/imageProps';
 import { BLOCK_CLASS_STYLES } from '../editor/blockStyles';
-import { readCustomStyle, updateCustomStyle } from '../../../utils/book-css';
+import { readCustomStyle } from '../../../utils/book-css';
 
 interface BlockSidebarProps {
     initialTab?: 'bloco' | 'caixa';                   // separador com que abre (só conta dentro de uma caixa; o pai remonta o painel a cada pedido)
@@ -169,37 +169,22 @@ const BoxStyles: React.FC<{
     );
 };
 
-// Editar um estilo de caixa: os mesmos controlos, sobre um rascunho lido das declarações do estilo; as que os controlos não
-// representam (`rest`) mantêm-se ao guardar. Em tempo real: cada alteração aplica-se já ao CSS do editor (temporário).
+// Editar um estilo de caixa: os mesmos controlos, sobre um rascunho (useStyleDraft: pré-visualização ao vivo, `rest` mantém-se).
+const BOX_CODEC: StyleCodec<BoxProps> = {
+    read: (decls) => { const { box, rest } = cssToBox(decls); return { value: box, rest }; },
+    write: boxToCss,
+};
 const BoxStyleEditor: React.FC<{
     cls: string; css: string; onSave: (body: string, newCls: string) => string | null; onCancel: () => void;
 }> = ({ cls, css, onSave, onCancel }) => {
-    const [name, setName] = useState(boxStyles.label(cls));
-    const [{ box: initial, rest }] = useState(() => cssToBox(readCustomStyle(css, cls)));
-    const [baseCss] = useState(css);
-    const [draft, setDraft] = useState<BoxProps>(initial);
-    const [error, setError] = useState('');
-    const { setTempCss } = useStyles();
-    const bodyOf = (d: BoxProps) => [boxToCss(d), ...rest.map((x) => `${x};`)].filter(Boolean).join(' ');
-    useEffect(() => {
-        const preview = updateCustomStyle(baseCss, cls, bodyOf(draft));
-        setTempCss('css' in preview ? preview.css : baseCss);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [draft]);
-    useEffect(() => () => setTempCss(null), [setTempCss]);
-    const save = () => {
-        const newCls = name.trim() === boxStyles.label(cls) ? cls : boxStyles.classOf(name);
-        if (!newCls) return setError('Dá um nome ao estilo.');
-        const err = onSave(bodyOf(draft), newCls);
-        if (err) setError(err);
-    };
+    const { name, setName, draft, update, error, save } = useStyleDraft(boxStyles, BOX_CODEC, cls, css, onSave);
     return (
         <Section title="Editar estilo">
             <Row label="Nome">
-                <input value={name} onChange={(e) => { setName(e.target.value); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} aria-label="Nome do estilo"
+                <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} aria-label="Nome do estilo"
                     className="flex-1 min-w-0 h-9 rounded-lg border border-border px-2 text-sm outline-none focus:border-primary" />
             </Row>
-            <BoxFields box={draft} withVariant={false} onChange={(patch) => { setDraft({ ...draft, ...patch }); setError(''); }} />
+            <BoxFields box={draft} withVariant={false} onChange={(patch) => update({ ...draft, ...patch })} />
             {error && <div className="text-xs text-rose-600">{error}</div>}
             <div className="flex gap-2">
                 <button type="button" onClick={save} className="h-8 px-3 rounded-lg bg-slate-700 text-white text-xs hover:bg-slate-800">Guardar</button>

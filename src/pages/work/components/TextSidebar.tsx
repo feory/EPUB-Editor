@@ -1,11 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { X, Check, RotateCcw, Plus, Bold, Italic, Underline, Strikethrough, Superscript, Subscript } from 'lucide-react';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { Row, Select, Section, Color, LenInput } from './panelFields';
 import { useUserStyleActions } from './userStyleActions';
 import { FONT_FAMILIES, INLINE_FORMATS, EMPTY_SELECTION, UNDERLINE_STYLES, TRANSFORMS, WEIGHTS, selectionToCss, cssToSelection, type SelectionProps, type SelectionInfo } from '../editor/selectionProps';
-import { readCustomStyle, updateCustomStyle } from '../../../utils/book-css';
-import { useStyles } from '../../../context/StyleContext';
+import { readCustomStyle } from '../../../utils/book-css';
+import { useStyleDraft, type StyleCodec } from './useStyleDraft';
 import { charStyles } from '../../../utils/user-styles';
 import type { StyleCatalogue } from '../hooks/useStyleCatalogue';
 import { useEditorFrame } from '../hooks/useEditorFrame';
@@ -100,34 +100,17 @@ const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transiti
 
 // Editar um estilo de caracteres: os mesmos controlos, sobre um rascunho lido das declarações do estilo. As declarações que os
 // controlos não representam (`rest`) mantêm-se ao guardar.
+const SELECTION_CODEC: StyleCodec<SelectionInfo> = {
+    read: (decls) => { const { selection, rest } = cssToSelection(decls); return { value: selection, rest }; },
+    write: selectionToCss,
+};
 const StyleEditor: React.FC<{
     cls: string; css: string; onSave: (body: string, newCls: string) => string | null; onCancel: () => void;
 }> = ({ cls, css, onSave, onCancel }) => {
-    const [name, setName] = useState(charStyles.label(cls));
-    const [{ selection: initial, rest }] = useState(() => cssToSelection(readCustomStyle(css, cls)));
-    const [baseCss] = useState(css); // o CSS do livro sem a pré-visualização
-    const [draft, setDraft] = useState<SelectionInfo>(initial);
-    const { setTempCss } = useStyles();
-    const bodyOf = (d: SelectionInfo) => [selectionToCss(d), ...rest.map((x) => `${x};`)].filter(Boolean).join(' ');
-    // Em tempo real: cada alteração do rascunho aplica-se já ao CSS do editor (temporário); cancelar, guardar ou fechar desfaz.
-    useEffect(() => {
-        const preview = updateCustomStyle(baseCss, cls, bodyOf(draft));
-        setTempCss('css' in preview ? preview.css : baseCss);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [draft]);
-    useEffect(() => () => setTempCss(null), [setTempCss]);
-    const [error, setError] = useState('');
-    const change = (patch: Partial<SelectionProps>) => { setDraft({ ...draft, ...patch }); setError(''); };
-    const toggle = (format: string) => {
-        setDraft({ ...draft, formats: draft.formats.includes(format) ? draft.formats.filter((f) => f !== format) : [...draft.formats, format] });
-        setError('');
-    };
-    const save = () => {
-        const newCls = name.trim() === charStyles.label(cls) ? cls : charStyles.classOf(name);
-        if (!newCls) return setError('Dá um nome ao estilo.');
-        const err = onSave(bodyOf(draft), newCls);
-        if (err) setError(err);
-    };
+    const { name, setName, draft, update, error, save } = useStyleDraft(charStyles, SELECTION_CODEC, cls, css, onSave);
+    const change = (patch: Partial<SelectionProps>) => update({ ...draft, ...patch });
+    const toggle = (format: string) =>
+        update({ ...draft, formats: draft.formats.includes(format) ? draft.formats.filter((f) => f !== format) : [...draft.formats, format] });
     return (
         <>
         <PanelHeader>
@@ -137,7 +120,7 @@ const StyleEditor: React.FC<{
         <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
             <Section title="Estilo">
                 <Row label="Nome">
-                    <input value={name} onChange={(e) => { setName(e.target.value); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} aria-label="Nome do estilo"
+                    <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') save(); }} aria-label="Nome do estilo"
                         className="flex-1 min-w-0 h-9 rounded-lg border border-border px-2 text-sm outline-none focus:border-primary" />
                 </Row>
                 {error && <div className="text-xs text-rose-600">{error}</div>}
