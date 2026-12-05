@@ -75,10 +75,15 @@ export function getCover(isbn) {
 export async function saveCover(req, isbn) {
   const formData = await req.formData();
   const cover = formData.get('cover');
-  if (!cover || !cover.type?.startsWith('image/')) {
+  if (!cover || typeof cover === 'string') {
     return Response.json({ error: 'Invalid cover file' }, { status: 400, headers: corsHeaders });
   }
   if (cover.size > MAX_COVER_SIZE) return Response.json({ error: 'File too large' }, { status: 413, headers: corsHeaders });
+  // Só JPEG (pelos bytes, não pelo tipo declarado): fica em cover.jpg e o export declara-a image/jpeg. O cliente converte antes de enviar.
+  const magic = new Uint8Array(await cover.slice(0, 3).arrayBuffer());
+  if (magic[0] !== 0xFF || magic[1] !== 0xD8 || magic[2] !== 0xFF) {
+    return Response.json({ error: 'A capa tem de ser JPEG' }, { status: 400, headers: corsHeaders });
+  }
   await Bun.write(join(DATA_DIR, isbn, 'cover.jpg'), cover);
   return Response.json({ message: 'Cover saved' }, { headers: corsHeaders });
 }

@@ -3,6 +3,10 @@ import { join } from 'path';
 import { corsHeaders, jsonResponse } from '../response.js';
 import { DATA_DIR, EPUBCHECK_JAR, TEMP_DIR } from '../config.js';
 
+// Um EPUBCheck/Ace pendurado prendia o pedido para sempre; morto a meio, o output vinha vazio e o livro saía "válido".
+const TOOL_TIMEOUT_MS = 5 * 60_000;
+const timedOut = (proc, tool) => proc.signalCode && new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
+
 export async function validate(req) {
   const formData = await req.formData();
   const epubFile = formData.get('epub');
@@ -24,12 +28,14 @@ export async function validate(req) {
     await Bun.write(tempPath, epubFile);
     console.log('[EPUBCheck] Validando EPUB 3.3:', tempPath);
 
-    const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, tempPath], { stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, tempPath], { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
     const [stdout, stderr] = await Promise.all([
       Bun.readableStreamToText(proc.stdout),
       Bun.readableStreamToText(proc.stderr),
     ]);
     await proc.exited;
+    const killed = timedOut(proc, 'EPUBCheck');
+    if (killed) throw killed;
 
     const text = stdout + stderr;
     console.log('[EPUBCheck] Output:', text.substring(0, 500));
@@ -87,12 +93,14 @@ export async function validateAccessibility(req, isbn = null) {
     console.log('[Ace] Validando acessibilidade:', tempPath);
     console.log('[Ace] Relatório será guardado em:', outputDir);
 
-    const proc = Bun.spawn(["ace", "-o", outputDir, tempPath, "--silent"], { stdout: "pipe", stderr: "pipe" });
+    const proc = Bun.spawn(["ace", "-o", outputDir, tempPath, "--silent"], { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
     const [stdout, stderr] = await Promise.all([
       Bun.readableStreamToText(proc.stdout),
       Bun.readableStreamToText(proc.stderr),
     ]);
     await proc.exited;
+    const killed = timedOut(proc, 'Ace');
+    if (killed) throw killed;
 
     const reportPath = join(outputDir, 'report.json');
     if (!existsSync(reportPath)) {

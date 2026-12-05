@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, realpathSync } from 'fs';
+import { existsSync, mkdirSync, realpathSync, renameSync } from 'fs';
 import { readdir } from 'fs/promises';
 import { join, resolve } from 'path';
 import { corsHeaders, jsonResponse, safeSegment } from '../response.js';
@@ -52,7 +52,10 @@ export async function saveContent(req, isbn) {
 
   const extension = isCompressed ? '.html.gz' : '.html';
   const filename = `content_${new Date().toISOString().replace(/[:.]/g, '-')}${extension}`;
-  await Bun.write(join(historyDir, filename), content);
+  // .tmp + rename: um processo morto a meio não deixa um ficheiro cortado como versão mais recente (o .tmp fica fora do filtro).
+  const path = join(historyDir, filename);
+  await Bun.write(`${path}.tmp`, content);
+  renameSync(`${path}.tmp`, path);
   debugLog(`💾 [Save] ${filename} - ${(content.length / 1024).toFixed(2)}KB ${isCompressed ? '(comprimido ✓)' : ''}`);
 
   return Response.json({ message: 'Saved', filename }, { headers: corsHeaders });

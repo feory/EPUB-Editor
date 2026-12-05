@@ -8,6 +8,14 @@ export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
+/**
+ * Renova a sessão com o refresh token (cookie de uso único, rodado pelo servidor). O lock do browser serializa as renovações
+ * entre separadores: sem ele, duas janelas a renovar ao mesmo tempo gastavam o mesmo cookie e uma ia parar ao login.
+ */
+export function refreshSession<T>(refresh: () => Promise<T>): Promise<T> {
+  return navigator.locks ? navigator.locks.request('auth-refresh', refresh) as Promise<T> : refresh();
+}
+
 export function getAccessToken() {
   return accessToken;
 }
@@ -60,7 +68,7 @@ apiClient.interceptors.response.use(
 
     isRefreshing = true;
     try {
-      const { data } = await apiClient.post('/auth/refresh', {});
+      const { data } = await refreshSession(() => apiClient.post('/auth/refresh', {}));
       const newToken: string = data.accessToken;
       setAccessToken(newToken);
       failedQueue.forEach((q) => q.resolve(newToken));

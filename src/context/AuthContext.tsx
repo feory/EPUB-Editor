@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi, type AuthUser } from '../api/auth-api';
-import { setAccessToken } from '../api/client';
+import { refreshSession, setAccessToken } from '../api/client';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -30,7 +30,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (didInitRef.current) return;
     didInitRef.current = true;
-    authApi.refresh()
+    refreshSession(authApi.refresh)
       .then(({ data }) => setAuth(data.accessToken, data.user))
       .catch(() => { /* no session */ })
       .finally(() => setIsLoading(false));

@@ -18,6 +18,7 @@ const MetadataModalComponent: React.FC<MetadataModalProps> = ({ ebook, onClose, 
         description: ebook.description || '',
         publisher: ebook.publisher || '',
         language: ebook.language || 'pt',
+        subjects: ebook.subjects || '', // sem campo no formulário, mas o servidor grava todas as colunas: omitido = apagado
         pub_date: ebook.pub_date || new Date().toISOString().split('T')[0],
         physical_isbn: ebook.physical_isbn || '',
         ebook_isbn: ebook.ebook_isbn || '',
