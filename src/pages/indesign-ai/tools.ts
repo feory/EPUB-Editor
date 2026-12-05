@@ -1,7 +1,7 @@
 // As ferramentas do assistente da Importação InDesign: o fluxo do skill .claude/skills/epub-indesign (analyze → convert →
 // validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
 // o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
-import { analyzeBook, cleanAndVerify, optimizeBook, type Problem, type Warning } from '../../services/indesign/commands';
+import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, type Problem, type Warning } from '../../services/indesign/commands';
 import { listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { openBook } from '../../services/indesign/book';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
@@ -29,7 +29,12 @@ export interface IndesignSession {
     alts: Alts;
     /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar). */
     result?: { kind: 'clean' | 'adapt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
+    /** As opções da optimização que o utilizador aprovou no painel (chave de `cleanKey`): só estas correm. */
+    cleanApproved?: string;
 }
+
+/** A optimização proposta, à espera do "Aprovar" do utilizador no painel. */
+export interface CleanProposal { key: string; plan: string[] }
 
 /** O que corre fora do browser puro (servidor, canvas): injetável nos testes. */
 export interface IndesignApi {
@@ -47,6 +52,8 @@ export interface IndesignToolContext {
     signal?: AbortSignal;
     /** Mostra as sugestões de texto alternativo no painel, para o utilizador rever e aprovar. */
     offerAlts(suggestions: AltSuggestion[]): void;
+    /** Mostra o plano da optimização no painel: só corre depois de o utilizador o aprovar. */
+    offerClean(proposal: CleanProposal): void;
 }
 
 type Tool = { name: string; run(input: Record<string, unknown>, ctx: IndesignToolContext): Promise<ToolResult> };
@@ -82,6 +89,7 @@ const analyze: Tool = {
         const images = await imagesOf(session);
         const noAlt = withoutAlt(images);
         return ok({
+            optimizacaoPrevista: await previewClean(session.bytes),
             ficheiro: session.file.name,
             metadata, alreadyOptimized, corpoDeLetra: `${bodySize}em`,
             mapa: map.classes,
@@ -128,13 +136,19 @@ const convert: Tool = {
 
 const clean: Tool = {
     name: 'clean_indesign',
-    async run(input, { session }) {
+    async run(input, { session, offerClean }) {
         if (!session) return fail(NO_FILE);
         const meta = metadataOf(input);
         if (typeof meta === 'string') return fail(meta);
-        const { bytes, report, problems, warnings } = await cleanAndVerify(session.bytes, {
-            joinLineBreaks: input.join_line_breaks === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta,
-        });
+        const opts = { joinLineBreaks: input.join_line_breaks === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta };
+        // nunca optimiza sem o "Aprovar" do utilizador, e só com as opções que ele aprovou
+        const key = JSON.stringify(opts);
+        if (session.cleanApproved !== key) {
+            const plan = await previewClean(session.bytes, opts);
+            offerClean({ key, plan });
+            return ok({ pendente: 'nada foi alterado: o plano está no painel à espera do "Aprovar" do utilizador; volta a chamar clean_indesign com os mesmos argumentos depois de ele aprovar', plano: plan });
+        }
+        const { bytes, report, problems, warnings } = await cleanAndVerify(session.bytes, opts);
         session.result = { kind: 'clean', bytes, problems, warnings };
         return ok({
             problemas: problems.map((p) => p.message), avisos: warnings.map((w) => w.message),

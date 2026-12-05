@@ -206,7 +206,7 @@ export const INDESIGN_TOOL_SPECS = {
   },
   clean_indesign: {
     step: 'A optimizar e a verificar…',
-    description: 'OPTIMIZA o EPUB: só limpa o lixo do InDesign (fontes embutidas, @font-face e font-family, style/type vazios, <div> contentores, âncoras vazias, nav do spine), simplifica os nomes das imagens e acerta os metadados e a acessibilidade. As classes e o aspeto do InDesign ficam (não é a adaptação ao editor). Verifica contra o original e guarda o resultado para validar e descarregar. Devolve "problemas" (conteúdo perdido) e "avisos". Usa os textos alternativos aprovados no painel.',
+    description: 'OPTIMIZA o EPUB: só limpa o lixo do InDesign (fontes embutidas, @font-face e font-family, style/type vazios, <div> contentores, âncoras vazias, nav do spine), simplifica os nomes das imagens e acerta os metadados e a acessibilidade. As classes e o aspeto do InDesign ficam (não é a adaptação ao editor). Só corre depois de o utilizador aprovar o plano no painel: a primeira chamada (ou com opções diferentes das aprovadas) não altera nada, devolve "pendente" e o plano. Depois de aprovado, verifica contra o original e guarda o resultado para validar e descarregar. Devolve "problemas" (conteúdo perdido) e "avisos". Usa os textos alternativos aprovados no painel.',
     schema: {
       type: 'object',
       properties: {

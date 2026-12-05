@@ -21,7 +21,7 @@ O utilizador escolhe o que fazer. Se o pedido não o diz, perguntar (AskUserQues
 
 Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perdidos = `✗`) e as três validações no fim. Seguir só os passos da ação escolhida:
 - Analisar: 1.
-- Optimizar: 1, 2 (só `<br/>`, imagens sem alt e metadados), 3 se aceite, `clean` com as opções aceites (`--juntar-br`, `--alt=`, `--titulo=`, `--autor=`, `--editora=`, `--isbn=`), 5 (sem a importação).
+- Optimizar — **nunca sem aprovação**: 1 (o `analyze` mostra a "Optimização prevista"), depois reportar ao utilizador essa lista + as escolhas aplicáveis do 2 (só `<br/>`, imagens sem alt e metadados) e pedir aprovação (AskUserQuestion: Aprovar / mudar) — não correr nada antes do "sim"; 3 se aceite; só então `clean` com as opções aprovadas (`--juntar-br`, `--alt=`, `--titulo=`, `--autor=`, `--editora=`, `--isbn=`), 5 (sem a importação).
 - Adaptar ao editor: 1 → 5.
 - Validar: `bun $S validate <livro.epub>` e relatar como no passo 5.
 

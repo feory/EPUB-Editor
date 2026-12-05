@@ -27,7 +27,7 @@ import '../../../src/services/indesign/happy-dom'; // DOMParser/XMLSerializer no
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
-import { analyzeBook, cleanAndVerify, optimizeBook } from './commands';
+import { analyzeBook, cleanAndVerify, optimizeBook, previewClean } from './commands';
 import { editorExportCss, editorVocabulary } from './editor';
 import { applyTargets, parseArgs, readAlts } from './args';
 import { reviewAlts } from './alt';
@@ -73,6 +73,8 @@ async function analyze(epubPath: string) {
     const images = await listImages(readFileSync(epubPath));
     const noAlt = images.filter(i => !i.decorative && missingAlt(i.alt, basename(i.path).replace(/\.[^.]*$/, '')));
     console.log(`\n  Imagens sem texto alternativo: ${noAlt.length} de ${images.length}${noAlt.length ? ` — PERGUNTAR\n          ${noAlt.map(i => i.path).join('\n          ')}` : ''}`);
+    // a ação Optimizar só corre (clean) depois de o utilizador aprovar este plano
+    console.log(`\n  Optimização prevista (clean) — APROVAR antes de correr:\n          ${(await previewClean(readFileSync(epubPath))).join('\n          ')}`);
 }
 
 const altsFrom = (path: string): Alts => { try { return readAlts(path); } catch (e) { return fail(e); } };

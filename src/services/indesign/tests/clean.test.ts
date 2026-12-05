@@ -3,7 +3,7 @@
 import { test, expect } from 'bun:test';
 import '../happy-dom';
 import JSZip from 'jszip';
-import { cleanAndVerify, cleanCss } from '../commands';
+import { cleanAndVerify, cleanCss, previewClean } from '../commands';
 
 const CSS = `@font-face { font-family: "Minion"; src: url(../font/Minion.otf); }
 p.TXT { font-family: "Minion", serif; text-align: justify; text-indent: 1.2em; }
@@ -62,4 +62,14 @@ test('optimizar: mantém as classes e o CSS do InDesign; tira fontes, lixo e o n
     expect(opf).not.toContain('Minion');
     expect(opf).not.toContain('idref="toc"');
     expect(opf).toContain('O Livro');
+});
+
+test('previewClean: o plano diz o que a optimização vai mexer, sem gravar nada', async () => {
+    const bytes = await makeEpub();
+    const plan = await previewClean(bytes, { title: 'O Livro' });
+    expect(plan).toContain('retirar 1 fonte(s) embutida(s)');
+    expect(plan).toContain('desembrulhar 1 <div> contentor(es) do InDesign');
+    expect(plan).toContain('tirar o índice de navegação da ordem de leitura (spine)');
+    expect(plan).toContain('título → O Livro');
+    expect(plan.some((l) => l.includes('Rosto (1).png → Rosto_1.png'))).toBe(true);
 });

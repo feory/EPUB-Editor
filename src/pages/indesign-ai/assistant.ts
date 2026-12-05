@@ -6,7 +6,7 @@
 import { runToolLoop, type AgentMessage, type Block, type ChatResponse } from '../work/ai/aiAgent';
 import { aiErrorMessage } from '../work/ai/aiError';
 import type { AiLine } from '../work/ai/conversation';
-import { INDESIGN_TOOLS, type AltSuggestion, type IndesignApi, type IndesignSession } from './tools';
+import { INDESIGN_TOOLS, type AltSuggestion, type CleanProposal, type IndesignApi, type IndesignSession } from './tools';
 import { INDESIGN_TOOL_SPECS } from '../../../shared/ai-contract.js';
 import type { Problem, Warning } from '../../services/indesign/commands';
 
@@ -18,15 +18,29 @@ export interface IndesignAssistantState {
     alts: AltSuggestion[] | null;
     /** O último resultado: "adapt" (adaptado ao editor) importa-se ou descarrega-se; "clean" (optimizado) só se descarrega. Com `problems` (conteúdo perdido), "mesmo assim". */
     converted: { kind: 'clean' | 'adapt'; problems: Problem[]; warnings: Warning[] } | null;
+    /** A optimização proposta, à espera do "Aprovar" (null = nenhuma). */
+    cleanPlan: CleanProposal | null;
+    /** As ações a oferecer como botões depois de anexar (até ao pedido seguinte). */
+    choices: readonly AttachAction[];
     busy: boolean;
     step: string;
     error: string;
 }
 
-const EMPTY: IndesignAssistantState = { fileName: null, lines: [], alts: null, converted: null, busy: false, step: '', error: '' };
+export interface AttachAction { label: string; prompt: string }
+/** O que se pode fazer com o EPUB anexado (as ações do skill): o botão envia `prompt`, a conversa mostra `label`. */
+export const ATTACH_ACTIONS: readonly AttachAction[] = [
+    { label: 'Analisar', prompt: 'Analisa o EPUB.' },
+    { label: 'Optimizar', prompt: 'Optimiza o EPUB (só limpar).' },
+    { label: 'Adaptar ao editor', prompt: 'Adapta o EPUB ao editor.' },
+    { label: 'Validar', prompt: 'Valida o EPUB.' },
+    { label: 'Texto alternativo', prompt: 'Descreve as imagens sem texto alternativo.' },
+];
+
+const EMPTY: IndesignAssistantState = { fileName: null, lines: [], alts: null, converted: null, cleanPlan: null, choices: [], busy: false, step: '', error: '' };
 const stepLabel = (tool: string) => (INDESIGN_TOOL_SPECS as Record<string, { step: string } | undefined>)[tool]?.step ?? 'A trabalhar…';
-/** O que o modelo recebe ao anexar (o utilizador vê só o nome do ficheiro): o prompt manda perguntar o que fazer com ele. */
-export const attachNote = (name: string) => `[Anexo: "${name}" (EPUB). Substitui qualquer anexo anterior. O utilizador ainda não disse o que quer fazer com ele.]`;
+/** O que o modelo recebe com o pedido seguinte ao anexo (o utilizador vê só o nome do ficheiro e os botões das ações). */
+export const attachNote = (name: string) => `[Anexo: "${name}" (EPUB). Substitui qualquer anexo anterior.]`;
 
 export function createIndesignAssistant({ chat, api }: {
     chat: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
@@ -35,6 +49,7 @@ export function createIndesignAssistant({ chat, api }: {
     let state = EMPTY;
     let session: IndesignSession | null = null;
     let history: AgentMessage[] = [];
+    let pendingNote: string | null = null; // a nota do anexo vai com o pedido seguinte (anexar não chama o modelo)
     let controller: AbortController | null = null;
     let epoch = 0; // muda com Nova conversa: o que vinha a caminho já não se escreve
     const listeners = new Set<() => void>();
@@ -47,17 +62,19 @@ export function createIndesignAssistant({ chat, api }: {
         const mine = epoch;
         const abort = controller = new AbortController();
         const own = session;
-        const offer: { list: AltSuggestion[] | null } = { list: null };
-        set({ lines: [...state.lines, { role: 'user', text: shown.trim() }], error: '', busy: true });
+        const offer: { list: AltSuggestion[] | null; clean: CleanProposal | null } = { list: null, clean: null };
+        const content = (pendingNote ? `${pendingNote}\n` : '') + text.trim();
+        pendingNote = null;
+        set({ lines: [...state.lines, { role: 'user', text: shown.trim() }], choices: [], cleanPlan: null, error: '', busy: true });
         const execute = async (call: Block) => {
             const tool = INDESIGN_TOOLS.find((t) => t.name === call.name);
             if (!tool) return { content: `ferramenta desconhecida: ${String(call.name)}`, is_error: true as const };
-            try { return await tool.run((call.input ?? {}) as Record<string, unknown>, { session: own, api, signal: abort.signal, offerAlts: (s) => { offer.list = s; } }); }
+            try { return await tool.run((call.input ?? {}) as Record<string, unknown>, { session: own, api, signal: abort.signal, offerAlts: (s) => { offer.list = s; }, offerClean: (p) => { offer.clean = p; } }); }
             catch (e) { if (abort.signal.aborted) throw e; return { content: `a ferramenta ${tool.name} falhou: ${e instanceof Error ? e.message : String(e)}`, is_error: true as const }; }
         };
         try {
             const result = await runToolLoop({
-                messages: [...history, { role: 'user', content: text.trim() }], send: chat, signal: abort.signal, execute, stepLabel,
+                messages: [...history, { role: 'user', content }], send: chat, signal: abort.signal, execute, stepLabel,
                 onStep: (step) => { if (mine === epoch) set({ step }); },
             });
             if (mine !== epoch) return true;
@@ -67,6 +84,7 @@ export function createIndesignAssistant({ chat, api }: {
             set({
                 lines: [...state.lines, { role: 'assistant', text: result.text || '(sem resposta)' }],
                 alts: offer.list ?? state.alts,
+                cleanPlan: own === session ? offer.clean : null,
                 converted: converted ? { kind: converted.kind, problems: converted.problems, warnings: converted.warnings } : state.converted,
             });
             return true;
@@ -85,6 +103,7 @@ export function createIndesignAssistant({ chat, api }: {
         revokeAlts();
         session = null;
         history = [];
+        pendingNote = null;
         set(EMPTY);
     }
 
@@ -92,15 +111,18 @@ export function createIndesignAssistant({ chat, api }: {
         state: () => state,
         subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
         send: (text: string) => send(text),
+        /** Um dos botões das ações do anexo. */
+        choose: (action: AttachAction) => send(action.prompt, action.label),
         stop: () => controller?.abort(),
         reset,
-        /** Anexa um EPUB (substitui o anterior, a conversa continua): o assistente pergunta o que fazer com ele. */
+        /** Anexa um EPUB (substitui o anterior, a conversa continua) e oferece as ações em botões; não chama o modelo. */
         attach(file: File, bytes: Uint8Array) {
-            if (state.busy) return Promise.resolve(false);
+            if (state.busy) return false;
             revokeAlts();
             session = { file, bytes, alts: {} };
-            set({ fileName: file.name, alts: null, converted: null });
-            return send(attachNote(file.name), `📎 ${file.name}`);
+            pendingNote = attachNote(file.name);
+            set({ fileName: file.name, alts: null, converted: null, cleanPlan: null, choices: ATTACH_ACTIONS, lines: [...state.lines, { role: 'user', text: `📎 ${file.name}` }] });
+            return true;
         },
         /** O utilizador aprovou (e editou) os textos alternativos: entram na conversão seguinte e o assistente continua. */
         approveAlts(approved: AltSuggestion[]) {
@@ -109,6 +131,12 @@ export function createIndesignAssistant({ chat, api }: {
             revokeAlts();
             set({ alts: null });
             void send(`Aprovei ${approved.length} ${approved.length === 1 ? 'texto alternativo' : 'textos alternativos'}${approved.length ? '' : ' (nenhum)'}. Continua.`);
+        },
+        /** O utilizador aprovou a optimização proposta: só essas opções correm, e o assistente continua. */
+        approveClean() {
+            if (!session || state.busy || !state.cleanPlan) return;
+            session.cleanApproved = state.cleanPlan.key;
+            void send('Aprovei a optimização proposta. Continua.');
         },
         /** O último resultado (optimizado ou adaptado), pronto a importar ou descarregar (null se ainda não houve). */
         convertedFile: () => (session?.result ? new File([session.result.bytes as Uint8Array<ArrayBuffer>], session.file.name, { type: 'application/epub+zip' }) : null),

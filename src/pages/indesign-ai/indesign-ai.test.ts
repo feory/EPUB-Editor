@@ -3,8 +3,8 @@
 import { test, expect } from 'bun:test';
 import '../../services/indesign/happy-dom'; // DOMParser no bun
 import JSZip from 'jszip';
-import { INDESIGN_TOOLS, type AltSuggestion, type IndesignApi, type IndesignSession, type IndesignToolContext } from './tools';
-import { createIndesignAssistant, attachNote } from './assistant';
+import { INDESIGN_TOOLS, type AltSuggestion, type IndesignApi, type IndesignSession, type IndesignToolContext, type CleanProposal } from './tools';
+import { createIndesignAssistant, attachNote, ATTACH_ACTIONS } from './assistant';
 import type { ChatResponse } from '../work/ai/aiAgent';
 import { INDESIGN_TOOL_SPECS } from '../../../shared/ai-contract.js';
 
@@ -37,7 +37,7 @@ const api = (over: Partial<IndesignApi> = {}): IndesignApi => ({
     ...over,
 });
 const sessionOf = async (): Promise<IndesignSession> => { const bytes = await makeEpub(); return { file: new File([bytes], 'livro.epub'), bytes, alts: {} }; };
-const ctxOf = (session: IndesignSession, over: Partial<IndesignToolContext> = {}): IndesignToolContext => ({ session, api: api(), offerAlts: () => {}, ...over });
+const ctxOf = (session: IndesignSession, over: Partial<IndesignToolContext> = {}): IndesignToolContext => ({ session, api: api(), offerAlts: () => {}, offerClean: () => {}, ...over });
 const tool = (name: string) => INDESIGN_TOOLS.find((t) => t.name === name)!;
 const run = async (name: string, input: Record<string, unknown>, ctx: IndesignToolContext) => {
     const r = await tool(name).run(input, ctx);
@@ -109,10 +109,19 @@ test('describe_images: descreve as imagens sem alt e oferece-as ao painel; o apr
     expect(await zip.file('OEBPS/c1.xhtml')!.async('text')).toContain('alt="Um quadrado"');
 });
 
-test('clean_indesign: optimiza sem as classes do editor; o resultado é o que se valida; "of" volta ao original', async () => {
+test('clean_indesign: sem aprovação só propõe o plano; aprovado, optimiza sem as classes do editor; o resultado é o que se valida', async () => {
     const session = await sessionOf();
-    const ctx = ctxOf(session);
+    const offered: { p: CleanProposal | null } = { p: null };
+    const ctx = ctxOf(session, { offerClean: (p) => { offered.p = p; } });
     expect((await run('clean_indesign', { isbn: '123' }, ctx)).is_error).toBe(true);
+    const pending = await run('clean_indesign', { title: 'O Livro' }, ctx);
+    expect(pending.json.pendente).toBeString();
+    expect(session.result).toBeUndefined();
+    expect(offered.p!.plan).toContain('título → O Livro');
+    session.cleanApproved = offered.p!.key;
+    // opções diferentes das aprovadas: volta a propor, não corre
+    expect((await run('clean_indesign', { title: 'Outro' }, ctx)).json.pendente).toBeString();
+    expect(session.result).toBeUndefined();
     const { json } = await run('clean_indesign', { title: 'O Livro' }, ctx);
     expect(json.problemas).toEqual([]);
     expect(session.result!.kind).toBe('clean');
@@ -130,29 +139,35 @@ test('describe_images: imagem que o browser não lê fica sem sugestão, com o m
 
 test('sem anexo: as ferramentas do EPUB recusam-se e pedem o anexo; search_docs responde pelos guias', async () => {
     for (const name of ['analyze_indesign', 'clean_indesign', 'convert_indesign', 'validate_indesign', 'describe_images']) {
-        const r = await tool(name).run({}, { session: null, api: api(), offerAlts: () => {} });
+        const r = await tool(name).run({}, { session: null, api: api(), offerAlts: () => {}, offerClean: () => {} });
         expect(r).toMatchObject({ is_error: true, content: expect.stringContaining('anexe') });
     }
-    const docs = await run('search_docs', { query: 'importar EPUB' }, { session: null, api: api(), offerAlts: () => {} });
+    const docs = await run('search_docs', { query: 'importar EPUB' }, { session: null, api: api(), offerAlts: () => {}, offerClean: () => {} });
     expect(docs.json.secoes.length).toBeGreaterThan(0);
 });
 
-test('conversa: sem anexo responde a qualquer pergunta; anexar não analisa sozinho, só mostra o nome e passa a nota ao modelo', async () => {
+test('conversa: sem anexo responde a qualquer pergunta; anexar não chama o modelo, mostra o nome e as ações; o botão leva a nota do anexo', async () => {
     const calls: unknown[][] = [];
-    const ai = createIndesignAssistant({ api: api(), chat: async (messages) => { calls.push(messages); return { content: [{ type: 'text', text: calls.length === 1 ? 'Olá!' : 'O que queres fazer com ele?' }], stop_reason: 'end_turn' }; } });
+    const ai = createIndesignAssistant({ api: api(), chat: async (messages) => { calls.push(messages); return { content: [{ type: 'text', text: calls.length === 1 ? 'Olá!' : 'Analisado.' }], stop_reason: 'end_turn' }; } });
     expect(await ai.send('olá')).toBe(true);
     const bytes = await makeEpub();
-    await ai.attach(new File([bytes], 'livro.epub'), bytes);
+    expect(ai.attach(new File([bytes], 'livro.epub'), bytes)).toBe(true);
+    expect(calls).toHaveLength(1);
     expect(ai.state().fileName).toBe('livro.epub');
-    expect(ai.state().lines.map((l) => l.text)).toEqual(['olá', 'Olá!', '📎 livro.epub', 'O que queres fazer com ele?']);
-    expect((calls[1].at(-1) as { content: string }).content).toBe(attachNote('livro.epub'));
-    expect(JSON.stringify(calls[1])).not.toContain('analyze_indesign');
+    expect(ai.state().choices.map((c) => c.label)).toEqual(ATTACH_ACTIONS.map((c) => c.label));
+    expect(ai.state().lines.map((l) => l.text)).toEqual(['olá', 'Olá!', '📎 livro.epub']);
+
+    await ai.choose(ATTACH_ACTIONS[0]);
+    expect(ai.state().choices).toEqual([]);
+    expect(ai.state().lines.map((l) => l.text).slice(-2)).toEqual(['Analisar', 'Analisado.']);
+    expect((calls[1].at(-1) as { content: string }).content).toBe(`${attachNote('livro.epub')}\n${ATTACH_ACTIONS[0].prompt}`);
+    await ai.send('e agora?'); // a nota só vai uma vez
+    expect((calls[2].at(-1) as { content: string }).content).toBe('e agora?');
 });
 
 test('conversa: com o anexo, a conversão fica disponível para importar; aprovar alts continua a conversa', async () => {
     const calls: unknown[][] = [];
     const replies: ChatResponse[] = [
-        { content: [{ type: 'text', text: 'O que queres fazer com ele?' }], stop_reason: 'end_turn' },
         { content: [{ type: 'tool_use', id: 't1', name: 'analyze_indesign', input: {} }], stop_reason: 'tool_use' },
         { content: [{ type: 'tool_use', id: 't2', name: 'describe_images', input: {} }], stop_reason: 'tool_use' },
         { content: [{ type: 'text', text: 'Revê os textos alternativos.' }], stop_reason: 'end_turn' },
@@ -161,7 +176,7 @@ test('conversa: com o anexo, a conversão fica disponível para importar; aprova
     ];
     const ai = createIndesignAssistant({ api: api(), chat: async (messages) => { calls.push(messages); return replies.shift()!; } });
     const bytes = await makeEpub();
-    await ai.attach(new File([bytes], 'livro.epub'), bytes);
+    ai.attach(new File([bytes], 'livro.epub'), bytes);
     await ai.send('Prepara-o para importar.');
     expect(ai.state().lines.at(-1)!.text).toBe('Revê os textos alternativos.');
     expect(ai.state().alts).toHaveLength(1);
@@ -179,8 +194,28 @@ test('conversa: com o anexo, a conversão fica disponível para importar; aprova
     expect(JSON.stringify(calls.at(-2))).toContain('analyze_indesign');
 
     // um anexo novo tira a conversão do anterior (o botão Importar deixa de o oferecer)
-    replies.push({ content: [{ type: 'text', text: 'E este?' }], stop_reason: 'end_turn' });
-    await ai.attach(new File([bytes], 'outro.epub'), bytes);
+    ai.attach(new File([bytes], 'outro.epub'), bytes);
     expect(ai.state().converted).toBeNull();
     expect(ai.convertedFile()).toBeNull();
+});
+
+test('conversa: a optimização fica no painel até o utilizador aprovar; o "Aprovar" leva-a a correr', async () => {
+    const replies: ChatResponse[] = [
+        { content: [{ type: 'tool_use', id: 'c1', name: 'clean_indesign', input: {} }], stop_reason: 'tool_use' },
+        { content: [{ type: 'text', text: 'Revê o plano e aprova.' }], stop_reason: 'end_turn' },
+        { content: [{ type: 'tool_use', id: 'c2', name: 'clean_indesign', input: {} }], stop_reason: 'tool_use' },
+        { content: [{ type: 'text', text: 'Optimizado.' }], stop_reason: 'end_turn' },
+    ];
+    const ai = createIndesignAssistant({ api: api(), chat: async () => replies.shift()! });
+    const bytes = await makeEpub();
+    ai.attach(new File([bytes], 'livro.epub'), bytes);
+    await ai.choose(ATTACH_ACTIONS[1]);
+    expect(ai.state().cleanPlan!.plan.length).toBeGreaterThan(0);
+    expect(ai.state().converted).toBeNull();
+    ai.approveClean();
+    await new Promise((r) => setTimeout(r, 0));
+    while (ai.state().busy) await new Promise((r) => setTimeout(r, 10));
+    expect(ai.state().cleanPlan).toBeNull();
+    expect(ai.state().converted!.kind).toBe('clean');
+    expect(ai.state().lines.at(-1)!.text).toBe('Optimizado.');
 });

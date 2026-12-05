@@ -56,11 +56,11 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
     const [text, setText] = useState('');
     const fileRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
-    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [state.lines, state.alts, state.converted, state.busy, state.error]);
+    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [state.lines, state.alts, state.converted, state.cleanPlan, state.choices, state.busy, state.error]);
 
     const load = async (file: File | undefined) => {
         if (!file || !/\.epub$/i.test(file.name)) return;
-        void ai.attach(file, new Uint8Array(await file.arrayBuffer()));
+        ai.attach(file, new Uint8Array(await file.arrayBuffer()));
     };
     const submit = () => { const sent = text; if (sent.trim()) { void ai.send(sent).then((ok) => { if (!ok) setText((now) => now || sent); }); setText(''); } };
     const importNow = () => { const file = ai.convertedFile(); if (file) onImport(file); };
@@ -94,6 +94,29 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
                 ))}
                 {state.busy && <p className="text-text-muted flex items-center gap-2">{state.step || 'A trabalhar…'} <button onClick={ai.stop} className="px-2 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Parar</button></p>}
                 {state.error && <p className="text-rose-600">{state.error}</p>}
+                {!state.busy && state.choices.length > 0 && (
+                    <div className="flex flex-col gap-2">
+                        <p className="text-text-muted">O que queres fazer com o EPUB?</p>
+                        <div className="flex flex-wrap gap-2">
+                            {state.choices.map((c) => (
+                                <button key={c.label} onClick={() => void ai.choose(c)}
+                                    className="px-3 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold">{c.label}</button>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
+                {state.cleanPlan && !state.busy && (
+                    <div className="rounded-xl border border-border p-3 flex flex-col gap-2">
+                        <p className="font-bold text-slate-700">Optimização proposta</p>
+                        <ul className="text-xs text-slate-600 list-disc pl-5">{state.cleanPlan.plan.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                        <p className="text-xs text-text-muted">Nada foi alterado. Para mudar alguma coisa, escreve ao Bruno.</p>
+                        <button onClick={ai.approveClean}
+                            className="self-start inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+                            <Check size={14} />Aprovar e optimizar
+                        </button>
+                    </div>
+                )}
 
                 {state.alts && <AltReviewList key={state.alts[0]?.url} suggestions={state.alts} disabled={state.busy} onApprove={ai.approveAlts} />}
 
