@@ -12,7 +12,6 @@ export function buildContentStyle(currentCss: string): string {
 .diff-char-add  { background: #d1fae5; color: #065f46; border-radius: 2px; padding: 0 1px; }
 .diff-char-del  { background: #ffe4e6; color: #9f1239; text-decoration: line-through; border-radius: 2px; padding: 0 1px; opacity: 0.8; }
 ::spelling-error { text-decoration: underline wavy #e53e3e; text-decoration-thickness: 2px; }
-.spell-error-highlight { text-decoration: underline wavy #e53e3e; text-decoration-thickness: 2px; cursor: pointer; }
 .idx-link { text-decoration: underline dotted; text-decoration-color: #64748b; text-underline-offset: 3px; background-color: rgba(100, 116, 139, 0.08); border-radius: 2px; cursor: default; }
 .comment-anchor { background-color: rgba(245, 158, 11, 0.18); border-bottom: 2px solid #f59e0b; cursor: pointer; }
 .comment-anchor.comment-anchor-resolved { background-color: transparent; border-bottom-color: #cbd5e1; opacity: 0.6; }

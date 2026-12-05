@@ -117,8 +117,6 @@ export function WorkPage() {
     return () => { cancelled = true; };
   }, [isbn, setCustomCss]);
 
-  const suppressHighlightRef = useRef(false);
-
   // Altura real do cabeçalho (banner de presença + navbar, quando ambos visíveis) — os
   // painéis fixos à direita (PDF/Galeria/Validações/Diff/Gramática) usavam top-[89px] a fixo,
   // que assumia navbar sozinha; com o banner "Modo leitura"/"também está a ver" por cima
@@ -248,26 +246,18 @@ export function WorkPage() {
     if (want && want !== editPanel) openPanel(want);
   }, [editPanel, blockInfo, openPanel]);
 
-  // Grammar highlights
+  // Marcas de gramática no texto: o módulo do editor só redesenha quando a lista ou o capítulo mudam (ver grammarHighlights.ts).
   useEffect(() => {
-    if (suppressHighlightRef.current) { suppressHighlightRef.current = false; return; }
-    if (editorRef.current && sidebars.showGrammarSidebar) {
-      editorRef.current.highlightGrammarErrors(work.grammarIssues);
-      editorRef.current.filterGrammarHighlights(grammarFilter);
-    } else if (editorRef.current && !sidebars.showGrammarSidebar) {
-      editorRef.current.clearGrammarErrors();
+    const grammar = editorRef.current?.grammar;
+    if (!grammar) return;
+    if (sidebars.showGrammarSidebar) grammar.show(work.grammarIssues, grammarFilter, work.activeChapterIndex);
+    else {
+      grammar.hide();
       // Reset legítimo da seleção local ao fechar a sidebar de gramática (sincroniza com o toggle externo).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedGrammarIndex(null);
     }
-    // grammarFilter fora de propósito: mudar o filtro só refiltra (efeito abaixo), não re-destaca tudo
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [work.grammarIssues, sidebars.showGrammarSidebar, work.activeChapterIndex]);
-
-  useEffect(() => {
-    if (editorRef.current && sidebars.showGrammarSidebar) {
-      editorRef.current.filterGrammarHighlights(grammarFilter);
-    }
-  }, [grammarFilter, sidebars.showGrammarSidebar]);
+  }, [work.grammarIssues, grammarFilter, sidebars.showGrammarSidebar, work.activeChapterIndex]);
 
   // File handling
   // EPUB antigo (mesma plataforma legacy que a HomePage já trata) → modal de mapeamento de
@@ -440,21 +430,18 @@ export function WorkPage() {
   const { handleResolveIssue: resolveIssue, handleResolveMultiple: resolveMultiple } = work;
 
   const handleResolveIssue = useCallback((index: number) => {
-    suppressHighlightRef.current = true;
-    editorRef.current?.removeGrammarHighlights(new Set([index]));
+    editorRef.current?.grammar.resolve([index]);
     resolveIssue(index);
   }, [resolveIssue]);
 
   const handleResolveMultiple = useCallback((indices: number[]) => {
-    suppressHighlightRef.current = true;
-    editorRef.current?.removeGrammarHighlights(new Set(indices));
+    editorRef.current?.grammar.resolve(indices);
     resolveMultiple(indices);
   }, [resolveMultiple]);
 
   const handleApplySuggestion = (index: number, suggestion: string) => {
     if (editorRef.current) {
-      suppressHighlightRef.current = true;
-      editorRef.current.applyGrammarSuggestion(index, suggestion);
+      editorRef.current.grammar.apply(index, suggestion);
       work.handleResolveIssue(index);
       showNotification('success', 'Sugestão aplicada!', 2000);
     }
@@ -649,7 +636,7 @@ export function WorkPage() {
           onClose={() => sidebars.setShowGrammarSidebar(false)}
           onGoToIssue={handleGoToIssue}
           onRecheck={() => { }}
-          onClearHighlights={() => editorRef.current?.clearGrammarErrors()}
+          onClearHighlights={() => editorRef.current?.grammar.hide()}
           onResolveIssue={handleResolveIssue}
           onApplySuggestion={handleApplySuggestion}
           onResolveMultiple={handleResolveMultiple}

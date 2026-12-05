@@ -1,4 +1,4 @@
-import React, { useRef, forwardRef, useImperativeHandle, useEffect, useCallback } from 'react';
+import React, { useRef, useState, forwardRef, useImperativeHandle, useEffect, useCallback } from 'react';
 import type { SelectedBlocks } from '../ai/aiSelection';
 import { Editor } from '@tinymce/tinymce-react';
 import type { RawEditorOptions } from 'tinymce';
@@ -11,9 +11,9 @@ import type { ImportOptions } from '../../../utils/html-cleaner';
 import { cleanIndexText, INDEX_PAGE_LIST, isPageContinuation } from '../../../utils/index-cleaner';
 import { sanitizeImageFilename } from '../../../utils/format';
 import {
-    getContentBlocks, getNonEmptyBlocks, unwrapNode, clearMarkers,
-    clearGrammarErrorsInBody, pulseHighlight,
+    getContentBlocks, getNonEmptyBlocks, unwrapNode, pulseHighlight,
 } from '../utils/editorDom';
+import { createGrammarHighlights, type GrammarHighlights } from '../editor/grammarHighlights';
 import { runGrammarCheck } from '../utils/grammarCheck';
 import { editorFontCss } from '../utils/editorFonts';
 import { useBlockOverlays } from '../editor/useBlockOverlays';
@@ -127,21 +127,11 @@ export interface WorkEditorRef {
     removeCommentAnchor: (anchorId: string) => boolean;
     setCommentResolved: (anchorId: string, resolved: boolean) => void;
 
-    // Gramática
-    highlightGrammarErrors: (matches: GrammarMatch[]) => void;
-    clearGrammarErrors: () => void;
-    filterGrammarHighlights: (filter: 'all' | 'spelling' | 'grammar') => void;
-    removeGrammarHighlights: (indices: Set<number>) => void;
-    applyGrammarSuggestion: (index: number, suggestion: string) => void;
+    // Gramática: as marcas no texto (editor/grammarHighlights.ts) e a verificação
+    grammar: GrammarHighlights;
     triggerGrammarCheck: () => void;
 
-    // Ortografia
-    highlightSpellErrors: (issues: GrammarMatch[]) => void;
-    clearSpellErrors: () => void;
-    applySpellSuggestion: (index: number, suggestion: string) => void;
-
     // Diff (comparação de versões)
-    highlightDiffParagraphs: (indices: number[]) => void;
     highlightDiffContent: (items: import('../../../workers/diff.worker').DiffItem[]) => void;
     clearDiffHighlights: () => void;
 
@@ -150,7 +140,6 @@ export interface WorkEditorRef {
     refreshImage: (imageId: string) => void;
 
     // Conteúdo / sincronização
-    getTextBlocks: () => string[];
     insertContent: (content: string) => void;
     setContent: (content: string) => void;
     // Sincroniza o editor com um novo fullHtml (transformações de livro inteiro, ex.
@@ -285,18 +274,16 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         }, 100);
     }, [activeChapterIndex]);
 
+    // As marcas de gramática no texto: o módulo lembra-se do que desenhou (ver grammarHighlights.ts).
+    const [grammar] = useState(() => createGrammarHighlights(
+        () => editorRef.current?.getBody() ?? null,
+        (change) => { if (editorRef.current) editBlocks(editorRef.current, change); },
+    ));
     useImperativeHandle(ref, () => ({
         // × do âmbito: deseleciona no próprio editor, para o mesmo bloco poder voltar a ser escolhido.
         clearAiSelection: () => { aiScopeRef.current?.clear(); },
 
-        highlightDiffParagraphs: (indices: number[]) => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            const indexSet = new Set(indices);
-            getNonEmptyBlocks(editor.getBody()).forEach((block, i) => {
-                block.classList.toggle('diff-highlight', indexSet.has(i));
-            });
-        },
+        grammar,
 
         highlightDiffContent: (items) => {
             const editor = editorRef.current;
@@ -441,12 +428,6 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             isDiffHighlightingRef.current = false;
         },
 
-        clearGrammarErrors: () => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            clearGrammarErrorsInBody(editor.getBody());
-        },
-
         cleanIndexSelection: () => {
             const editor = editorRef.current;
             if (!editor) return;
@@ -515,161 +496,6 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             if (options.convertListsToDialogue) result = convertListsToDialogue(result);
             if (result === html) return;
             editBlocks(editor, () => editor.setContent(result));
-        },
-
-        filterGrammarHighlights: (filter: 'all' | 'spelling' | 'grammar') => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            const spans = editor.getBody().querySelectorAll('.grammar-error-highlight');
-            spans.forEach((span: HTMLElement) => {
-                const type = span.getAttribute('data-issue-type');
-                const hidden = (filter === 'spelling' && type !== 'spelling') ||
-                               (filter === 'grammar'  && type !== 'grammar');
-                span.style.textDecoration = hidden ? 'none' : '';
-                span.style.cursor = hidden ? 'default' : 'pointer';
-                span.style.background = hidden ? 'none' : '';
-            });
-        },
-
-        highlightGrammarErrors: (matches: GrammarMatch[]) => {
-            const editor = editorRef.current;
-            if (!editor || matches.length === 0) return;
-
-            const body = editor.getBody();
-            clearGrammarErrorsInBody(body);
-            const blocks = getContentBlocks(body);
-
-            matches.forEach((match, originalIndex) => {
-                if (!match.context || match.paragraphIndex === undefined) return;
-                const targetBlock = blocks[match.paragraphIndex];
-                if (!targetBlock) return;
-
-                const errorText = match.context.text.substring(
-                    match.context.offset,
-                    match.context.offset + match.context.length
-                );
-                if (!errorText || errorText.length < 2) return;
-
-                const walker = document.createTreeWalker(targetBlock, NodeFilter.SHOW_TEXT, null);
-                let textNode;
-                while ((textNode = walker.nextNode())) {
-                    const content = textNode.textContent || '';
-                    const index = content.indexOf(errorText);
-                    if (index !== -1) {
-                        const range = document.createRange();
-                        range.setStart(textNode, index);
-                        range.setEnd(textNode, index + errorText.length);
-                        const span = document.createElement('span');
-                        span.className = 'grammar-error-highlight';
-                        span.title = match.message;
-                        span.setAttribute('data-error-index', originalIndex.toString());
-                        span.setAttribute('data-issue-type', match.rule?.issueType === 'misspelling' ? 'spelling' : 'grammar');
-                        try {
-                            range.surroundContents(span);
-                        } catch {
-                            console.warn('Could not surround grammar error in block:', errorText);
-                        }
-                        break;
-                    }
-                }
-            });
-        },
-
-        removeGrammarHighlights: (indices: Set<number>) => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            const body = editor.getBody();
-            indices.forEach(index => {
-                const span = body.querySelector(`.grammar-error-highlight[data-error-index="${index}"]`);
-                if (span?.parentNode) {
-                    const parent = span.parentNode;
-                    unwrapNode(span);
-                    parent.normalize();
-                }
-            });
-            // Renumber remaining spans so indices stay in sync with grammarIssues array
-            const sortedRemoved = [...indices].sort((a, b) => a - b);
-            body.querySelectorAll('.grammar-error-highlight[data-error-index]').forEach((span: Element) => {
-                const idx = parseInt(span.getAttribute('data-error-index') || '0', 10);
-                let lo = 0, hi = sortedRemoved.length;
-                while (lo < hi) { const mid = (lo + hi) >>> 1; if (sortedRemoved[mid] < idx) lo = mid + 1; else hi = mid; }
-                if (lo > 0) span.setAttribute('data-error-index', (idx - lo).toString());
-            });
-        },
-
-        applyGrammarSuggestion: (index: number, suggestion: string) => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            const body = editor.getBody();
-            const marker = body.querySelector(`.grammar-error-highlight[data-error-index="${index}"]`);
-            if (marker?.parentNode) {
-                editBlocks(editor, () => {
-                    marker.textContent = suggestion;
-                    unwrapNode(marker);
-                    body.normalize();
-                });
-            }
-        },
-
-        getTextBlocks: () => {
-            const editor = editorRef.current;
-            if (!editor) return [];
-            return getContentBlocks(editor.getBody()).map(el => (el.textContent || '').trim());
-        },
-
-        highlightSpellErrors: (issues: GrammarMatch[]) => {
-            const editor = editorRef.current;
-            if (!editor || issues.length === 0) return;
-            const body = editor.getBody();
-            clearMarkers(body, 'spell-error-highlight');
-            const blocks = getContentBlocks(body);
-
-            issues.forEach((issue, idx) => {
-                if (issue.word === undefined || issue.paragraphIndex === undefined) return;
-                const block = blocks[issue.paragraphIndex];
-                if (!block) return;
-                const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, null);
-                let node;
-                while ((node = walker.nextNode())) {
-                    const content = node.textContent || '';
-                    const pos = content.indexOf(issue.word);
-                    if (pos !== -1) {
-                        const range = document.createRange();
-                        range.setStart(node, pos);
-                        range.setEnd(node, pos + issue.word.length);
-                        const span = document.createElement('span');
-                        span.className = 'spell-error-highlight';
-                        span.title = issue.message;
-                        span.setAttribute('data-spell-index', idx.toString());
-                        try { range.surroundContents(span); } catch { /* overlapping range */ }
-                        break;
-                    }
-                }
-            });
-        },
-
-        clearSpellErrors: () => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            clearMarkers(editor.getBody(), 'spell-error-highlight');
-        },
-
-        applySpellSuggestion: (index: number, suggestion: string) => {
-            const editor = editorRef.current;
-            if (!editor) return;
-            const body = editor.getBody();
-            const marker = body.querySelector(`.spell-error-highlight[data-spell-index="${index}"]`);
-            if (marker) {
-                editBlocks(editor, () => {
-                    marker.textContent = suggestion;
-                    const parent = marker.parentNode;
-                    if (parent) {
-                        while (marker.firstChild) parent.insertBefore(marker.firstChild, marker);
-                        parent.removeChild(marker);
-                    }
-                    body.normalize();
-                });
-            }
         },
 
         scrollToContent: (searchText: string, paragraphIndex?: number) => {
