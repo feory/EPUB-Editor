@@ -1,8 +1,10 @@
 // Mirror para o B2 (rclone sync) + agendamento — módulo à parte de routes/maintenance.js
 // (que fica só com handlers HTTP finos) para setBackupSchedule poder chamar rescheduleBackup()
 // sem import circular (maintenance.js → backup.js, nunca o inverso).
-import { stmt } from './database.js';
-import { DATA_DIR } from './config.js';
+import { mkdirSync, rmSync } from 'fs';
+import { join } from 'path';
+import { db, stmt } from './database.js';
+import { DATA_DIR, TEMP_DIR } from './config.js';
 import { b2Configured, b2RcloneRemote } from './b2-client.js';
 import { nextRun } from './cron-schedule.js';
 
@@ -16,6 +18,21 @@ const DEFAULT_SCHEDULE = '0 3 * * *'; // 03:00 diariamente — usado sem valor g
 // mantém TODAS as versões antigas por omissão, portanto um "delete" do sync não perde nada,
 // só deixa de ser a versão corrente (recuperável por b2_list_file_versions se precisar).
 // Partilhado pelo botão manual (runBackup, exige admin) e pelo agendamento (source='cron').
+// A base de dados (utilizadores, registo dos livros, partilhas, comentários, definições) fica fora de data/: sem isto, repor o
+// B2 dava só pastas órfãs. VACUUM INTO tira uma cópia consistente com a BD em uso; vai para "<bucket>/db/ebooks.db".
+async function backupDatabase() {
+  const tmp = join(TEMP_DIR, `ebooks-backup-${Date.now()}.db`);
+  mkdirSync(TEMP_DIR, { recursive: true });
+  try {
+    db.run('VACUUM INTO ?', [tmp]);
+    const proc = Bun.spawn(['rclone', 'copyto', tmp, b2RcloneRemote('db/ebooks.db')], { stdout: 'ignore', stderr: 'pipe' });
+    const [exitCode, stderr] = await Promise.all([proc.exited, Bun.readableStreamToText(proc.stderr)]);
+    if (exitCode !== 0) throw new Error(`rclone copyto (base de dados) falhou (${exitCode}): ${stderr}`);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+
 export async function performBackup(source = 'manual') {
   if (!b2Configured()) throw new Error('B2 não configurado (B2_KEY_ID/B2_APPLICATION_KEY/B2_BUCKET_NAME em falta no .env).');
   const runId = stmt.startBackupRun.run(source).lastInsertRowid;
@@ -26,6 +43,7 @@ export async function performBackup(source = 'manual') {
     );
     const [exitCode, stderr] = await Promise.all([proc.exited, Bun.readableStreamToText(proc.stderr)]);
     if (exitCode !== 0) throw new Error(`rclone sync falhou (${exitCode}): ${stderr}`);
+    await backupDatabase();
     // --stats-one-line escreve 1 linha de resumo (Transferred/Checks/Deleted/...) em cada tick +
     // no fim — a última linha não-vazia do stderr é sempre essa.
     const summary = stderr.trim().split('\n').filter(Boolean).pop() ?? 'sem resumo';

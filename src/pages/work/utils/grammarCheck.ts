@@ -7,8 +7,10 @@ const PUBLIC_CONCURRENCY = 3;
 export async function runGrammarCheck(
     body: HTMLElement,
     grammarCache: Record<string, GrammarMatch[]> | undefined,
-    onGrammarCheck: ((matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>) => void) | undefined,
-    setProgress: (on: boolean) => void
+    onGrammarCheck: ((matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>, keep?: string[]) => void) | undefined,
+    setProgress: (on: boolean) => void,
+    /** O corpo é o livro inteiro: os hashes vistos são TODOS os que o livro usa, e o servidor pode apagar os outros da cache. */
+    wholeBook = false,
 ) {
     clearGrammarErrorsInBody(body);
 
@@ -23,6 +25,7 @@ export async function runGrammarCheck(
         const allMatches: GrammarMatch[] = [];
         const newCache: Record<string, GrammarMatch[]> = {};
         const paragraphsToCheck: { index: number; text: string; offset: number }[] = [];
+        const keep = () => (wholeBook ? Object.keys(newCache) : undefined);
 
         paragraphs.forEach((p, idx) => {
             const text = p.textContent || '';
@@ -69,7 +72,9 @@ export async function runGrammarCheck(
             const addedCache = Object.fromEntries(
                 Object.entries(newCache).filter(([h]) => !currentCache[h])
             );
-            onGrammarCheck?.(allMatches.slice().sort((a, b) => (a.paragraphIndex ?? 0) - (b.paragraphIndex ?? 0)), addedCache);
+            onGrammarCheck?.(allMatches.slice().sort((a, b) => (a.paragraphIndex ?? 0) - (b.paragraphIndex ?? 0)), addedCache, keep());
+        } else if (wholeBook) {
+            onGrammarCheck?.(allMatches, {}, keep()); // nada novo, mas grava para o servidor esquecer o texto que já não existe
         } else {
             onGrammarCheck?.(allMatches);
         }

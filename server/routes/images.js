@@ -140,8 +140,7 @@ export async function listImages(req, isbn) {
       let dimensions = null;
       if (sharp) {
         try {
-          const buffer = await Bun.file(filePath).arrayBuffer();
-          const metadata = await sharp.default(buffer).metadata();
+          const metadata = await sharp.default(filePath).metadata(); // pelo caminho: lê só o cabeçalho, não a imagem inteira
           dimensions = { width: metadata.width, height: metadata.height };
         } catch (err) {
           debugLog(`[Metadata] Erro ao obter dimensões de ${f}:`, err.message);

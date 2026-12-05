@@ -81,7 +81,7 @@ interface WorkEditorProps {
     onCountInWholeBook?: (find: string) => number;
     onReplaceInWholeBook?: (find: string, replaceWith: string) => number;
     grammarCache?: Record<string, GrammarMatch[]>;
-    onGrammarCheck?: (matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>) => void;
+    onGrammarCheck?: (matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>, keep?: string[]) => void;
     onGrammarClick?: (index: number) => void;
     onSave?: () => void;
     onExport?: () => void;
@@ -714,7 +714,8 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 editor.getBody(),
                 live.current.grammarCache,
                 live.current.onGrammarCheck,
-                (on) => editor.setProgressState(on)
+                (on) => editor.setProgressState(on),
+                live.current.activeChapterIndex === -1,
             );
         },
 

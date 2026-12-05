@@ -389,9 +389,9 @@ export function WorkPage() {
     setPdfVersion(v => v + 1);
   }, [work]);
 
-  const handleGrammarCheck = (matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>) => {
+  const handleGrammarCheck = (matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>, keep?: string[]) => {
     work.setGrammarIssues(matches);
-    if (cache !== undefined) work.handleSaveGrammar(matches, cache);
+    if (cache !== undefined) work.handleSaveGrammar(matches, cache, keep);
     if (!sidebars.showGrammarSidebar) panels.open('grammar');
   };
 

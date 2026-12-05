@@ -304,8 +304,9 @@ export const ebooksApi = {
     validateIndesignAccessibility: (formData: FormData, signal?: AbortSignal) =>
         apiClient.post<ValidationResult>('/indesign/validate-accessibility', formData, { headers: { 'Content-Type': 'multipart/form-data' }, signal }),
 
-    saveGrammar: (isbn: string, matches: GrammarMatch[], cache: Record<string, GrammarMatch[]> = {}) =>
-        apiClient.post(`/ebooks/${isbn}/grammar`, { matches, cache }),
+    /** `keep` (só numa verificação do livro inteiro): os hashes em uso; o servidor apaga da cache os outros. */
+    saveGrammar: (isbn: string, matches: GrammarMatch[], cache: Record<string, GrammarMatch[]> = {}, keep?: string[]) =>
+        apiClient.post(`/ebooks/${isbn}/grammar`, { matches, cache, keep }),
     getGrammar: (isbn: string) => apiClient.get(`/ebooks/${isbn}/grammar`),
 
     // Comments

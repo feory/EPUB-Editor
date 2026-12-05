@@ -1,7 +1,7 @@
 import { db, stmt } from '../database.js';
-import { corsHeaders } from '../response.js';
+import { corsHeaders, jsonResponse } from '../response.js';
 
-export function getGrammar(isbn) {
+export function getGrammar(req, isbn) {
   const rows = stmt.grammarGetAll.all(isbn);
   const session = stmt.grammarSessionGet.get(isbn);
   const cache = {};
@@ -10,14 +10,14 @@ export function getGrammar(isbn) {
   }
   let matches = [];
   try { matches = JSON.parse(session?.matches ?? '[]'); } catch { /* empty */ }
-  return Response.json({ matches, cache }, { headers: corsHeaders });
+  return jsonResponse({ matches, cache }, req, corsHeaders); // a cache de um livro grande passa de 3 MB: gzip
 }
 
 const MAX_MATCHES = 10_000;
 const MAX_CACHE_BYTES = 500_000;
 
 export async function saveGrammar(req, isbn) {
-  const { cache, matches } = await req.json();
+  const { cache, matches, keep } = await req.json();
   if (cache && typeof cache === 'object') {
     if (JSON.stringify(cache).length > MAX_CACHE_BYTES) {
       return Response.json({ error: 'Cache too large' }, { status: 400, headers: corsHeaders });
@@ -27,6 +27,10 @@ export async function saveGrammar(req, isbn) {
         stmt.grammarUpsert.run(isbn, hash, JSON.stringify(m));
       }
     })();
+  }
+  // Verificação do livro inteiro: `keep` são todos os hashes em uso; o resto é texto que já não existe (a cache só crescia).
+  if (Array.isArray(keep) && keep.every((h) => typeof h === 'string')) {
+    db.run('DELETE FROM grammar_cache WHERE isbn = ? AND hash NOT IN (SELECT value FROM json_each(?))', [isbn, JSON.stringify(keep)]);
   }
   if (Array.isArray(matches)) {
     if (matches.length > MAX_MATCHES) {

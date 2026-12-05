@@ -49,8 +49,8 @@ export function useEbookGrammar({ isbn }: { isbn: string | undefined }) {
     }, [grammarData]);
 
     const saveGrammarMutation = useMutation({
-        mutationFn: ({ matches, cache }: { matches: GrammarMatch[]; cache?: Record<string, GrammarMatch[]> }) =>
-            ebooksApi.saveGrammar(isbn!, matches, cache ?? {}),
+        mutationFn: ({ matches, cache, keep }: { matches: GrammarMatch[]; cache?: Record<string, GrammarMatch[]>; keep?: string[] }) =>
+            ebooksApi.saveGrammar(isbn!, matches, cache ?? {}, keep),
         onSuccess: (_, { matches, cache }) => {
             if (cache) setGrammarCache(prev => ({ ...prev, ...cache }));
             // Keep RQ cache in sync so stale data on next visit is correct, not old empty value
@@ -72,7 +72,7 @@ export function useEbookGrammar({ isbn }: { isbn: string | undefined }) {
     }, [grammarIssues, saveGrammarMutation]);
 
     const handleSaveGrammar = useCallback(
-        (matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>) => saveGrammarMutation.mutate({ matches, cache }),
+        (matches: GrammarMatch[], cache?: Record<string, GrammarMatch[]>, keep?: string[]) => saveGrammarMutation.mutate({ matches, cache, keep }),
         [saveGrammarMutation]
     );
 
