@@ -99,13 +99,6 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                     {user.role === 'admin' && (
                         <div className="border-b border-border">
                             <button
-                                onClick={() => { setOpen(false); onNavigatePanel(); }}
-                                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-text-muted hover:bg-slate-50 hover:text-text-main transition-colors"
-                            >
-                                <LayoutDashboard size={15} />
-                                <span>Painel</span>
-                            </button>
-                            <button
                                 onClick={() => { setOpen(false); onImportEpub(); }}
                                 disabled={importPending}
                                 className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-text-muted hover:bg-slate-50 hover:text-text-main transition-colors disabled:opacity-50"
@@ -124,6 +117,15 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                         </div>
                     )}
 
+                    {user.role === 'admin' && (
+                        <button
+                            onClick={() => { setOpen(false); onNavigatePanel(); }}
+                            className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-text-muted hover:bg-slate-50 hover:text-text-main transition-colors"
+                        >
+                            <LayoutDashboard size={15} />
+                            <span>Painel</span>
+                        </button>
+                    )}
                     <button
                         onClick={() => { setOpen(false); onOpenAccount(); }}
                         className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-text-muted hover:bg-slate-50 hover:text-text-main transition-colors border-b border-border"
