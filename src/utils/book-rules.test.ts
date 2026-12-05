@@ -247,6 +247,23 @@ test('insideClass + position notFirst: do 2.º parágrafo em diante dentro de ca
     expect(validateRules([{ ...rule, select: { ...rule.select, deep: undefined } }]).length).toBeGreaterThan(0); // insideClass precisa de deep
 });
 
+test('shape + cellBackground: tabelas de uma célula cinzenta; células por fundo', () => {
+    const cell = (bg: string, t: string) => `<td style="background-color: ${bg};">${t}</td>`;
+    const html = `<div class="noBreak"><table><tbody><tr>${cell('#E6E6E6', 'caixa')}</tr></tbody></table></div>`
+        + `<table><tbody><tr>${cell('#ffffff', 'branca')}</tr></tbody></table>`
+        + `<table><tbody><tr>${cell('#e6e6e6', 'a')}${cell('#e6e6e6', 'b')}</tr><tr>${cell('#e6e6e6', 'c')}${cell('#000000', 'd')}</tr></tbody></table>`;
+    const rule: BookRule = { select: { tag: ['table'], deep: true, shape: '1x1', cellBackground: '#e6e6e6' }, action: { type: 'addClass', value: 'p-small' } };
+    const out = runRules([chapter('Um', html)], [rule]).parts[0];
+    expect(out.match(/<table class="p-small">/g)?.length).toBe(1);
+    expect(out).toContain('<div class="noBreak"><table class="p-small">');
+    const grid = runRules([chapter('Um', html)], [{ ...rule, select: { tag: ['table'], deep: true, shape: 'grelha' } }]).parts[0];
+    expect(grid.match(/<table class="p-small">/g)?.length).toBe(1);
+    const cells = runRules([chapter('Um', html)], [{ select: { tag: ['td'], deep: true, cellBackground: '#e6e6e6' }, action: { type: 'removeStyle', props: ['background-color'] } }]).parts[0];
+    expect(cells.match(/<td>/g)?.length).toBe(4); // a caixa (maiúsculas também) + a, b, c; d (#000000) e a branca ficam
+    expect(validateRules([{ ...rule, select: { tag: ['p'], shape: '1x1' } }]).length).toBeGreaterThan(0);
+    expect(validateRules([{ ...rule, select: { tag: ['table'], cellBackground: 'url(x)' } }]).length).toBeGreaterThan(0);
+});
+
 test('notAfterClass: com hasClass igual apanha o PRIMEIRO de cada sequência seguida (o início do capítulo conta)', () => {
     const rule: BookRule = { select: { tag: ['p'], hasClass: ['p-quote'], notAfterClass: ['p-quote'] }, action: { type: 'addClass', value: 'p-top' } };
     const out = runRules([chapter('Um', '<p class="p-quote">q1</p><p class="p-quote">q2</p><p>t</p><p class="p-quote">q3</p><hr><p class="p-quote">q4</p><h3>T</h3><p class="p-quote">q5</p>')], [rule]).parts[0];

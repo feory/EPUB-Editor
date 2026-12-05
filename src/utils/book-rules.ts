@@ -54,6 +54,10 @@ export interface RuleSelect {
     position?: 'first' | 'last' | 'notFirst';
     /** Com `deep`: o bloco está dentro de um elemento com TODAS estas classes (ex. ["box"] = dentro de uma caixa). */
     insideClass?: string[];
+    /** Só com tag table: "1x1" = uma só célula (faz de caixa), "grelha" = as outras (a forma do `tables` do survey). */
+    shape?: '1x1' | 'grelha';
+    /** Cor de fundo (style inline): numa tabela, TODAS as células a têm; num td/th, a própria célula (ex. "#e6e6e6"). */
+    cellBackground?: string;
     /**
      * Só os blocos selecionados: os filhos `index`, `index+1`… do corpo da parte `chapter`, cada um com o texto que começa pelo
      * `texts[i]` correspondente (ver `blockKey`). Quem o põe é o editor (blocos selecionados), nunca o modelo; se o livro mudou e
@@ -109,6 +113,9 @@ const PROP_RE = /^[a-z][a-z-]*$/;
 const styleDecls = (el: Element): { name: string; text: string }[] =>
     (el.getAttribute('style') || '').split(';').map((d) => d.trim()).filter((d) => d.includes(':'))
         .map((d) => ({ name: d.slice(0, d.indexOf(':')).trim().toLowerCase(), text: d }));
+const COLOR_RE = /^(#[0-9a-f]{3,8}|[a-z]+)$/i;
+const backgroundOf = (el: Element) => styleDecls(el).find((d) => d.name === 'background-color' || d.name === 'background')?.text.split(':')[1].trim().toLowerCase();
+const tableCells = (el: Element) => el.tagName === 'TABLE' ? Array.from(el.querySelectorAll('td,th')) : [el];
 
 
 export function validateRules(rules: BookRule[], knownClasses?: ReadonlySet<string>): string[] {
@@ -120,6 +127,8 @@ export function validateRules(rules: BookRule[], knownClasses?: ReadonlySet<stri
         if (s.block && !(Number.isInteger(s.block.chapter) && s.block.chapter >= 0 && Number.isInteger(s.block.index) && s.block.index >= 0 && (s.block.item === undefined || (Number.isInteger(s.block.item) && s.block.item >= 0)) && Array.isArray(s.block.texts) && s.block.texts.length > 0 && s.block.texts.length <= MAX_BLOCKS && s.block.texts.every((t) => typeof t === 'string'))) errors.push(`${at}: "block" inválido`);
         if (s.deep && (s.afterHeading || s.afterClass || s.beforeClass || s.notAfterClass)) errors.push(`${at}: "afterHeading"/"afterClass"/"beforeClass"/"notAfterClass" só valem ao nível do corpo (sem "deep")`);
         if (s.position && !['first', 'last', 'notFirst'].includes(s.position)) errors.push(`${at}: "position" tem de ser "first", "last" ou "notFirst"`);
+        if (s.shape !== undefined && (!['1x1', 'grelha'].includes(s.shape) || s.tag?.some((t) => t !== 'table'))) errors.push(`${at}: "shape" é "1x1" ou "grelha" e só vale com tag ["table"]`);
+        if (s.cellBackground !== undefined && (typeof s.cellBackground !== 'string' || !COLOR_RE.test(s.cellBackground) || s.tag?.some((t) => !['table', 'td', 'th'].includes(t)))) errors.push(`${at}: "cellBackground" é uma cor (ex. "#e6e6e6") e só vale com tag table/td/th`);
         if (s.insideClass !== undefined && (!s.deep || !Array.isArray(s.insideClass) || !s.insideClass.length || !s.insideClass.every((c) => CLASS_RE.test(c)))) errors.push(`${at}: "insideClass" é uma lista de classes e precisa de "deep": true`);
         if (s.following && !s.afterClass && !s.afterHeading) errors.push(`${at}: "following" só vale com "afterClass" ou "afterHeading"`);
         for (const key of ['afterClass', 'beforeClass', 'notAfterClass'] as const) {
@@ -207,6 +216,8 @@ function select(doc: Document, s: RuleSelect): Element[] {
     return els.filter((el) => {
         if (isStructureBlock(el)) return false;
         if (s.position === 'notFirst' ? !el.previousElementSibling : s.position && (s.position === 'first' ? el.previousElementSibling : el.nextElementSibling)) return false;
+        if (s.shape && (tableCells(el).length === 1 ? '1x1' : 'grelha') !== s.shape) return false;
+        if (s.cellBackground && !tableCells(el).every((c) => backgroundOf(c) === s.cellBackground!.toLowerCase())) return false;
         if (s.insideClass && !el.parentElement?.closest(s.insideClass.map((c) => `.${c}`).join(''))) return false;
         if (s.hasClass && !s.hasClass.every((c) => el.classList.contains(c))) return false;
         if (s.noClass && s.noClass.some((c) => el.classList.contains(c))) return false;

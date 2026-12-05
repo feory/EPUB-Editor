@@ -31,6 +31,17 @@ test('marcadores/âncoras não contam; só filhos diretos (parágrafo em caixa f
     expect(keys).toContain('div.box');
 });
 
+test('tables: em qualquer sítio, agrupadas por forma, fundo das células e borda', () => {
+    const cell = (bg: string, t: string) => `<td style="background-color: ${bg};">${t}</td>`;
+    const box = (t: string) => `<div class="noBreak"><table><tbody><tr>${cell('#e6e6e6', t)}</tr></tbody></table></div>`;
+    const grid = `<table><tbody><tr><th style="background-color: #000000;">A</th><th style="background-color: #000000;">B</th></tr><tr>${cell('#ffffff', 'x')}${cell('#ffffff', 'y')}</tr><tr>${cell('#ffffff', 'z')}${cell('#e6e6e6', 'w')}</tr></tbody></table>`;
+    const bare = '<table style="border-width: 0;"><tbody><tr><td>sem borda</td></tr></tbody></table>';
+    const { tables } = surveyBook([chapter('Um', box('DEFINIÇÃO') + grid), chapter('Dois', box('NOTA') + bare)]);
+    expect(tables[0]).toEqual({ shape: '1x1', count: 2, inChapters: 2, background: ['#e6e6e6'], border: '1px solid #333 (CSS base, em cada célula)', inside: ['div.noBreak'], sizes: ['1x1'], samples: ['DEFINIÇÃO', 'NOTA'] });
+    expect(tables.find((t) => t.shape === 'grelha')).toMatchObject({ background: ['#ffffff', '#000000', '#e6e6e6'], inside: ['body'], sizes: ['3x2'] });
+    expect(tables.find((t) => t.samples[0] === 'sem borda')).toMatchObject({ border: 'border-width: 0', background: [] });
+});
+
 test('maxBlocks corta os mais raros e diz quantos ficaram de fora', () => {
     const s = surveyBook(parts, '', 2);
     expect(s.blocks).toHaveLength(2);

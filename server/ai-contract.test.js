@@ -52,7 +52,7 @@ test('os campos do survey_book que o prompt menciona existem mesmo no resumo', (
   for (const field of ['inlineSpans', 'styleRules', 'allowedClasses', 'inlineStyles', 'audit', 'headingJumps', 'inlineStyleOutliers', 'styleUsage']) {
     expect(text).toContain(field);
   }
-  for (const field of ['chapters', 'blocks', 'customStyles', 'inlineSpans', 'allowedClasses', 'styleRules', 'audit']) {
+  for (const field of ['chapters', 'blocks', 'customStyles', 'tables', 'inlineSpans', 'allowedClasses', 'styleRules', 'audit']) {
     expect(Object.keys(survey)).toContain(field);
   }
   expect(Object.keys(survey.audit).sort()).toEqual(['headingJumps', 'inlineStyleOutliers', 'omitted', 'styleUsage']);
