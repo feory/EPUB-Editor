@@ -294,6 +294,16 @@ export const ebooksApi = {
             headers: { 'Content-Type': 'multipart/form-data' }
         }),
 
+    // Assistente da Importação InDesign (página inicial): o livro ainda não existe, por isso nada leva isbn
+    aiIndesignChat: (messages: unknown[], signal?: AbortSignal) =>
+        apiClient.post<{ content: { type: string; [key: string]: unknown }[]; stop_reason: string | null }>('/ai/indesign', { messages }, { timeout: 180_000, signal }),
+    aiIndesignAlt: (images: { id: string; chapter: string; before: string; after: string; media_type: string; data: string }[], language: string, signal?: AbortSignal) =>
+        apiClient.post<{ results: ({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[] }>('/ai/indesign-alt', { images, language }, { timeout: 180_000, signal }),
+    validateIndesign: (formData: FormData, signal?: AbortSignal) =>
+        apiClient.post<ValidationResult>('/indesign/validate', formData, { headers: { 'Content-Type': 'multipart/form-data' }, signal }),
+    validateIndesignAccessibility: (formData: FormData, signal?: AbortSignal) =>
+        apiClient.post<ValidationResult>('/indesign/validate-accessibility', formData, { headers: { 'Content-Type': 'multipart/form-data' }, signal }),
+
     saveGrammar: (isbn: string, matches: GrammarMatch[], cache: Record<string, GrammarMatch[]> = {}) =>
         apiClient.post(`/ebooks/${isbn}/grammar`, { matches, cache }),
     getGrammar: (isbn: string) => apiClient.get(`/ebooks/${isbn}/grammar`),

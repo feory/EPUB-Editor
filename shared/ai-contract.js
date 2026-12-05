@@ -174,3 +174,65 @@ export const TOOL_SPECS = {
     schema: TOOL_SCHEMAS.run_validation,
   },
 };
+
+/**
+ * As ferramentas do assistente da página inicial: os guias da app (search_docs, a mesma do editor) e, sobre um .epub anexado,
+ * o fluxo do skill .claude/skills/epub-indesign (antes de o livro existir). Executam-se no cliente (src/pages/indesign-ai/tools.ts);
+ * o guia de quando usar cada uma está em INDESIGN_SYSTEM (server/routes/ai.js).
+ */
+export const INDESIGN_VALIDATIONS = /** @type {const} */ (['notes', 'epub', 'accessibility']);
+export const INDESIGN_TOOL_SPECS = {
+  analyze_indesign: {
+    step: 'A analisar o EPUB…',
+    description: 'Analisa o EPUB do InDesign que o utilizador carregou, sem alterar nada: metadados (título, autor, editora, ISBN e o e-ISBN achado na ficha técnica), se já está optimizado, o mapa sugerido (cada "tag.classe" com o alvo sugerido, a origem da sugestão, contagem, exemplo de texto e CSS original), as quebras de linha <br/> do paginador por tipo (contagem e exemplo antes/depois), as notas no fim do livro e as imagens sem texto alternativo. Sem argumentos.',
+    schema: none,
+  },
+  convert_indesign: {
+    step: 'A converter e a verificar…',
+    description: 'ADAPTA o EPUB ao editor: converte-o para os estilos do editor com as escolhas dadas e verifica a conversão contra o original. Não importa nada: guarda o resultado para validar e importar (ou descarregar). Devolve "problemas" (texto, imagens, notas ou quebras de página perdidos: bloqueiam a importação), "avisos" e o resumo da conversão. Usa os textos alternativos que o utilizador aprovou no painel. Um alvo ou classe desconhecido é erro e nada é convertido.',
+    schema: {
+      type: 'object',
+      properties: {
+        targets: { type: 'object', additionalProperties: { type: 'string' }, description: 'Só os alvos a MUDAR no mapa sugerido: { "p.Classe": "h3", "span.X": "i" }. Alvos de p/h: "h1"–"h6", classes do editor (ex. "p-center p-bold", "p-legendas", "p-quote", "alinea", "p-small"), "" (automático pelo CSS original), "__own__" (estilo próprio do livro, igual ao original) ou "__remove__" (apaga o texto). Alvos de span: "i", "b", "u", "sup", "sub", "small-caps", "drop-cap", "" ou "__remove__"; vários separados por espaço ("b i").' },
+        join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
+        move_endnotes: { type: 'boolean', description: 'Mover as notas do fim do livro para o fim de cada capítulo. Só se o utilizador aceitou.' },
+        title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
+        author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
+        publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
+        isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+        image_height: { type: 'integer', description: 'Altura das imagens em % do ecrã (1–100). Só se o utilizador se queixar do tamanho das imagens; sugere 60.' },
+      },
+    },
+  },
+  clean_indesign: {
+    step: 'A optimizar e a verificar…',
+    description: 'OPTIMIZA o EPUB: só limpa o lixo do InDesign (fontes embutidas, @font-face e font-family, style/type vazios, <div> contentores, âncoras vazias, nav do spine), simplifica os nomes das imagens e acerta os metadados e a acessibilidade. As classes e o aspeto do InDesign ficam (não é a adaptação ao editor). Verifica contra o original e guarda o resultado para validar e descarregar. Devolve "problemas" (conteúdo perdido) e "avisos". Usa os textos alternativos aprovados no painel.',
+    schema: {
+      type: 'object',
+      properties: {
+        join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
+        title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
+        author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
+        publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
+        isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+      },
+    },
+  },
+  validate_indesign: {
+    step: 'A validar o EPUB…',
+    description: 'Valida um EPUB: "notes" (notas de rodapé, como a app as importaria), "epub" (EPUBCheck), "accessibility" (ACE) ou "all" (as três, por esta ordem). Por omissão valida o último resultado (optimizado ou adaptado) se houver, senão o EPUB anexado tal como está; "of" escolhe. Devolve, por validação, ok ou os problemas, e qual foi validado. As do EPUB demoram uns segundos.',
+    schema: {
+      type: 'object',
+      properties: {
+        type: { type: 'string', enum: [...INDESIGN_VALIDATIONS, 'all'], description: '"notes", "epub", "accessibility" ou "all" (por omissão).' },
+        of: { type: 'string', enum: ['original', 'result'], description: '"original" = o EPUB anexado tal como está; "result" = o último optimizado/adaptado. Opcional.' },
+      },
+    },
+  },
+  describe_images: {
+    step: 'A descrever as imagens…',
+    description: 'Gera texto alternativo para as imagens do EPUB sem ele (capa incluída) com o modelo de visão e mostra-o no painel para o utilizador rever e aprovar. Não aplica nada: só o aprovado entra na conversão seguinte. Sem argumentos. Demora (uma chamada por imagem).',
+    schema: none,
+  },
+  search_docs: TOOL_SPECS.search_docs,
+};

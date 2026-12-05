@@ -12,7 +12,7 @@ import { EDITOR_CLASSES } from '../../../utils/editor-classes';
 import { classesForRules } from '../../../utils/book-styles';
 import { TOOL_SPECS } from '../../../../shared/ai-contract.js';
 
-type Block = { type: string; [key: string]: unknown };
+export type Block = { type: string; [key: string]: unknown };
 export interface AgentMessage { role: 'user' | 'assistant'; content: string | Block[] }
 export interface ChatResponse { content: Block[]; stop_reason: string | null }
 
@@ -46,7 +46,7 @@ export async function runAgent(opts: {
     /** O que está a acontecer agora ('A pensar…' enquanto o modelo responde; o texto da ferramenta enquanto corre). */
     onStep?: (label: string) => void;
 }): Promise<AgentResult> {
-    let messages = opts.messages;
+    const messages = opts.messages;
     let proposal: AgentResult['proposal'] = null;
     let report: string | null = null;
     let revert: AiChange | null = null;
@@ -64,6 +64,23 @@ export async function runAgent(opts: {
         catch (e) { return { content: `a ferramenta ${tool.name} falhou: ${e instanceof Error ? e.message : String(e)}`, is_error: true }; }
     };
 
+    const { messages: out, text } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, execute, stepLabel });
+    return { messages: out, text, proposal, report, revert, suggestions };
+}
+
+/**
+ * O ciclo em si, sem ferramentas próprias: chama o modelo, corre as ferramentas que ele pede (`execute`) e volta a chamar até haver
+ * texto final. Partilhado pelo assistente do editor (runAgent) e pelo da Importação InDesign (pages/indesign-ai/).
+ */
+export async function runToolLoop(opts: {
+    messages: AgentMessage[];
+    send: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
+    signal?: AbortSignal;
+    onStep?: (label: string) => void;
+    execute: (call: Block) => Promise<ToolResult>;
+    stepLabel: (tool: string) => string;
+}): Promise<{ messages: AgentMessage[]; text: string }> {
+    let messages = opts.messages;
     for (let turn = 0; turn < MAX_TURNS; turn++) {
         opts.signal?.throwIfAborted();
         opts.onStep?.('A pensar…');
@@ -72,13 +89,13 @@ export async function runAgent(opts: {
         if (res.stop_reason !== 'tool_use') {
             const text = textOf(res.content);
             const note = res.stop_reason === 'refusal' ? 'O assistente recusou este pedido.' : res.stop_reason === 'max_tokens' ? 'A resposta foi cortada.' : '';
-            return { messages, text: text || note, proposal, report, revert, suggestions };
+            return { messages, text: text || note };
         }
         const results: Block[] = [];
-        for (const b of res.content.filter((x) => x.type === 'tool_use')) { opts.signal?.throwIfAborted(); opts.onStep?.(stepLabel(String(b.name))); results.push({ type: 'tool_result', tool_use_id: b.id, ...(await execute(b)) }); }
+        for (const b of res.content.filter((x) => x.type === 'tool_use')) { opts.signal?.throwIfAborted(); opts.onStep?.(opts.stepLabel(String(b.name))); results.push({ type: 'tool_result', tool_use_id: b.id, ...(await opts.execute(b)) }); }
         messages = [...messages, { role: 'user', content: results }];
     }
-    return { messages, text: 'O assistente excedeu o limite de passos. Reformula o pedido.', proposal, report, revert, suggestions };
+    return { messages, text: 'O assistente excedeu o limite de passos. Reformula o pedido.' };
 }
 
 /**

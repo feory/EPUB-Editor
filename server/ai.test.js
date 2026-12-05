@@ -242,3 +242,19 @@ test('o prompt de sistema explica a nota de Aplicar e como reverter', async () =
   expect(sys).toContain('Nunca digas que "nada foi aplicado"');
   expect(sys).toContain('Antes de IA');
 });
+
+test('Importação InDesign: o chat usa o prompt e as ferramentas próprias; o alt lê a imagem do pedido e recusa a que não serve', async () => {
+  const { INDESIGN_SYSTEM, INDESIGN_TOOLS, inlineImage } = await import('./routes/ai.js');
+  const b = fakeClient(ok);
+  await makeChat(b, { system: INDESIGN_SYSTEM, tools: INDESIGN_TOOLS })(post({ messages: msgs }), user());
+  expect(b.calls[0].system).toBe(INDESIGN_SYSTEM);
+  expect(b.calls[0].tools.map((t) => t.name)).toEqual(['analyze_indesign', 'convert_indesign', 'clean_indesign', 'validate_indesign', 'describe_images', 'search_docs']);
+
+  expect(inlineImage({ media_type: 'image/jpeg', data: 'QUJD' })).toEqual({ mediaType: 'image/jpeg', data: 'QUJD' });
+  for (const bad of [null, { media_type: 'image/tiff', data: 'QUJD' }, { media_type: 'image/png', data: '' }, { media_type: 'image/png', data: 'não<base64>' }, { media_type: 'image/png', data: 'A'.repeat(2_000_001) }]) {
+    expect(inlineImage(bad)).toBeNull();
+  }
+  const alt = makeAlt(altBackend(() => reply('{"alt":"Barco","decorative":false}')), async (_isbn, _id, image) => inlineImage(image));
+  const { results } = await (await alt(altReq([{ id: '0', media_type: 'image/png', data: 'QUJD' }, { id: '1' }]), null, user())).json();
+  expect(results).toEqual([{ id: '0', alt: 'Barco', decorative: false }, { id: '1', error: 'Imagem não encontrada' }]);
+});

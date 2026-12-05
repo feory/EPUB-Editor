@@ -25,6 +25,8 @@ import { NotificationsBell } from './home/NotificationsBell';
 import { AccountModal } from './home/AccountModal';
 import { EpubMappingModal } from './EpubMappingModal';
 import { IndesignImportModal } from './IndesignImportModal';
+import { IndesignAssistantPanel } from './indesign-ai/IndesignAssistantPanel';
+import { AiLauncher } from './work/components/AiLauncher';
 import { analyzeBook, optimizeBook, type BookMap, type LineBreakSummary } from '../services/indesign/commands';
 import type { Endnotes } from '../services/indesign/endnotes';
 import { editorExportCss } from '../services/indesign/editor';
@@ -129,6 +131,7 @@ export function HomePage() {
     const indesignInputRef = useRef<HTMLInputElement>(null);
     const [indesign, setIndesign] = useState<{ file: File; bytes: Uint8Array; map: BookMap; lineBreaks: LineBreakSummary[]; endnotes: Endnotes | null } | null>(null);
     const [indesignBusy, setIndesignBusy] = useState(false);
+    const [indesignAi, setIndesignAi] = useState(false); // o mesmo fluxo, em conversa com o assistente (pages/indesign-ai/), pelo botão do Bruno
     const handleImportIndesign = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
@@ -543,7 +546,7 @@ export function HomePage() {
             )}
 
             <button
-                className="fixed bottom-6 right-6 z-40 flex items-center gap-2 bg-white hover:bg-slate-50 border border-border text-text-muted hover:text-rose-600 px-3 h-11 rounded-full shadow-lg transition-all"
+                className="fixed bottom-7 right-24 z-40 flex items-center gap-2 bg-white hover:bg-slate-50 border border-border text-text-muted hover:text-rose-600 px-3 h-11 rounded-full shadow-lg transition-all"
                 onClick={() => setTrashOpen(true)} title="Reciclagem"
             >
                 <Trash2 size={16} />
@@ -609,6 +612,9 @@ export function HomePage() {
                     onClose={() => setIndesign(null)}
                 />
             )}
+            {indesignAi
+                ? <IndesignAssistantPanel importing={importEpubMutation.isPending} onImport={(file) => importEpubMutation.mutate({ file })} onClose={() => setIndesignAi(false)} />
+                : <AiLauncher onOpen={() => setIndesignAi(true)} prompts={[]} />}
             {epubMapping && (
                 <EpubMappingModal
                     fileName={epubMapping.file.name}

@@ -83,3 +83,18 @@ test('as validações do run_validation são as do editor (mais "all") e os limi
   expect(compressOptions({ maxWidth: maxWidth.min - 1 }).error).toBeDefined();
   expect(compressOptions({ quality: quality.max + 1 }).error).toBeDefined();
 });
+
+test('assistente da Importação InDesign: cada ferramenta é oferecida tal como está, o prompt guia-a e o cliente executa-a', async () => {
+  const { INDESIGN_SYSTEM, INDESIGN_TOOLS } = await import('./routes/ai.js');
+  const { INDESIGN_TOOLS: CLIENT } = await import('../src/pages/indesign-ai/tools.ts');
+  expect(INDESIGN_TOOLS.map((t) => t.name)).toEqual(Object.keys(contract.INDESIGN_TOOL_SPECS));
+  expect(CLIENT.map((t) => t.name).sort()).toEqual(Object.keys(contract.INDESIGN_TOOL_SPECS).sort());
+  for (const t of INDESIGN_TOOLS) {
+    const spec = contract.INDESIGN_TOOL_SPECS[t.name];
+    expect(t.description).toBe(spec.description);
+    expect(t.input_schema).toBe(spec.schema);
+    expect(spec.step.length).toBeGreaterThan(0);
+    expect(INDESIGN_SYSTEM).toContain(t.name);
+  }
+  for (const key of Object.keys(contract.INDESIGN_TOOL_SPECS.convert_indesign.schema.properties)) expect(INDESIGN_SYSTEM).toContain(key);
+});

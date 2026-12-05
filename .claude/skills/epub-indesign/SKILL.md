@@ -1,13 +1,29 @@
 ---
 name: epub-indesign
-description: Converte um EPUB exportado do Adobe InDesign para os estilos do editor desta app e valida-o. Usar quando pedirem para optimizar, limpar ou converter um EPUB do InDesign, prepará-lo para importar no editor, ou descrever (texto alternativo) as suas imagens.
+description: Trabalha EPUBs exportados do Adobe InDesign — optimizar (só limpar o lixo do InDesign), adaptar aos estilos do editor desta app, validar (notas, EPUBCheck, ACE), analisar, ou descrever as imagens (texto alternativo). Usar quando pedirem para optimizar, limpar, converter, adaptar ou validar um EPUB do InDesign, prepará-lo para importar no editor, ou descrever as suas imagens.
 ---
 
-# EPUB do InDesign → estilos do editor
+# EPUB do InDesign
 
-Meta: classes e valores **do editor**, mantendo a **intenção** do original (alinhamento, recuo, espaços, negrito/itálico).
+Correr da raiz do projeto, com `S=.claude/skills/epub-indesign/optimize.ts`. O `.epub` original fica sempre intocado.
 
-Correr da raiz do projeto, com `S=.claude/skills/epub-indesign/optimize.ts`. O `.epub` original fica intocado; a saída vai para `<dir>/optimizados/`.
+## 0. Ação
+
+O utilizador escolhe o que fazer. Se o pedido não o diz, perguntar (AskUserQuestion), com a recomendação:
+
+| Ação | O que faz | Comando | Saída |
+|---|---|---|---|
+| **Analisar** | mostra metadados, mapa sugerido, `<br/>`, notas e imagens sem alt; não grava | `analyze` | — |
+| **Optimizar** | só limpa: tira fontes embutidas (`@font-face`, `font-family`), `style=""`/`type=""` vazios, `<div>` contentores, âncoras vazias, `<li></li>` e o nav do spine; simplifica nomes de imagens; metadados e acessibilidade. Classes e aspeto do InDesign ficam | `clean` | `<dir>/limpos/` |
+| **Adaptar ao editor** | classes e valores **do editor**, mantendo a **intenção** do original (alinhamento, recuo, espaços, negrito/itálico); notas e quebras no modelo da app — para importar | `convert` | `<dir>/optimizados/` |
+| **Validar** | notas, EPUBCheck e ACE sobre o EPUB dado, tal como está | `validate` | — |
+| **Texto alternativo** | passo 3; entra no `clean` ou no `convert` seguinte (`--alt=`) | `images` + `alt` | `<livro>.alt.json` |
+
+Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perdidos = `✗`) e as três validações no fim. Seguir só os passos da ação escolhida:
+- Analisar: 1.
+- Optimizar: 1, 2 (só `<br/>`, imagens sem alt e metadados), 3 se aceite, `clean` com as opções aceites (`--juntar-br`, `--alt=`, `--titulo=`, `--autor=`, `--editora=`, `--isbn=`), 5 (sem a importação).
+- Adaptar ao editor: 1 → 5.
+- Validar: `bun $S validate <livro.epub>` e relatar como no passo 5.
 
 ## 1. Analisar
 
@@ -42,7 +58,7 @@ Resposta só deste livro → opção do `convert`. Regra para todos os livros �
 
 Seguir [`ALT-TEXTO.md`](ALT-TEXTO.md). Feito quando a página de aprovação gravou `<dir>/optimizados/<livro>.alt.json`.
 
-## 4. Converter
+## 4. Converter (Adaptar ao editor)
 
 `bun $S convert <livro.epub> [opções]`
 

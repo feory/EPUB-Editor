@@ -6,6 +6,8 @@
 // de página para o modelo da app.
 //   bun .claude/skills/epub-indesign/optimize.ts analyze <livro.epub>  → mapa sugerido (regras da casa + heurística)
 //   bun .claude/skills/epub-indesign/optimize.ts convert <livro.epub> [opções]  → <dir>/optimizados/<livro>.epub + verificação + validação
+//   bun .claude/skills/epub-indesign/optimize.ts clean <livro.epub> [opções] → <dir>/limpos/<livro>.epub: só limpa (classes e aspeto do InDesign ficam) + verificação + validação
+//     (aceita --juntar-br, --alt=, --titulo=, --autor=, --editora=, --isbn=)
 //   bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub> → notas, EPUBCheck e ACE
 //   bun .claude/skills/epub-indesign/optimize.ts images <livro.epub> <pasta> → capa e imagens do conteúdo + imagens.json (para sugerir o texto)
 //   bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json> → página local de aprovação → <dir>/optimizados/<livro>.alt.json
@@ -25,7 +27,7 @@ import '../../../src/services/indesign/happy-dom'; // DOMParser/XMLSerializer no
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
-import { analyzeBook, optimizeBook } from './commands';
+import { analyzeBook, cleanAndVerify, optimizeBook } from './commands';
 import { editorExportCss, editorVocabulary } from './editor';
 import { applyTargets, parseArgs, readAlts } from './args';
 import { reviewAlts } from './alt';
@@ -34,6 +36,7 @@ import { missingAlt } from '../../../src/utils/accessibility';
 import { validate } from './validate';
 
 const optimizedPathFor = (epub: string) => join(dirname(epub), 'optimizados', basename(epub));
+const cleanPathFor = (epub: string) => join(dirname(epub), 'limpos', basename(epub));
 
 // mapa = sugestão (regras da casa + heurística)
 function analyzeFile(epubPath: string) {
@@ -138,6 +141,23 @@ async function convert({ file: epubPath, targets, joinLineBreaks, moveEndnotes, 
     await validate(outPath);
 }
 
+// "Optimizar": só limpar (ver cleanBook em commands.ts); a política da verificação é a mesma do convert
+async function clean({ file: epubPath, joinLineBreaks, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+    const alts = altFile ? altsFrom(altFile) : undefined;
+    const { bytes, report, verify: r, problems, warnings } = await cleanAndVerify(readFileSync(epubPath), { joinLineBreaks, alts, title, author, publisher, isbn });
+    const outPath = cleanPathFor(epubPath);
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, bytes);
+    console.log(`✓ ${outPath}\n  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);
+    for (const [from, to] of report.renamedImages) console.log(`  imagem renomeada: ${from} → ${to}`);
+    console.log(`  texto ${r.text.length} caracteres · imagens ${r.images[1]} · quebras de página ${r.pages[1]} · notas ${r.notes[1]}`);
+    for (const p of problems) console.log(`  ✗ ${p.message}`);
+    if (problems.length) process.exitCode = 1;
+    for (const w of warnings) console.log(`  ⚠ ${w.message}`);
+    if (!problems.length && !warnings.length) console.log('  verificação ✓ (texto, imagens, quebras, notas, intenção)');
+    await validate(outPath);
+}
+
 function fail(e: unknown): never {
     console.error((e as Error).message);
     process.exit(1);
@@ -149,4 +169,5 @@ if (args.cmd === 'analyze') await analyze(args.file);
 else if (args.cmd === 'validate') await validate(args.file);
 else if (args.cmd === 'images') await images(args.file, args.extra!);
 else if (args.cmd === 'alt') await alt(args.file, args.extra!);
+else if (args.cmd === 'clean') await clean(args);
 else await convert(args);

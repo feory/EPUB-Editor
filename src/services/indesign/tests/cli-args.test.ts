@@ -24,6 +24,11 @@ test('parseArgs: opção desconhecida, mal escrita ou fora do convert dá erro',
     }
 });
 
+test('parseArgs: clean aceita só as opções de limpeza; as da adaptação ao editor são erro', () => {
+    expect(parseArgs(['clean', 'a.epub', '--juntar-br', '--titulo=O Livro'])).toMatchObject({ cmd: 'clean', joinLineBreaks: true, title: 'O Livro' });
+    for (const flag of ['--mover-notas', '--alvo=p.x=h3', '--estilo=x', '--altura-imagens=60']) expect(() => parseArgs(['clean', 'a.epub', flag])).toThrow('é do convert');
+});
+
 test('parseArgs: images e alt levam um 2.º argumento', () => {
     expect(parseArgs(['images', 'a.epub', 'pasta']).extra).toBe('pasta');
     expect(parseArgs(['alt', 'a.epub', 's.json']).extra).toBe('s.json');

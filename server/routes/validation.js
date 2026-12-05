@@ -69,13 +69,14 @@ export async function validate(req) {
   }
 }
 
-export async function validateAccessibility(req, isbn) {
+/** `isbn` null = EPUB ainda sem livro (assistente da Importação InDesign): o relatório vai para a pasta temporária. */
+export async function validateAccessibility(req, isbn = null) {
   const formData = await req.formData();
   const epubFile = formData.get('epub');
   if (!epubFile) return Response.json({ error: "No file" }, { status: 400, headers: corsHeaders });
 
   const tempPath = join(TEMP_DIR, `ace_${Date.now()}_${Math.random().toString(36).slice(2)}.epub`);
-  const aceReportsDir = join(DATA_DIR, isbn, 'ace-reports');
+  const aceReportsDir = isbn ? join(DATA_DIR, isbn, 'ace-reports') : join(TEMP_DIR, 'ace-reports');
   if (!existsSync(aceReportsDir)) mkdirSync(aceReportsDir, { recursive: true });
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');

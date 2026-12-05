@@ -107,6 +107,7 @@ CSS resolvido (estilo + overrides + `#id`, shorthands expandidos):
 | Ficheiro | Papel |
 |---|---|
 | `commands.ts` | `analyzeBook(bytes, {baseStyles})` → `map`, `bodySize`, `lineBreaks`, `endnotes`, `alreadyOptimized` · `optimizeBook(bytes, map, editorCss, {joinLineBreaks, moveEndnotes, imageHeight})` = convert + verify + política (`problems` bloqueiam, `warnings` avisam) |
+| `commands.ts` (clean) | `cleanAndVerify(bytes, {joinLineBreaks, alts, title…})` = ação **Optimizar**: só limpa (fontes, `style`/`type` vazios, `<div>` contentores, âncoras vazias, nav do spine, nomes de imagens, metadados e acessibilidade); classes e CSS do InDesign ficam; mesma política de `problems`/`warnings` |
 | `book.ts` | `openBook(bytes)`: OPF, cascata do CSS (`resolve`), documentos, `bodySize`, `referencedIds`, `frontMatter`; DOM nativo (bun: `happy-dom.ts`) |
 | `translate.ts` | `intentOf`, `translateParagraph`, `translateSpan`, `preservedOf` — toda a regra e limiares |
 | `endnotes.ts` | `moveEndnotes(bytes)`: notas do fim do livro → fim de cada capítulo, antes do convert |

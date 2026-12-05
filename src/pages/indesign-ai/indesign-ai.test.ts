@@ -1,0 +1,186 @@
+// Assistente da Importação InDesign: as ferramentas pela sua interface (`run`) sobre um EPUB mínimo "à InDesign" e o ciclo
+// da conversa com um modelo falso. O servidor e o canvas entram pelo IndesignApi falso.
+import { test, expect } from 'bun:test';
+import '../../services/indesign/happy-dom'; // DOMParser no bun
+import JSZip from 'jszip';
+import { INDESIGN_TOOLS, type AltSuggestion, type IndesignApi, type IndesignSession, type IndesignToolContext } from './tools';
+import { createIndesignAssistant, attachNote } from './assistant';
+import type { ChatResponse } from '../work/ai/aiAgent';
+import { INDESIGN_TOOL_SPECS } from '../../../shared/ai-contract.js';
+
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+
+async function makeEpub(): Promise<Uint8Array<ArrayBuffer>> {
+    const zip = new JSZip();
+    zip.file('mimetype', 'application/epub+zip');
+    zip.file('META-INF/container.xml', '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>');
+    zip.file('OEBPS/css/idGeneratedStyles.css', 'p.TXT { text-align: justify; text-indent: 1.2em; font-size: 1em; }\np.ABERTURA { text-align: center; font-size: 3em; }');
+    zip.file('OEBPS/image/fig.png', PNG);
+    zip.file('OEBPS/c1.xhtml', `<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt-PT"><head><title>Um</title><link href="css/idGeneratedStyles.css" rel="stylesheet" type="text/css"/></head><body>
+<p class="ABERTURA">Capítulo um</p><p class="TXT">Era uma vez um texto.</p><p class="TXT"><img src="image/fig.png" alt=""/></p><p class="TXT">Fim.</p></body></html>`);
+    zip.file('OEBPS/content.opf', `<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>livro_final.indd</dc:title><dc:language>pt-PT</dc:language></metadata><manifest>
+<item id="d0" href="c1.xhtml" media-type="application/xhtml+xml"/>
+<item id="img" href="image/fig.png" media-type="image/png"/>
+<item id="css" href="css/idGeneratedStyles.css" media-type="text/css"/>
+</manifest><spine><itemref idref="d0"/></spine></package>`);
+    return zip.generateAsync({ type: 'uint8array' }) as Promise<Uint8Array<ArrayBuffer>>;
+}
+
+const api = (over: Partial<IndesignApi> = {}): IndesignApi => ({
+    prepareImage: async () => ({ media_type: 'image/png', data: 'QQ==' }),
+    describe: async (images) => images.map((i) => ({ id: i.id, alt: `descrição ${i.id}`, decorative: false })),
+    validateEpub: async () => ({ valid: true, errors: [], warnings: [] }),
+    validateAccessibility: async () => ({ valid: false, errors: [{ message: 'contraste', rule: 'color-contrast' }], warnings: [] }),
+    ...over,
+});
+const sessionOf = async (): Promise<IndesignSession> => { const bytes = await makeEpub(); return { file: new File([bytes], 'livro.epub'), bytes, alts: {} }; };
+const ctxOf = (session: IndesignSession, over: Partial<IndesignToolContext> = {}): IndesignToolContext => ({ session, api: api(), offerAlts: () => {}, ...over });
+const tool = (name: string) => INDESIGN_TOOLS.find((t) => t.name === name)!;
+const run = async (name: string, input: Record<string, unknown>, ctx: IndesignToolContext) => {
+    const r = await tool(name).run(input, ctx);
+    return { ...r, json: r.is_error ? null : JSON.parse(r.content) };
+};
+
+test('as ferramentas do cliente são exatamente as do contrato', () => {
+    expect(INDESIGN_TOOLS.map((t) => t.name).sort()).toEqual(Object.keys(INDESIGN_TOOL_SPECS).sort());
+});
+
+test('analyze_indesign: mapa sugerido, metadados e imagens sem texto alternativo', async () => {
+    const { json } = await run('analyze_indesign', {}, ctxOf(await sessionOf()));
+    expect(json.mapa['p.ABERTURA'].target).toBe('h1'); // corpo 3× → capítulo
+    expect(json.mapa['p.TXT'].count).toBe(3);
+    expect(json.metadata.title).toBe('livro_final.indd');
+    expect(json.imagens.semTextoAlternativo).toEqual(['image/fig.png']);
+});
+
+test('convert_indesign: alvo desconhecido e ISBN inválido são erro e nada fica convertido', async () => {
+    const session = await sessionOf();
+    const ctx = ctxOf(session);
+    expect((await run('convert_indesign', { targets: { 'p.ABERTURA': 'inventado' } }, ctx)).is_error).toBe(true);
+    expect((await run('convert_indesign', { targets: { 'p.NAOEXISTE': 'h3' } }, ctx)).is_error).toBe(true);
+    expect((await run('convert_indesign', { isbn: '9789720000000' }, ctx)).is_error).toBe(true);
+    expect(session.result).toBeUndefined();
+});
+
+test('convert_indesign: converte com as escolhas, verifica e guarda o resultado; validate_indesign corre as três', async () => {
+    const session = await sessionOf();
+    const ctx = ctxOf(session);
+    expect((await run('validate_indesign', { of: 'result' }, ctx)).is_error).toBe(true); // ainda sem resultado
+    expect((await run('validate_indesign', { type: 'notes' }, ctx)).json).toMatchObject({ validado: 'original', notes: { ok: true } }); // sem resultado: o anexo tal como está
+    const { json } = await run('convert_indesign', { targets: { 'p.ABERTURA': 'h3' }, title: 'O Livro', isbn: '978-972-40-0000-8' }, ctx);
+    expect(json.problemas).toEqual([]);
+    const zip = await JSZip.loadAsync(session.result!.bytes);
+    expect(await zip.file('OEBPS/c1.xhtml')!.async('text')).toContain('<h3');
+    expect(await zip.file('OEBPS/content.opf')!.async('text')).toContain('O Livro');
+
+    const v = (await run('validate_indesign', { type: 'all' }, ctx)).json;
+    expect(v.validado).toBe('adaptado ao editor');
+    expect(v.notes.ok).toBe(true);
+    expect(v.epub.ok).toBe(true);
+    expect(v.accessibility).toMatchObject({ ok: false, erros: 1 });
+    expect((await run('validate_indesign', { type: 'outra' }, ctx)).is_error).toBe(true);
+});
+
+test('validate_indesign: ferramenta ausente no servidor ("ignorada") ou pedido que falha contam como não corrida', async () => {
+    const session = await sessionOf();
+    const ctx = ctxOf(session, { api: api({
+        validateEpub: async () => ({ valid: true, errors: [], warnings: [{ message: 'EPUBCheck não encontrado.' }], summary: 'Validação ignorada (ferramenta ausente).' }),
+        validateAccessibility: async () => { throw new Error('rede'); },
+    }) });
+    await run('convert_indesign', {}, ctx);
+    const v = (await run('validate_indesign', {}, ctx)).json;
+    expect(v.epub).toEqual({ ok: false, naoCorreu: 'EPUBCheck não encontrado.' });
+    expect(v.accessibility).toEqual({ ok: false, naoCorreu: 'rede' });
+});
+
+test('describe_images: descreve as imagens sem alt e oferece-as ao painel; o aprovado entra na conversão', async () => {
+    const session = await sessionOf();
+    let offered: AltSuggestion[] = [];
+    const { json } = await run('describe_images', {}, ctxOf(session, { offerAlts: (s) => { offered = s; } }));
+    expect(json.sugeridas).toBe(1);
+    expect(offered).toMatchObject([{ path: 'image/fig.png', alt: 'descrição 0', decorative: false }]);
+
+    session.alts['image/fig.png'] = { alt: 'Um quadrado' };
+    await run('convert_indesign', {}, ctxOf(session));
+    const zip = await JSZip.loadAsync(session.result!.bytes);
+    expect(await zip.file('OEBPS/c1.xhtml')!.async('text')).toContain('alt="Um quadrado"');
+});
+
+test('clean_indesign: optimiza sem as classes do editor; o resultado é o que se valida; "of" volta ao original', async () => {
+    const session = await sessionOf();
+    const ctx = ctxOf(session);
+    expect((await run('clean_indesign', { isbn: '123' }, ctx)).is_error).toBe(true);
+    const { json } = await run('clean_indesign', { title: 'O Livro' }, ctx);
+    expect(json.problemas).toEqual([]);
+    expect(session.result!.kind).toBe('clean');
+    const zip = await JSZip.loadAsync(session.result!.bytes);
+    expect(await zip.file('OEBPS/c1.xhtml')!.async('text')).toContain('class="ABERTURA"');
+    expect((await run('validate_indesign', { type: 'notes' }, ctx)).json.validado).toBe('optimizado');
+    expect((await run('validate_indesign', { type: 'notes', of: 'original' }, ctx)).json.validado).toBe('original');
+});
+
+test('describe_images: imagem que o browser não lê fica sem sugestão, com o motivo', async () => {
+    const { json } = await run('describe_images', {}, ctxOf(await sessionOf(), { api: api({ prepareImage: async () => null }) }));
+    expect(json.sugeridas).toBe(0);
+    expect(json.semSugestao[0]).toContain('image/fig.png');
+});
+
+test('sem anexo: as ferramentas do EPUB recusam-se e pedem o anexo; search_docs responde pelos guias', async () => {
+    for (const name of ['analyze_indesign', 'clean_indesign', 'convert_indesign', 'validate_indesign', 'describe_images']) {
+        const r = await tool(name).run({}, { session: null, api: api(), offerAlts: () => {} });
+        expect(r).toMatchObject({ is_error: true, content: expect.stringContaining('anexe') });
+    }
+    const docs = await run('search_docs', { query: 'importar EPUB' }, { session: null, api: api(), offerAlts: () => {} });
+    expect(docs.json.secoes.length).toBeGreaterThan(0);
+});
+
+test('conversa: sem anexo responde a qualquer pergunta; anexar não analisa sozinho, só mostra o nome e passa a nota ao modelo', async () => {
+    const calls: unknown[][] = [];
+    const ai = createIndesignAssistant({ api: api(), chat: async (messages) => { calls.push(messages); return { content: [{ type: 'text', text: calls.length === 1 ? 'Olá!' : 'O que queres fazer com ele?' }], stop_reason: 'end_turn' }; } });
+    expect(await ai.send('olá')).toBe(true);
+    const bytes = await makeEpub();
+    await ai.attach(new File([bytes], 'livro.epub'), bytes);
+    expect(ai.state().fileName).toBe('livro.epub');
+    expect(ai.state().lines.map((l) => l.text)).toEqual(['olá', 'Olá!', '📎 livro.epub', 'O que queres fazer com ele?']);
+    expect((calls[1].at(-1) as { content: string }).content).toBe(attachNote('livro.epub'));
+    expect(JSON.stringify(calls[1])).not.toContain('analyze_indesign');
+});
+
+test('conversa: com o anexo, a conversão fica disponível para importar; aprovar alts continua a conversa', async () => {
+    const calls: unknown[][] = [];
+    const replies: ChatResponse[] = [
+        { content: [{ type: 'text', text: 'O que queres fazer com ele?' }], stop_reason: 'end_turn' },
+        { content: [{ type: 'tool_use', id: 't1', name: 'analyze_indesign', input: {} }], stop_reason: 'tool_use' },
+        { content: [{ type: 'tool_use', id: 't2', name: 'describe_images', input: {} }], stop_reason: 'tool_use' },
+        { content: [{ type: 'text', text: 'Revê os textos alternativos.' }], stop_reason: 'end_turn' },
+        { content: [{ type: 'tool_use', id: 't3', name: 'convert_indesign', input: {} }], stop_reason: 'tool_use' },
+        { content: [{ type: 'text', text: 'Convertido.' }], stop_reason: 'end_turn' },
+    ];
+    const ai = createIndesignAssistant({ api: api(), chat: async (messages) => { calls.push(messages); return replies.shift()!; } });
+    const bytes = await makeEpub();
+    await ai.attach(new File([bytes], 'livro.epub'), bytes);
+    await ai.send('Prepara-o para importar.');
+    expect(ai.state().lines.at(-1)!.text).toBe('Revê os textos alternativos.');
+    expect(ai.state().alts).toHaveLength(1);
+    expect(ai.convertedFile()).toBeNull();
+
+    ai.approveAlts([{ ...ai.state().alts![0], alt: 'Editado' }]);
+    await new Promise((r) => setTimeout(r, 0));
+    while (ai.state().busy) await new Promise((r) => setTimeout(r, 5));
+    expect(ai.state().alts).toBeNull();
+    expect(ai.state().lines.at(-1)!.text).toBe('Convertido.');
+    expect(ai.state().converted).toEqual({ kind: 'adapt', problems: [], warnings: expect.any(Array) });
+    const zip = await JSZip.loadAsync(new Uint8Array(await ai.convertedFile()!.arrayBuffer()));
+    expect(await zip.file('OEBPS/c1.xhtml')!.async('text')).toContain('alt="Editado"');
+    // o histórico vai inteiro: o pedido depois da aprovação ainda leva o resultado do analyze_indesign
+    expect(JSON.stringify(calls.at(-2))).toContain('analyze_indesign');
+
+    // um anexo novo tira a conversão do anterior (o botão Importar deixa de o oferecer)
+    replies.push({ content: [{ type: 'text', text: 'E este?' }], stop_reason: 'end_turn' });
+    await ai.attach(new File([bytes], 'outro.epub'), bytes);
+    expect(ai.state().converted).toBeNull();
+    expect(ai.convertedFile()).toBeNull();
+});

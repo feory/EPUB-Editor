@@ -10,10 +10,20 @@ import * as logs from './routes/logs.js';
 import * as ebooks from './routes/ebooks.js';
 import * as aiAdmin from './routes/ai-admin.js';
 import * as docs from './routes/docs.js';
+import * as ai from './routes/ai.js';
+import * as validation from './routes/validation.js';
 import * as presence from './presence.js';
 import { matchEbookRoute, isPublic, isLockExempt, bodyLimit, DEFAULT_MAX_BODY } from './ebook-routes.js';
 
 const AUTH_MAX_BODY = 16 * 1024; // login, sessão, palavra-passe, utilizadores: só campos de texto
+const MB = 1024 * 1024;
+// Assistente da Importação InDesign: o livro ainda não existe, por isso as rotas não são por-ebook e levam aqui o seu limite.
+const GLOBAL_MAX_BODY = {
+  '/api/ai/indesign': 2 * MB, // como o chat do editor (MAX_BODY_CHARS 500 000, até 3 bytes por caractere)
+  '/api/ai/indesign-alt': 24 * MB, // até 10 imagens já reduzidas a 1024 px, em base64
+  '/api/indesign/validate': 128 * MB,
+  '/api/indesign/validate-accessibility': 128 * MB,
+};
 
 // O router da API: pedido → resposta. Sem arranque nem tarefas de fundo (isso é server/index.js), por isso os testes chamam-no
 // diretamente com um Request, sem portas.
@@ -26,7 +36,7 @@ export async function handleRequest(req) {
 
   // Fora dos pedidos por-ebook (que levam o limite da sua rota) ninguém envia mais que um JSON pequeno; o login/sessão, aberto a todos, menos ainda.
   if (!path.startsWith("/api/ebooks/")) {
-    const tooBig = bodyTooLarge(req, path.startsWith("/api/auth/") ? AUTH_MAX_BODY : DEFAULT_MAX_BODY);
+    const tooBig = bodyTooLarge(req, path.startsWith("/api/auth/") ? AUTH_MAX_BODY : GLOBAL_MAX_BODY[path] ?? DEFAULT_MAX_BODY);
     if (tooBig) return tooBig;
   }
 
@@ -99,6 +109,11 @@ export async function handleRequest(req) {
     if (path === "/api/ai/settings/test" && method === "POST") return aiAdmin.testConnection(user);
     if (path === "/api/ai/models"        && method === "GET")  return aiAdmin.listModels(url, user);
     if (path === "/api/ai/usage"         && method === "GET")  return aiAdmin.getUsage(url, user);
+    // Assistente da Importação InDesign (página inicial): qualquer utilizador, antes de o livro existir
+    if (path === "/api/ai/indesign"      && method === "POST") return ai.indesignChat(req, user);
+    if (path === "/api/ai/indesign-alt"  && method === "POST") return ai.indesignAltText(req, null, user);
+    if (path === "/api/indesign/validate" && method === "POST") return validation.validate(req);
+    if (path === "/api/indesign/validate-accessibility" && method === "POST") return validation.validateAccessibility(req);
 
     // Documentação: GET qualquer utilizador; editar/repor só admin
     if (path === "/api/docs" && method === "GET") return docs.listDocs();

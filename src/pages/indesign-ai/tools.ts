@@ -1,0 +1,217 @@
+// As ferramentas do assistente da Importação InDesign: o fluxo do skill .claude/skills/epub-indesign (analyze → convert →
+// validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
+// o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
+import { analyzeBook, cleanAndVerify, optimizeBook, type Problem, type Warning } from '../../services/indesign/commands';
+import { listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
+import { openBook } from '../../services/indesign/book';
+import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
+import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
+import baseStyles from '../../services/indesign/estilos-base.json';
+import { missingAlt } from '../../utils/accessibility';
+import { extractEpub } from '../../services/import/epub-importer';
+import { validateFootnotes } from '../../services/validation/footnote-validator';
+import { DEFAULT_CSS } from '../../context/StyleContext';
+import type { ValidationResult } from '../../api/ebooks-api';
+import type { ToolResult } from '../work/ai/tools/aiTool';
+import { searchDocsTool } from '../work/ai/tools/searchDocs';
+import { INDESIGN_VALIDATIONS } from '../../../shared/ai-contract.js';
+
+/** Uma sugestão de texto alternativo à espera da revisão do utilizador. */
+export interface AltSuggestion { path: string; url: string; chapter: string; alt: string; decorative: boolean; error?: string }
+
+/** O que se sabe do livro carregado; as ferramentas leem e escrevem aqui. */
+export interface IndesignSession {
+    file: File;
+    bytes: Uint8Array;
+    analysis?: Awaited<ReturnType<typeof analyzeBook>>;
+    images?: BookImage[];
+    /** Textos alternativos aprovados pelo utilizador (entram na conversão seguinte). */
+    alts: Alts;
+    /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar). */
+    result?: { kind: 'clean' | 'adapt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
+}
+
+/** O que corre fora do browser puro (servidor, canvas): injetável nos testes. */
+export interface IndesignApi {
+    /** Reduz a imagem para o modelo de visão (1024 px, JPEG) → base64; null se o browser não a sabe ler. */
+    prepareImage(image: BookImage): Promise<{ media_type: string; data: string } | null>;
+    describe(images: { id: string; chapter: string; before: string; after: string; media_type: string; data: string }[], language: string, signal?: AbortSignal): Promise<({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[]>;
+    validateEpub(file: File, signal?: AbortSignal): Promise<ValidationResult>;
+    validateAccessibility(file: File, signal?: AbortSignal): Promise<ValidationResult>;
+}
+
+export interface IndesignToolContext {
+    /** O EPUB anexado (null = nenhum: as ferramentas do EPUB recusam-se). */
+    session: IndesignSession | null;
+    api: IndesignApi;
+    signal?: AbortSignal;
+    /** Mostra as sugestões de texto alternativo no painel, para o utilizador rever e aprovar. */
+    offerAlts(suggestions: AltSuggestion[]): void;
+}
+
+type Tool = { name: string; run(input: Record<string, unknown>, ctx: IndesignToolContext): Promise<ToolResult> };
+const ok = (value: unknown): ToolResult => ({ content: JSON.stringify(value) });
+const fail = (message: string): ToolResult => ({ content: message, is_error: true });
+const editorCss = () => editorExportCss(DEFAULT_CSS);
+const NO_FILE = 'nenhum EPUB anexado: pede ao utilizador que o anexe (botão 📎)';
+
+async function analysisOf(session: IndesignSession) {
+    session.analysis ??= await analyzeBook(session.bytes, { baseStyles });
+    return session.analysis;
+}
+async function imagesOf(session: IndesignSession) {
+    session.images ??= await listImages(session.bytes);
+    return session.images;
+}
+const withoutAlt = (images: BookImage[]) =>
+    images.filter((i) => !i.decorative && missingAlt(i.alt, i.path.split('/').pop()!.replace(/\.[^.]*$/, '')));
+
+/** title/author/publisher/isbn do modelo → metadados a escrever, ou o erro (ISBN inválido). */
+function metadataOf(input: Record<string, unknown>) {
+    const text = (key: string) => (typeof input[key] === 'string' && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
+    const isbn = text('isbn');
+    if (isbn && !isIsbn13(isbn)) return `isbn inválido: ${isbn} (ISBN-13 com o dígito de controlo certo)`;
+    return { title: text('title'), author: text('author'), publisher: text('publisher'), isbn: isbn?.replace(/[\s-]/g, '') };
+}
+
+const analyze: Tool = {
+    name: 'analyze_indesign',
+    async run(_input, { session }) {
+        if (!session) return fail(NO_FILE);
+        const { map, bodySize, alreadyOptimized, lineBreaks, endnotes, metadata } = await analysisOf(session);
+        const images = await imagesOf(session);
+        const noAlt = withoutAlt(images);
+        return ok({
+            ficheiro: session.file.name,
+            metadata, alreadyOptimized, corpoDeLetra: `${bodySize}em`,
+            mapa: map.classes,
+            quebrasDeLinha: { total: lineBreaks.reduce((n, l) => n + l.count, 0), porTipo: lineBreaks.map(({ label, count, before, after }) => ({ tipo: label, count, antes: before, depois: after })) },
+            notas: endnotes ?? 'o livro não tem notas no fim do livro (nada a mover)',
+            imagens: { total: images.length, semTextoAlternativo: noAlt.map((i) => i.path) },
+        });
+    },
+};
+
+const convert: Tool = {
+    name: 'convert_indesign',
+    async run(input, ctx) {
+        const { session } = ctx;
+        if (!session) return fail(NO_FILE);
+        const { map } = await analysisOf(session);
+        const chosen = structuredClone(map);
+        const targets = input.targets ?? {};
+        if (typeof targets !== 'object' || Array.isArray(targets) || !Object.values(targets).every((t) => typeof t === 'string')) return fail('targets: esperava { "p.Classe": "alvo" }');
+        try { applyTargets(chosen, Object.entries(targets as Record<string, string>), editorVocabulary(editorCss())); } catch (e) { return fail((e as Error).message); }
+
+        const meta = metadataOf(input);
+        if (typeof meta === 'string') return fail(meta);
+        const height = input.image_height;
+        if (height !== undefined && !(Number.isInteger(height) && (height as number) >= 1 && (height as number) <= 100)) return fail('image_height: inteiro de 1 a 100');
+
+        const { bytes, report, problems, warnings } = await optimizeBook(session.bytes, chosen, editorCss(), {
+            joinLineBreaks: input.join_line_breaks === true, moveEndnotes: input.move_endnotes === true,
+            imageHeight: height as number | undefined, alts: Object.keys(session.alts).length ? session.alts : undefined,
+            ...meta,
+        });
+        session.result = { kind: 'adapt', bytes, problems, warnings };
+        return ok({
+            problemas: problems.map((p) => p.message), avisos: warnings.map((w) => w.message),
+            conversao: report.alreadyOptimized ? 'EPUB já optimizado: fica tal e qual' : {
+                documentos: report.documents, notas: report.notes, classesSemAlvo: report.missing,
+                imagensRenomeadas: report.renamedImages, acessibilidade: report.accessibility,
+                estilos: report.styles.slice(0, 40).map((s) => `${s.original} (${s.count}) → ${s.editor.map(([cls, n]) => `${cls || 'p'} ${n}`).join(', ')}`),
+            },
+            textosAlternativos: Object.keys(session.alts).length,
+        });
+    },
+};
+
+const clean: Tool = {
+    name: 'clean_indesign',
+    async run(input, { session }) {
+        if (!session) return fail(NO_FILE);
+        const meta = metadataOf(input);
+        if (typeof meta === 'string') return fail(meta);
+        const { bytes, report, problems, warnings } = await cleanAndVerify(session.bytes, {
+            joinLineBreaks: input.join_line_breaks === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta,
+        });
+        session.result = { kind: 'clean', bytes, problems, warnings };
+        return ok({
+            problemas: problems.map((p) => p.message), avisos: warnings.map((w) => w.message),
+            limpeza: { documentos: report.documents, fontesRetiradas: report.fonts, imagensRenomeadas: report.renamedImages, acessibilidade: report.accessibility },
+            textosAlternativos: Object.keys(session.alts).length,
+        });
+    },
+};
+
+/** O resultado de uma validação do servidor, como o modelo o lê; "ignorada" (ferramenta ausente) conta como não corrida. */
+function digest(r: ValidationResult) {
+    if (/ignorada/i.test(r.summary ?? '')) return { ok: false, naoCorreu: r.warnings.map((w) => w.message).join('; ') || r.summary };
+    const line = (i: ValidationResult['errors'][number]) => [i.rule, i.message].filter(Boolean).join(': ').slice(0, 300);
+    return { ok: r.valid, erros: r.errors.length, avisos: r.warnings.length, exemplos: [...r.errors, ...r.warnings].slice(0, 15).map(line) };
+}
+
+const validate: Tool = {
+    name: 'validate_indesign',
+    async run(input, { session, api, signal }) {
+        if (!session) return fail(NO_FILE);
+        const type = input.type === undefined ? 'all' : input.type;
+        if (type !== 'all' && !(INDESIGN_VALIDATIONS as readonly unknown[]).includes(type)) return fail(`type desconhecido: ${String(type)}`);
+        if (input.of !== undefined && input.of !== 'original' && input.of !== 'result') return fail(`of desconhecido: ${String(input.of)}`);
+        if (input.of === 'result' && !session.result) return fail('ainda não há resultado: optimiza (clean_indesign) ou adapta (convert_indesign) primeiro');
+        const target = input.of === 'original' || !session.result ? null : session.result;
+        const kinds = type === 'all' ? INDESIGN_VALIDATIONS : [type as typeof INDESIGN_VALIDATIONS[number]];
+        const file = new File([(target?.bytes ?? session.bytes) as Uint8Array<ArrayBuffer>], session.file.name, { type: 'application/epub+zip' });
+        const out: Record<string, unknown> = { validado: target ? (target.kind === 'clean' ? 'optimizado' : 'adaptado ao editor') : 'original' };
+        for (const kind of kinds) {
+            signal?.throwIfAborted();
+            try {
+                if (kind === 'notes') {
+                    const { issues, totalRefs, totalNotes } = validateFootnotes((await extractEpub(file)).html);
+                    out.notes = { ok: !issues.length, notas: totalNotes, chamadas: totalRefs, problemas: issues.slice(0, 15).map((i) => `${i.message}${i.context ? ` «${i.context}»` : ''}`) };
+                } else out[kind] = digest(await (kind === 'epub' ? api.validateEpub : api.validateAccessibility)(file, signal));
+            } catch (e) {
+                if (signal?.aborted) throw e;
+                out[kind] = { ok: false, naoCorreu: (e as Error).message };
+            }
+        }
+        return ok(out);
+    },
+};
+
+const BATCH = 10; // o servidor aceita até 10 imagens por pedido
+
+const describe: Tool = {
+    name: 'describe_images',
+    async run(_input, { session, api, signal, offerAlts }) {
+        if (!session) return fail(NO_FILE);
+        const pending = withoutAlt(await imagesOf(session));
+        if (!pending.length) return ok({ resultado: 'todas as imagens já têm texto alternativo' });
+        const language = (await openBook(session.bytes)).opf.match(/<dc:language[^>]*>([^<]+)</)?.[1].trim() || 'pt';
+        const suggestions = new Map<string, AltSuggestion>();
+        for (let i = 0; i < pending.length; i += BATCH) {
+            signal?.throwIfAborted();
+            const batch: Parameters<IndesignApi['describe']>[0] = [];
+            for (const [k, image] of pending.slice(i, i + BATCH).entries()) {
+                const url = URL.createObjectURL(new Blob([image.bytes as Uint8Array<ArrayBuffer>], { type: image.type }));
+                suggestions.set(image.path, { path: image.path, url, chapter: image.chapter, alt: '', decorative: false });
+                const prepared = await api.prepareImage(image);
+                if (prepared) batch.push({ id: String(i + k), chapter: image.chapter, before: image.before, after: image.after, ...prepared });
+                else suggestions.get(image.path)!.error = 'formato que não é possível descrever';
+            }
+            if (!batch.length) continue;
+            for (const r of await api.describe(batch, language, signal)) {
+                const s = suggestions.get(pending[Number(r.id)].path)!;
+                if ('error' in r) s.error = r.error; else Object.assign(s, { alt: r.alt, decorative: r.decorative });
+            }
+        }
+        const list = [...suggestions.values()];
+        offerAlts(list);
+        return ok({ sugeridas: list.filter((s) => !s.error).length, semSugestao: list.filter((s) => s.error).map((s) => `${s.path}: ${s.error}`), nota: 'As sugestões estão no painel; o utilizador revê e aprova. Espera pela mensagem do sistema antes de converter.' });
+    },
+};
+
+// A mesma do editor: não lê o contexto do livro, só a pergunta.
+const docs: Tool = { name: searchDocsTool.name, run: async (input) => searchDocsTool.run(input, undefined as never) };
+
+export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, describe, docs];

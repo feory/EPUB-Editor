@@ -2,7 +2,8 @@
 //   analyzeBook(bytes, { baseStyles })              → { map, bodySize, alreadyOptimized, lineBreaks, endnotes }
 //   convertBook(bytes, map, editorCss)              → { bytes, report }
 //   verifyBook(originalBytes, optimizedBytes)       → VerifyReport
-//   optimizeBook(bytes, map, editorCss, opts?)      → convert + verify + política: { bytes, report, verify, problems, warnings }
+//   optimizeBook(bytes, map, editorCss, opts?)      → convert + verify + política: { bytes, report, verify, problems, warnings }  ("adaptar ao editor")
+//   cleanAndVerify(bytes, opts?)                    → clean + verify + política, sem as classes do editor  ("optimizar")
 // Adapters: a importação InDesign da app (HomePage) e a CLI do skill (.claude/skills/epub-indesign/optimize.ts).
 // Os testes (tests/commands.test.ts) usam EPUBs mínimos construídos em memória.
 import JSZip from 'jszip';
@@ -758,6 +759,16 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
 export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility'; message: string };
 
+/** O que a verificação diz que se PERDEU (texto, imagens, quebras de página, notas): bloqueia, salvo importação forçada. */
+function contentProblems(v: VerifyReport): Problem[] {
+    const lost = (kind: Problem['kind'], label: string, [a, b]: [number, number]): Problem[] =>
+        a === b ? [] : [{ kind, message: `${label} ${a} → ${b}` }];
+    return [
+        ...(v.text.ok ? [] : [{ kind: 'text' as const, message: `texto diferente na posição ${v.text.at} («${v.text.original}» → «${v.text.optimized}»)` }]),
+        ...lost('images', 'imagens', v.images), ...lost('pages', 'quebras de página', v.pages), ...lost('notes', 'notas', v.notes),
+    ];
+}
+
 export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions & { moveEndnotes?: boolean } = {}) {
     // as notas movem-se antes: a verificação compara o convert com o livro já reordenado
     const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(bytes) : { bytes, endnotes: null };
@@ -768,12 +779,7 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
     const endnoteWarning = !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
         : [e.recovered ? `chamadas sem expoente ligadas (${e.recovered.join(', ')})` : '',
             e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : ''].filter(Boolean).join(' · ');
-    const lost = (kind: Problem['kind'], label: string, [a, b]: [number, number]): Problem[] =>
-        a === b ? [] : [{ kind, message: `${label} ${a} → ${b}` }];
-    const problems: Problem[] = [
-        ...(v.text.ok ? [] : [{ kind: 'text' as const, message: `texto diferente na posição ${v.text.at} («${v.text.original}» → «${v.text.optimized}»)` }]),
-        ...lost('images', 'imagens', v.images), ...lost('pages', 'quebras de página', v.pages), ...lost('notes', 'notas', v.notes),
-    ];
+    const problems = contentProblems(v);
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
     const warnings: Warning[] = [
         ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
@@ -782,4 +788,78 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
         ...(v.foreignClasses.length ? [{ kind: 'classes' as const, message: `classes fora do editor: ${v.foreignClasses.join(', ')}` }] : []),
     ];
     return { bytes: out, report, verify: v, problems, warnings };
+}
+
+// ---------- clean ("optimizar": só limpar, sem passar às classes do editor) ----------
+// Fica o livro do InDesign com as suas classes e o seu aspeto; sai só o lixo: fontes embutidas (@font-face, font-family e os
+// ficheiros), style="" e <link type=""> vazios, hífenes discricionários (já ao abrir), <div> contentores (o id referenciado passa ao 1.º filho),
+// âncoras vazias sem id, <li></li> vazios e o nav do spine. Imagens com nomes simplificados; metadados e acessibilidade como no
+// convert. Notas, quebras de página e títulos ficam como o InDesign os fez (isso é a adaptação ao editor: convertBook).
+export type CleanOptions = { joinLineBreaks?: boolean; alts?: Alts } & BookMetadataChange;
+export type CleanReport = { documents: number; renamedImages: [string, string][]; accessibility: string[]; fonts: number };
+
+const FONT_TYPE = /font|opentype|truetype|woff/i;
+/** CSS sem fontes: tira os @font-face e as declarações font-family (o leitor usa a sua letra). */
+export const cleanCss = (css: string) => css.replace(/@font-face\s*\{[^}]*\}\s*/g, '').replace(/\s*font-family\s*:[^;}]*;?/g, '');
+
+export async function cleanBook(bytes: Uint8Array, opts: CleanOptions = {}): Promise<{ bytes: Uint8Array; report: CleanReport }> {
+    const book = await openBook(bytes);
+    const { zip, opfPath, opfDir, items, referencedIds: referenced } = book;
+    const xhtml = (doc: Document) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n${serialize(doc.documentElement).replace(/&nbsp;/g, '&#160;')}\n`;
+
+    for (const { href, doc } of [...book.covers, ...book.documents]) {
+        const body = doc.querySelector('body')!;
+        // <link … type=""> (o InDesign deixa-o vazio nalgumas páginas) é erro no EPUBCheck
+        for (const link of Array.from(doc.querySelectorAll('link[rel="stylesheet"]'))) if (!link.getAttribute('type')) link.setAttribute('type', 'text/css');
+        for (const el of Array.from(body.querySelectorAll('[style]'))) if (!el.getAttribute('style')!.trim()) el.removeAttribute('style');
+        for (const el of Array.from(body.querySelectorAll('div')).reverse()) {
+            if (el.getAttribute('role') === 'doc-pagebreak' || el.closest('section._idFootnotes')) continue;
+            const id = el.getAttribute('id') ?? '', first = el.firstElementChild;
+            if (referenced.has(id) && first && !first.hasAttribute('id')) first.setAttribute('id', id);
+            if (!referenced.has(id) || first?.getAttribute('id') === id) unwrap(el);
+        }
+        for (const a of Array.from(body.querySelectorAll('a'))) if (!a.hasAttribute('href') && !a.hasAttribute('id') && !a.childNodes.length) a.remove();
+        if (opts.joinLineBreaks) joinLineBreaks(body);
+        if (opts.alts) applyAlts(body, href, opts.alts);
+        zip.file(opfDir + href, xhtml(doc));
+    }
+    // nav (fora do conteúdo): <li></li> vazio é erro no EPUBCheck
+    const nav = items.find(i => i.props.split(/\s+/).includes('nav'));
+    if (nav) zip.file(opfDir + nav.href, (await zip.file(opfDir + nav.href)!.async('text')).replace(/\s*<li>\s*<\/li>/g, ''));
+    for (const i of items.filter(i => i.type === 'text/css')) zip.file(opfDir + i.href, cleanCss(await zip.file(opfDir + i.href)!.async('text')));
+
+    const images = await simplifyImageNames(zip, opfDir, items, book.opf);
+    let opf = images.opf;
+    const fonts = items.filter(i => FONT_TYPE.test(i.type));
+    for (const i of fonts) {
+        opf = opf.replace(i.raw, '').replace(/\n\s*\n/g, '\n');
+        zip.remove(opfDir + i.href);
+    }
+    await dropEncryptionEntries(zip, new Set(fonts.map(i => opfDir + i.href)));
+    if (nav) opf = opf.replace(new RegExp(`\\s*<itemref\\b[^>]*idref="${nav.id}"[^>]*/>`), '');
+    const navText = nav ? await zip.file(opfDir + nav.href)!.async('text') : '';
+    const check = checkAccessibility([...book.covers, ...book.documents].map(d => d.doc.querySelector('body')!), opf, navText);
+    const a11y = accessibilityMetadata(opf, check);
+    zip.file(opfPath, setMetadata(a11y.opf, opts));
+    const ncx = items.find(i => i.type === 'application/x-dtbncx+xml');
+    if (opts.title && ncx) {
+        const text = await zip.file(opfDir + ncx.href)!.async('text');
+        zip.file(opfDir + ncx.href, text.replace(/(<docTitle>\s*<text>)[\s\S]*?(<\/text>)/, (_, open: string, close: string) => open + escapeXml(opts.title!) + close));
+    }
+    return {
+        bytes: await packEpub(zip),
+        report: { documents: book.documents.length, renamedImages: images.list, accessibility: a11y.removed ? check.gaps : [], fonts: fonts.length },
+    };
+}
+
+/** Optimizar = clean + verify + política: o mesmo critério do optimizeBook (perder conteúdo bloqueia), sem as classes do editor. */
+export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {}) {
+    const { bytes: out, report } = await cleanBook(bytes, opts);
+    const v = await verifyBook(bytes, out);
+    const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
+    const warnings: Warning[] = [
+        ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
+        ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
+    ];
+    return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
 }
