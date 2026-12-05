@@ -164,6 +164,16 @@ test('notas depois de Aplicar/Descartar: o modelo fica a saber, com o resumo par
     expect(discardedNote().content).toContain('DESCARTOU');
 });
 
+test('nota de Aplicar sem o PDF/páginas/CSS que o editor mete nas operações (senão o pedido seguinte passa do limite)', async () => {
+    const { appliedNote } = await import('./aiAgent');
+    const pdf = { body: 12, pages: [{ left: 0, right: 1, gap: 1, lines: [{ key: 'x'.repeat(5000) }] }] };
+    const ops = [{ type: 'fix_styles', kinds: ['indent'], pdf, css: '.a{}' }, { type: 'fix_page_list', pages: [{ page: 1 }] }];
+    const note = appliedNote({ styles: [], edits: [], removals: [], rules: [], ops, opResults: [], reports: [] } as never);
+    expect(note.content).toContain('{"type":"fix_styles","kinds":["indent"]}');
+    expect(note.content).toContain('{"type":"fix_page_list"}');
+    expect(String(note.content).length).toBeLessThan(1000);
+});
+
 test('converter o span inline em estilo de caracteres e aplicar nos h1 (estilo novo + operação, numa proposta)', async () => {
     const BADGE = 'background: #000; color: #fff; padding: 0.15em 0.6em;';
     const ch1 = (t: string) => `<p class="chapter-break-h1" data-title="${t}"></p><h1>Capítulo <span style="${BADGE}">1</span></h1><p>corpo <span style="${BADGE}">igual</span></p>`;

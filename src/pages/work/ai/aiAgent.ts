@@ -114,10 +114,14 @@ export async function runToolLoop(opts: {
  * esta nota o modelo achava que "nada foi aplicado". Leva o suficiente (regras, operações, valores antigos dos estilos) para
  * conseguir propor o inverso se o utilizador pedir para reverter.
  */
+const INTERNAL_OP_FIELDS = new Set(['pdf', 'pages', 'css']);
+
 export function appliedNote(p: NonNullable<AgentResult['proposal']>): AgentMessage {
     const summary = {
         rules: p.rules,
-        operations: p.ops.filter((o) => o.type !== 'set_image_alts'),
+        // Sem os dados que o editor mete dentro das operações (o PDF inteiro em fix_styles/fix_figures, as páginas em fix_page_list, o CSS):
+        // o modelo nunca os viu e, no histórico, passavam do limite do pedido seguinte ("conversa demasiado grande").
+        operations: p.ops.filter((o) => o.type !== 'set_image_alts').map((o) => Object.fromEntries(Object.entries(o).filter(([k]) => !INTERNAL_OP_FIELDS.has(k)))),
         new_styles: p.styles,
         deleted_styles: p.removals,
         style_edits: p.edits.map((e) => ({ selector: e.selector, antes: e.before, depois: e.after })),
