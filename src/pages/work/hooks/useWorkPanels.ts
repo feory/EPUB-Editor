@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { Draft } from '../../../utils/local-draft';
 import type { HistoryFile } from '../../../api/ebooks-api';
 import type { useWorkPageSidebars, Panel } from './useWorkPageSidebars';
@@ -9,7 +9,8 @@ import type { useVersionDiff } from './useVersionDiff';
  * Painéis laterais — dono de "o que está aberto à direita".
  * Os painéis (gramática, validação, galeria, PDF, comentários, caixa) e as duas comparações
  * (ficheiro, versões) ocupam o mesmo sítio: no máximo um aberto. Abrir qualquer um fecha os
- * outros AQUI, sem efeitos a reconciliar estados; a página usa só `open`/`toggle`/`closeAll`/`compare*`.
+ * outros AQUI, sem efeitos a reconciliar estados; a página usa só `open`/`toggle`/`close`/`closeAll`/`compare*`.
+ * Também é dono da largura (partilhada por todos, arrastável, guardada no browser): cada painel recebe `{...panels.frame}`.
  */
 export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     sidebars: ReturnType<typeof useWorkPageSidebars>;
@@ -20,6 +21,24 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     const { openPanel, togglePanel, closeAllPanels, activePanel } = sidebars;
     const { closeDiffSidebar, handleCompareFile } = diff;
     const { close: closeVersions, compareWithEditor, compareDraft } = versionDiff;
+
+    // Largura partilhada por todos os painéis fixos à direita — arrastar um redimensiona todos da mesma forma; gravada p'ra persistir.
+    const [width, setWidth] = useState(() => {
+        const saved = Number(localStorage.getItem('wp-panel-width'));
+        return saved > 0 ? saved : 760;
+    });
+    const resize = useCallback((w: number) => {
+        setWidth(w);
+        localStorage.setItem('wp-panel-width', String(w));
+    }, []);
+    // Reserva o espaço do painel à direita mesmo oculto — só quando o ecrã tem largura de sobra p'ra isso (base 1600 + painel +
+    // respiro) sem espremer o editor abaixo do que teria sem reserva nenhuma.
+    const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
+    useEffect(() => {
+        const onResize = () => setWindowWidth(window.innerWidth);
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
 
     const closeComparisons = useCallback(() => { closeDiffSidebar(); closeVersions(); }, [closeDiffSidebar, closeVersions]);
 
@@ -43,6 +62,12 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
 
     return {
         open, toggle, closeAll, compareFile, compareHistory, compareWithDraft,
+        /** Fecha o painel aberto (o X de cada painel). */
+        close: closeAllPanels,
+        width,
+        /** O que cada painel recebe: a largura partilhada e o arrastar. */
+        frame: { width, onResize: resize },
+        reserveSpace: windowWidth >= 1600 + width + 20 + 96,
         anyOpen: !!activePanel || diff.showDiffSidebar || versionDiff.open,
     };
 }

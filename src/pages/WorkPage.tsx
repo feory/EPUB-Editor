@@ -144,27 +144,6 @@ export function WorkPage() {
   const [epubMapping, setEpubMapping] = useState<{ file: File; classes: EpubClassInfo[] } | null>(null);
   const [isFocusMode, setIsFocusMode] = useState(false);
   const [editorVisiblePage, setEditorVisiblePage] = useState<number | null>(null);
-  // Largura partilhada por todos os painéis fixos à direita (PDF, Galeria, Validações,
-  // Diff, Gramática) — arrastar um redimensiona todos da mesma forma; gravada p'ra persistir.
-  const [panelWidth, setPanelWidth] = useState(() => {
-    const saved = Number(localStorage.getItem('wp-panel-width'));
-    return saved > 0 ? saved : 760;
-  });
-  // Reserva o espaço do painel à direita mesmo oculto — só quando o ecrã tem largura de
-  // sobra p'ra isso (base 1600 + painel + respiro) sem espremer o editor abaixo do que
-  // teria sem reserva nenhuma (tentativa anterior reservava sempre, ficava estreito demais
-  // em monitores "normais").
-  const [windowWidth, setWindowWidth] = useState(() => window.innerWidth);
-  useEffect(() => {
-    const onResize = () => setWindowWidth(window.innerWidth);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
-  const reservePanelSpace = windowWidth >= 1600 + panelWidth + 20 + 96;
-  const handlePanelResize = useCallback((w: number) => {
-    setPanelWidth(w);
-    localStorage.setItem('wp-panel-width', String(w));
-  }, []);
   const [aiOpen, setAiOpen] = useState(false); // janela de conversa flutuante: independente dos painéis laterais
   const [galleryTab, setGalleryTab] = useState<GalleryTab>('images');
   const [showShortcuts, setShowShortcuts] = useState(false);
@@ -234,7 +213,7 @@ export function WorkPage() {
     if (work.validationResults || work.footnoteValidation || work.linkValidation) {
       openPanel('validation');
     } else {
-      closeAllPanels(); // = setShowValidationSidebar(false)
+      closeAllPanels(); // fecha o painel de validação
     }
   }, [work.validationResults, work.footnoteValidation, work.linkValidation, openPanel, closeAllPanels]);
 
@@ -532,7 +511,7 @@ export function WorkPage() {
           onLinkIndiceEntries={() => setShowIndiceLinks(true)}
           onFormatIndex={handleFormatIndex}
           onEditToc={() => setShowToc(true)}
-          editorRightInset={reservePanelSpace ? panelWidth + 20 : undefined}
+          editorRightInset={panels.reserveSpace ? panels.width + 20 : undefined}
           readOnly={work.readOnly}
         />
       )}
@@ -552,11 +531,11 @@ export function WorkPage() {
       <main
         className={`flex-1 w-full ${isFocusMode
           ? 'py-16 max-w-[1400px] mx-auto px-8'
-          : (anySidebarOpen || reservePanelSpace)
+          : (anySidebarOpen || panels.reserveSpace)
             ? `py-8 max-w-none ml-0 ${sidebars.isSidebarOpen ? 'px-12' : 'pl-4 pr-12'}` // sem Estrutura: o editor ganha o espaço da esquerda
             : (sidebars.isSidebarOpen ? 'py-8 max-w-[1800px] mx-auto px-6' : 'py-8 max-w-[1800px] mx-auto pl-3 pr-6')
         }`}
-        style={!isFocusMode && (anySidebarOpen || reservePanelSpace) ? { paddingRight: panelWidth + 20 } : undefined}
+        style={!isFocusMode && (anySidebarOpen || panels.reserveSpace) ? { paddingRight: panels.width + 20 } : undefined}
       >
         {showPreview && currentFile ? (
           <MarginPreview
@@ -633,7 +612,7 @@ export function WorkPage() {
       {sidebars.showGrammarSidebar && (
         <GrammarSidebar
           issues={work.grammarIssues}
-          onClose={() => sidebars.setShowGrammarSidebar(false)}
+          onClose={panels.close}
           onGoToIssue={handleGoToIssue}
           onRecheck={() => { }}
           onClearHighlights={() => editorRef.current?.grammar.hide()}
@@ -643,8 +622,7 @@ export function WorkPage() {
           filter={grammarFilter}
           onFilterChange={setGrammarFilter}
           selectedErrorIndex={selectedGrammarIndex}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          {...panels.frame}
         />
       )}
 
@@ -661,9 +639,8 @@ export function WorkPage() {
           onGoTo={commentSync.goTo}
           currentUserId={user.id}
           currentUserRole={user.role}
-          onClose={() => sidebars.setShowCommentsSidebar(false)}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          onClose={panels.close}
+          {...panels.frame}
         />
       )}
 
@@ -676,9 +653,8 @@ export function WorkPage() {
           onEdit={(edit) => editorRef.current?.editBlock(edit)}
           onTextStyle={handleTextStyle}
           styles={styles}
-          onClose={() => sidebars.setShowBoxSidebar(false)}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          onClose={panels.close}
+          {...panels.frame}
         />
       )}
 
@@ -696,9 +672,8 @@ export function WorkPage() {
           css={getCurrentCss()}
           onEdit={(edit) => editorRef.current?.editBlock(edit)}
           styles={styles}
-          onClose={() => sidebars.setShowTextSidebar(false)}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          onClose={panels.close}
+          {...panels.frame}
         />
       )}
 
@@ -713,8 +688,7 @@ export function WorkPage() {
           labelInsert="Atual"
           labelDelete={work.versionDiff.labels?.draft ? 'Rascunho' : 'Histórico'}
           formatOnly={work.versionDiff.labels?.formatOnly}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          {...panels.frame}
         />
       ) : diff.showDiffSidebar && (
         <DiffSidebar
@@ -724,8 +698,7 @@ export function WorkPage() {
           isUpdating={diff.isDiffUpdating}
           onClose={diff.closeDiffSidebar}
           onGoToItem={(editorIndex) => editorRef.current?.scrollToParagraph(editorIndex)}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          {...panels.frame}
         />
       )}
 
@@ -777,11 +750,10 @@ export function WorkPage() {
           results={work.validationResults}
           footnoteResults={work.footnoteValidation}
           linkResults={work.linkValidation}
-          onClose={() => { sidebars.setShowValidationSidebar(false); work.setValidationResults(null); work.setFootnoteValidation(null); work.setLinkValidation(null); }}
+          onClose={() => { panels.close(); work.setValidationResults(null); work.setFootnoteValidation(null); work.setLinkValidation(null); }}
           onGoToIssue={handleGoToValidationIssue}
           onFixLinks={work.handleFixLinks}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          {...panels.frame}
         />
       )}
 
@@ -789,7 +761,7 @@ export function WorkPage() {
         <ImageGallerySidebar
           isbn={isbn!}
           htmlContent={work.htmlContent}
-          onClose={() => sidebars.setShowImageGallerySidebar(false)}
+          onClose={panels.close}
           editorRef={editorRef}
           onContentUpdate={work.setHtmlContent}
           onGoToImage={handleGoToImage}
@@ -798,8 +770,7 @@ export function WorkPage() {
           readOnly={work.readOnly}
           tab={galleryTab}
           onTabChange={setGalleryTab}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          {...panels.frame}
         />
       )}
 
@@ -807,15 +778,14 @@ export function WorkPage() {
         <PrintPdfSidebar
           key={pdfVersion}
           isbn={isbn!}
-          onClose={() => sidebars.setShowPrintPdfSidebar(false)}
+          onClose={panels.close}
           syncFolio={editorVisiblePage}
           getEditorFolio={() => editorRef.current?.getCurrentFolio() ?? null}
           onPageClick={handleGoToPdfPage}
           jump={pdfJump}
           freeMode={freeMode}
           onPdfUploaded={work.handleGeneratePageList}
-          width={panelWidth}
-          onResize={handlePanelResize}
+          {...panels.frame}
         />
       )}
 
