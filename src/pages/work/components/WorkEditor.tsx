@@ -847,6 +847,10 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         // com classe/dados) — em TinyMCE isto SUBSTITUI, não estende, os atributos
                         // permitidos no span; sem data-target aqui, o marcador idx-link perde o alvo
                         extended_valid_elements: 'span[class|data-page|data-target|data-comment-id|data-label|id|style]',
+                        // O marcador de página (span.pagebreak, vazio e posicionado à direita) não é editável: com o cursor lá dentro,
+                        // o que se escrevia ou colava entrava no marcador e aparecia junto ao número. O TinyMCE põe contenteditable="false"
+                        // ao carregar e tira-o ao serializar (o HTML gravado não muda).
+                        noneditable_class: 'pagebreak',
                         plugins: EDITOR_PLUGINS,
                         // Bubble de formatação na seleção de texto (só selection; sem barras de inserção/imagem).
                         quickbars_insert_toolbar: false,
