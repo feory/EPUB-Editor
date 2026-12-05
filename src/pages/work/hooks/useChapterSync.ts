@@ -116,19 +116,25 @@ export function useChapterSync(
     }, [activeChapterIndex, isLargeBook, dispatch, skipSyncRef, flushEditor]);
 
     const [localEditorContent, setLocalEditorContent] = useState(currentEditorContent);
+    const bufferChapterRef = useRef(activeChapterIndex); // capítulo a que o buffer local pertence
     // Resincroniza o buffer local (estado independente, mutado depois por handleEditorChange)
     // sempre que currentEditorContent muda (troca de capítulo/carregamento) — não é estado
     // puramente derivado, por isso o efeito é a via legítima (o "sem Effect" do React exige
     // mexer só em setState durante o render, nunca em refs, o que este hook também precisa).
     useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
+        // Eco do NOSSO UPDATE_CONTENT (o capítulo voltou igual ao que o debounce enviou) com uma edição mais recente já no
+        // buffer: não a repor por cima. Acontecia quando o report do editor chegava na mesma renderização que o UPDATE_CONTENT
+        // — o buffer voltava ao texto enviado, o editor recarregava-o e perdia-se o que se escreveu depois.
+        const sameChapter = bufferChapterRef.current === activeChapterIndex;
+        bufferChapterRef.current = activeChapterIndex;
+        if (sameChapter && currentEditorContent === syncedContentRef.current && localContentRef.current !== currentEditorContent) return;
         setLocalEditorContent(currentEditorContent);
         localContentRef.current = currentEditorContent;
         syncedContentRef.current = currentEditorContent;
         // Vazio já reset é seguro (não há nada a confirmar); conteúdo real precisa de
         // handleEditorChange o reportar de volta antes de um vazio ser aceite como apagar.
         sawRealContentRef.current = !currentEditorContent;
-    }, [currentEditorContent]);
+    }, [currentEditorContent, activeChapterIndex]);
 
     const handleEditorChange = useCallback((newContent: string) => {
         if (newContent) sawRealContentRef.current = true;

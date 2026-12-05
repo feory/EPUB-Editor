@@ -11,7 +11,7 @@
  * digitar, getLatestHtmlContent() inclui. Ver useEbookWork.test.tsx para os call-sites que
  * ainda chamam a versão errada.
  */
-import { test, expect, beforeAll } from 'bun:test';
+import { test, expect, beforeAll, jest } from 'bun:test';
 import { Window } from 'happy-dom';
 import { useReducer, useRef, type Dispatch } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -236,4 +236,28 @@ test('changeActiveChapter força o flush ANTES de trocar — a edição fica no 
     expect(latest).toContain('original dois');
     expect(latest.match(/AINDA NO DEBOUNCE/g)?.length).toBe(1);
     h.unmount();
+});
+
+// Corrida: o debounce do reducer dispara UPDATE_CONTENT(X) e, antes de o React desenhar, o canal do editor reporta Y
+// (o utilizador continuou a escrever). Os dois chegam na MESMA renderização: o efeito do currentEditorContent (que mudou
+// para X) não pode repor X por cima de Y — o editor recarregava X e perdia o que se escreveu depois.
+test('UPDATE_CONTENT(X) e um report Y na mesma renderização: fica Y (a escrita mais recente não se perde)', () => {
+    const h = mountChapterSync();
+    h.dispatch({ type: 'LOAD_CONTENT', payload: TWO_CHAPTERS });
+    h.dispatch({ type: 'CHANGE_CHAPTER', index: 0 });
+    const part = h.api().localEditorContent;
+    const x = part.replace('original um', 'escrito X');
+    const y = part.replace('original um', 'escrito X e depois Y');
+
+    jest.useFakeTimers();
+    try {
+        act(() => { h.api().handleEditorChange(x); });
+        act(() => {
+            jest.advanceTimersByTime(800);  // o debounce do reducer dispara: UPDATE_CONTENT(X)
+            h.api().handleEditorChange(y);  // o report do canal chega antes da renderização
+        });
+    } finally { jest.useRealTimers(); }
+
+    expect(h.api().localEditorContent).toBe(y);
+    expect(h.api().getLatestHtmlContent()).toContain('escrito X e depois Y');
 });
