@@ -161,3 +161,10 @@ test('Reverter sem a alteração no registo: erro, nada para confirmar', async (
     expect(c.state().pendingRevert).toBeNull();
     expect(c.state().error).toContain('Não encontrei');
 });
+
+test('pergunta com [[opcao:…]]: as opções saem do texto e viram botões que enviam o próprio texto', async () => {
+    const { c } = setup([text('Queres tirar só as classes ou também o estilo?\n\n[[opcao:Só as classes]]\n[[opcao: Também o estilo ]]')]);
+    await c.send('limpa os títulos', null);
+    expect(c.state().lines.at(-1)!.text).toBe('Queres tirar só as classes ou também o estilo?');
+    expect(c.state().suggestions).toEqual([{ label: 'Só as classes', prompt: 'Só as classes' }, { label: 'Também o estilo', prompt: 'Também o estilo' }]);
+});

@@ -64,8 +64,19 @@ export async function runAgent(opts: {
         catch (e) { return { content: `a ferramenta ${tool.name} falhou: ${e instanceof Error ? e.message : String(e)}`, is_error: true }; }
     };
 
-    const { messages: out, text } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, execute, stepLabel });
-    return { messages: out, text, proposal, report, revert, suggestions };
+    const { messages: out, text: raw } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, execute, stepLabel });
+    const { text, choices } = takeChoices(raw);
+    // As opções da pergunta vêm primeiro: é a elas que o utilizador está a responder.
+    const offered = choices.map((c) => ({ label: c, prompt: c }));
+    return { messages: out, text, proposal, report, revert, suggestions: [...offered, ...suggestions.filter((s) => !choices.includes(s.label))] };
+}
+
+const CHOICE = /\[\[opcao:\s*([^\]\n]{1,80}?)\s*\]\]/g;
+
+/** O modelo acaba uma pergunta com `[[opcao:…]]` por opção: saem do texto e viram botões (que enviam o próprio texto). */
+export function takeChoices(text: string): { text: string; choices: string[] } {
+    const choices = [...new Set([...text.matchAll(CHOICE)].map((m) => m[1]))].slice(0, 4);
+    return { text: text.replace(CHOICE, '').replace(/\n{3,}/g, '\n\n').trim(), choices };
 }
 
 /**
