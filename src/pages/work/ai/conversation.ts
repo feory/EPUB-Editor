@@ -9,6 +9,7 @@ import { aiErrorMessage } from './aiError';
 import { compactHistory, type StoredChat } from './chatStore';
 import { surveyBook } from '../../../utils/book-survey';
 import { changeAction } from './tools/revertChange';
+import type { Proposal } from './tools/aiTool';
 
 export interface AiLine { role: 'user' | 'assistant'; text: string }
 
@@ -19,6 +20,8 @@ export interface ConversationState {
     report: string | null;
     /** A alteração que o utilizador tem de confirmar reverter (ou repor). */
     pendingRevert: AiChange | null;
+    /** Versões gravadas pela última proposta aplicada: o painel mostra Reverter ao lado da confirmação. */
+    lastApplied: { htmlFile?: string; cssFile?: string } | null;
     /** Botões do passo seguinte, até ao pedido seguinte. */
     suggestions: AgentResult['suggestions'];
     busy: boolean;
@@ -27,9 +30,24 @@ export interface ConversationState {
     error: string;
 }
 
+/** "✔ Aplicado: 42 blocos em 5 capítulos, 1 estilo novo." — o que a proposta mudou, para ficar na conversa. */
+export function appliedLine(p: Proposal): string {
+    const n = (k: number, one: string, many: string) => `${k} ${k === 1 ? one : many}`;
+    const blocks = p.reports.reduce((t, r) => t + r.changed, 0);
+    const chapters = new Set(p.reports.flatMap((r) => (r.changed > 0 ? r.chapters : []))).size;
+    const parts = [
+        ...(blocks ? [`${n(blocks, 'bloco', 'blocos')} em ${n(chapters, 'capítulo', 'capítulos')}`] : []),
+        ...p.opResults.filter((o) => o.changed).map((o) => o.label),
+        ...(p.styles.length ? [n(p.styles.length, 'estilo novo', 'estilos novos')] : []),
+        ...(p.edits.length ? [n(p.edits.length, 'estilo alterado', 'estilos alterados')] : []),
+        ...(p.removals.length ? [n(p.removals.length, 'estilo apagado', 'estilos apagados')] : []),
+    ];
+    return `✔ Aplicado${parts.length ? `: ${parts.join(', ')}` : ''}.`;
+}
+
 const LOST_PROPOSAL = 'A proposta que estava por aplicar perdeu-se ao recarregar a página; nada foi alterado. Pede de novo se a quiseres.';
 const note = (text: string): AgentMessage => ({ role: 'user', content: `[Sistema: ${text}]` });
-const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, suggestions: [], busy: false, step: '', error: '' };
+const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, lastApplied: null, suggestions: [], busy: false, step: '', error: '' };
 
 export function createConversation({ workspace, chat, stored, save }: {
     workspace: AiWorkspace;
@@ -66,7 +84,7 @@ export function createConversation({ workspace, chat, stored, save }: {
         const mine = epoch;
         const abort = controller = new AbortController();
         say('user', request);
-        set({ proposal: null, pendingRevert: null, suggestions: [], error: '', busy: true });
+        set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true });
         try {
             const asked = block ? blockContext(workspace.parts(), block) + request : request;
             // O resumo vai em CADA pedido (o histórico guarda só o texto, sem resultados de ferramentas): poupa ao modelo o passo
@@ -101,7 +119,11 @@ export function createConversation({ workspace, chat, stored, save }: {
         try {
             const result = await workspace.apply(proposal, request, summarizeProposal(proposal));
             if (mine !== epoch) return;
-            if (result.status === 'applied') { history = [...history, appliedNote(proposal)]; set({ proposal: null }); return; }
+            if (result.status === 'applied') {
+                history = [...history, appliedNote(proposal)];
+                set({ lines: [...state.lines, { role: 'assistant', text: appliedLine(proposal) }], proposal: null, lastApplied: result.snapshots });
+                return;
+            }
             const why = result.status === 'invalid' ? `Não foi aplicado: ${result.errors.join('; ')}` : 'Nada mudou: o livro já está assim.';
             history = [...history, note(`o utilizador carregou em Aplicar, mas a proposta NÃO foi aplicada. ${why} Nada foi alterado no livro.`)];
             set({ proposal: null, error: why });
@@ -122,13 +144,22 @@ export function createConversation({ workspace, chat, stored, save }: {
             ? `o utilizador REVERTEU a alteração "${change.request}". O livro e os estilos voltaram ao estado anterior a ela.`
             : `o utilizador REPÔS a alteração "${change.request}": volta a estar aplicada.`)];
         say('assistant', reverting ? 'Alteração revertida.' : 'Alteração reposta.');
-        set({ busy: false, pendingRevert: null, proposal: null }); // uma proposta calculada antes já não vale
+        set({ busy: false, pendingRevert: null, proposal: null, lastApplied: null }); // uma proposta calculada antes já não vale
+    }
+
+    /** Reverter a proposta acabada de aplicar: abre o mesmo cartão Confirmar que o revert_change. */
+    async function revertLast(): Promise<void> {
+        const snap = state.lastApplied;
+        if (!snap || state.busy) return;
+        const change = (await workspace.changes()).find((c) => (snap.htmlFile && c.htmlFile === snap.htmlFile) || (snap.cssFile && c.cssFile === snap.cssFile));
+        if (!change || changeAction(change) !== 'reverter') { set({ lastApplied: null, error: 'Não encontrei esta alteração no registo para a reverter.' }); return; }
+        set({ pendingRevert: change, lastApplied: null });
     }
 
     return {
         state: () => state,
         subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-        send, apply, confirmRevert,
+        send, apply, confirmRevert, revertLast,
         cancelRevert: () => set({ pendingRevert: null }),
         /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
         stop: () => controller?.abort(),

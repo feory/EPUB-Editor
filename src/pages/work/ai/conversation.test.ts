@@ -138,3 +138,26 @@ test('cada pedido leva o resumo do livro (sem o passo do survey_book), mas o his
     expect(last.endsWith('segundo')).toBe(true);
     expect(saved().history.map((m) => String(m.content))).toEqual(['primeiro', 'um', 'segundo', 'dois']);
 });
+
+test('aplicar: confirmação na conversa e Reverter abre o Confirmar dessa alteração', async () => {
+    const change = { id: 'c1', at: '2026-12-05T10:00:00Z', by: 'eu', request: 'x', lines: [], htmlFile: 'content_1.html' };
+    const { c } = setup(proposing(), {
+        apply: async () => ({ status: 'applied', snapshots: { htmlFile: 'content_1.html' } }),
+        changes: async () => [{ ...change, id: 'outra', htmlFile: 'content_0.html' }, change],
+    });
+    await c.send('x', null);
+    await c.apply();
+    expect(c.state().lines.at(-1)!.text).toBe('✔ Aplicado: 1 bloco em 1 capítulo.');
+    await c.revertLast();
+    expect(c.state().pendingRevert?.id).toBe('c1');
+    expect(c.state().lastApplied).toBeNull();
+});
+
+test('Reverter sem a alteração no registo: erro, nada para confirmar', async () => {
+    const { c } = setup(proposing(), { apply: async () => ({ status: 'applied', snapshots: { htmlFile: 'content_9.html' } }) });
+    await c.send('x', null);
+    await c.apply();
+    await c.revertLast();
+    expect(c.state().pendingRevert).toBeNull();
+    expect(c.state().error).toContain('Não encontrei');
+});

@@ -33,6 +33,6 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
         return { before, after: applyStylePlan(before, proposal.styles, proposal.edits, proposal.removals).css };
     }, [state.proposal, workspace]); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const { apply, stop, discard, renameStyle, confirmRevert, cancelRevert, reset } = conversation;
-    return { ...state, previewCss, scoped, send, stop, apply, discard, renameStyle, confirmRevert, cancelRevert, reset };
+    const { apply, stop, discard, renameStyle, confirmRevert, cancelRevert, revertLast, reset } = conversation;
+    return { ...state, previewCss, scoped, send, stop, apply, discard, renameStyle, confirmRevert, cancelRevert, revertLast, reset };
 }
