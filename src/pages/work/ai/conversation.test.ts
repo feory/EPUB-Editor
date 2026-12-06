@@ -217,5 +217,19 @@ test('a lista de verificação vai para a conversa como cartão, por baixo da fr
     const last = c.state().lines.at(-1)!;
     expect(last.text).toBe('Falta a capa.');
     expect(last.card?.kind).toBe('checklist');
-    expect(last.card?.items.find((i) => i.item === 'Capa')?.estado).toBe('falta');
+    expect(last.card?.kind === 'checklist' && last.card.items.find((i) => i.item === 'Capa')?.estado).toBe('falta');
+});
+
+test('botão com ferramenta direta: cartão e frase sem chamar o modelo; o histórico fica com o cartão em texto para as perguntas seguintes', async () => {
+    const facts = { metadata: { title: 'T', author: 'A', language: 'pt', ebook_isbn: '1' }, hasCover: false, images: { total: 0, withoutAlt: 0 }, indice: { exists: false, linked: 0, linkable: 0 }, pageMarkers: 0 };
+    const { c, sent, saved } = setup([text('resposta')], { publicationFacts: async () => facts, validate: async () => null });
+    expect(await c.direct('O livro está pronto para exportar?', 'check_publication')).toBe(true);
+    expect(sent.length).toBe(0); // nenhuma chamada ao modelo
+    const last = c.state().lines.at(-1)!;
+    expect(last.text).toContain('Ainda não está pronto');
+    expect(last.card?.kind).toBe('checklist');
+    expect(saved().history.map((m) => m.role)).toEqual(['user', 'assistant']);
+    expect(String(saved().history[1].content)).toContain('✘ Capa');
+    await c.send('e a capa?', null);
+    expect(JSON.stringify(sent[0])).toContain('✘ Capa'); // o modelo vê o cartão
 });

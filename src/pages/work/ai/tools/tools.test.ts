@@ -18,7 +18,8 @@ import { searchDocsTool, searchDocs } from './searchDocs';
 import type { PdfStyles } from '../../../../services/page-list/pdf-styles';
 import { AI_TOOLS } from './index';
 import { TOOL_SPECS } from '../../../../../shared/ai-contract.js';
-import type { Card, Proposal, Suggestion, ToolContext } from './aiTool';
+import type { Proposal, Suggestion, ToolContext } from './aiTool';
+import type { Card } from '../cards';
 import type { ValidationDigest, ValidationKind } from '../../../../utils/validation-digest';
 
 const chapter = (title: string, body: string) => `<p class="chapter-break-h1" data-title="${title}"></p><h1>${title}</h1>${body}`;
@@ -89,7 +90,7 @@ test('check_publication: sem dados do livro é erro; com dados junta factos e va
     const facts = { metadata: { title: 'T', author: 'A', language: 'pt', ebook_isbn: '1' }, hasCover: false, images: { total: 0, withoutAlt: 0 }, indice: { exists: false, linked: 0, linkable: 0 }, pageMarkers: 0 };
     const { ctx, card } = setup([], { publicationFacts: async () => facts, validate: async () => digest(0) });
     const items = JSON.parse((await checkPublicationTool.run({}, ctx)).content).itens as { item: string; estado: string }[];
-    expect(card()).toEqual({ kind: 'checklist', items: items as Card['items'] }); // o painel desenha a lista: o modelo só diz uma frase
+    expect(card()).toEqual({ kind: 'checklist', items: items as Extract<Card, { kind: 'checklist' }>['items'] }); // o painel desenha a lista: o modelo só diz uma frase
     expect(items.find((i) => i.item === 'Capa')?.estado).toBe('falta');
     expect(items.filter((i) => ['Links', 'EPUBCheck'].includes(i.item)).every((i) => i.estado === 'ok')).toBe(true);
 });
@@ -314,4 +315,21 @@ test('revert_change: sem id lista; com id só oferece a confirmação, nunca rev
     await revertChangeTool.run({ id: 'a' }, ctx);
     expect(offered).toEqual(['a']);
     expect(workspace.calls).toEqual([]);
+});
+
+test('run_validation, find_text e build_report entregam o cartão que o painel desenha', async () => {
+    const a = setup([], { validate: async (k: string) => (k === 'links' ? { source: 'Links', valid: false, omittedGroups: 0, groups: [{ rule: 'broken-url', severity: 'aviso', count: 2, description: 'URL com espaços: em Validações → Links', files: [], examples: [] }] } : digest(0)) });
+    await runValidationTool.run({ type: 'all' }, a.ctx);
+    const v = a.card();
+    expect(v?.kind === 'validations' && v.results.find((r) => r.name === 'Links')).toMatchObject({ ok: false, problems: 2, groups: [{ rule: 'broken-url', count: 2, brief: 'URL com espaços' }] });
+
+    const f = setup([chapter('Um', '<p>a Senhora Luísa chegou</p><p>outra</p>')]);
+    findTextTool.run({ query: 'senhora luísa' }, f.ctx);
+    const m = f.card();
+    expect(m?.kind === 'matches' && m.total).toBe(1);
+    expect(m?.kind === 'matches' && m.hits[0]).toMatchObject({ capitulo: 0, excerto: 'a Senhora Luísa chegou' });
+
+    const r = setup([chapter('Um', '<p>a</p>')]);
+    await buildReportTool.run({}, r.ctx);
+    expect(r.card()?.kind).toBe('counts');
 });

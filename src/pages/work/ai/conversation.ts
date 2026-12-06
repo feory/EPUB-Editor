@@ -1,7 +1,7 @@
 // A conversa com o assistente, sem React nem rede: as linhas que se mostram, as mensagens da API, a proposta (ou a reversão) à
 // espera do utilizador e o que o modelo tem de saber depois de cada decisão. useAiAssistant só a liga ao React. A regra que
 // importa: o modelo nunca ouve que algo aconteceu se não aconteceu.
-import { runAgent, appliedNote, discardedNote, renameProposalStyle, summarizeProposal, type AgentMessage, type AgentResult, type ChatResponse } from './aiAgent';
+import { stepLabel, runAgent, appliedNote, discardedNote, renameProposalStyle, summarizeProposal, type AgentMessage, type AgentResult, type ChatResponse } from './aiAgent';
 import { blockContext, type SelectedBlocks } from './aiSelection';
 import type { AiWorkspace } from './aiWorkspace';
 import type { AiChange } from '../../../api/ebooks-api';
@@ -9,7 +9,9 @@ import { aiErrorMessage } from './aiError';
 import { compactHistory, type StoredChat } from './chatStore';
 import { surveyBook } from '../../../utils/book-survey';
 import { changeAction } from './tools/revertChange';
-import type { Card, Proposal } from './tools/aiTool';
+import type { Proposal } from './tools/aiTool';
+import type { Card } from './cards';
+import { runDirect, type DirectTool } from './directRun';
 
 export interface AiLine { role: 'user' | 'assistant'; text: string; /** Cartão desenhado pelo editor por baixo do texto (só nas respostas). */ card?: Card }
 
@@ -123,6 +125,26 @@ export function createConversation({ workspace, chat, stored, save }: {
         } finally { if (mine === epoch) { controller = null; set({ step: '', draft: '', busy: false }); } }
     }
 
+    /** Corre a ferramenta no editor e mostra o cartão, sem o modelo (botões do painel). O modelo vê o pedido e o cartão em texto no histórico. */
+    async function direct(ask: string, tool: DirectTool): Promise<boolean> {
+        if (state.busy) return false;
+        const mine = epoch;
+        request = ask;
+        say('user', ask);
+        set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true, step: stepLabel(tool) });
+        try {
+            const r = await runDirect(tool, workspace);
+            if (mine !== epoch) return true;
+            history = compactHistory([...history, { role: 'user', content: ask }, { role: 'assistant', content: r.note }]);
+            set({ lines: [...state.lines, { role: 'assistant', text: r.text, ...(r.card && { card: r.card }) }], suggestions: r.suggestions, report: r.report ?? state.report });
+            return true;
+        } catch (e) {
+            if (mine !== epoch) return true;
+            set({ error: aiErrorMessage(e) });
+            return false;
+        } finally { if (mine === epoch) set({ step: '', busy: false }); }
+    }
+
     async function apply(): Promise<void> {
         const { proposal } = state;
         if (!proposal || state.busy) return;
@@ -171,7 +193,7 @@ export function createConversation({ workspace, chat, stored, save }: {
     return {
         state: () => state,
         subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-        send, apply, confirmRevert, revertLast,
+        send, direct, apply, confirmRevert, revertLast,
         cancelRevert: () => set({ pendingRevert: null }),
         /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
         stop: () => controller?.abort(),

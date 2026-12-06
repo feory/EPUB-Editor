@@ -1,12 +1,13 @@
-import { buildBookReport } from '../bookReport';
+import { buildBookReport, reportCard } from '../bookReport';
 import type { AiTool } from './aiTool';
 
 /** "Prepara um relatório com todas as falhas": junta as verificações num texto que a interface oferece para abrir como página. Só lê o livro; demora (corre as validações). */
 export const buildReportTool: AiTool = {
     name: 'build_report',
-    async run(_input, { workspace, deliver }) {
+    async run(_input, { workspace, deliver, card }) {
         const report = await buildBookReport(workspace);
         deliver(report.text);
+        card(reportCard(report));
         return { content: JSON.stringify({
             pronto: true,
             falhasPorSecao: report.counts,

@@ -9,6 +9,7 @@ import { textSuspects } from '../../../services/page-list/pdf-text-suspects';
 import { buildChecklist } from './publicationChecklist';
 import { WHY } from './tools/checkPageList';
 import type { AiWorkspace } from './aiWorkspace';
+import type { Card } from './cards';
 
 export interface ReportCounts { publicacao: number; listaDePaginas: number; estilos: number; figuras: number; textoPdf: number; validacoes: number }
 export interface BookReport { text: string; counts: ReportCounts; /** Secções que não se puderam fazer (sem PDF, validação falhou…). */ skipped: string[] }
@@ -27,6 +28,10 @@ function groupBy<T>(items: T[], key: (t: T) => string): [string, T[]][] {
     for (const it of items) (map.get(key(it)) ?? map.set(key(it), []).get(key(it))!).push(it);
     return [...map];
 }
+
+const COUNT_LABELS: Record<keyof ReportCounts, string> = { publicacao: 'Publicação', listaDePaginas: 'Lista de páginas', estilos: 'Estilos', figuras: 'Figuras', textoPdf: 'Texto do PDF', validacoes: 'Validações' };
+/** As falhas por secção, para o cartão do painel (e a frase do botão). */
+export const reportCard = (r: BookReport): Card => ({ kind: 'counts', rows: (Object.keys(COUNT_LABELS) as (keyof ReportCounts)[]).map((k) => ({ label: COUNT_LABELS[k], n: r.counts[k] })), skipped: r.skipped });
 
 export async function buildBookReport(workspace: AiWorkspace, now = new Date()): Promise<BookReport> {
     const counts: ReportCounts = { publicacao: 0, listaDePaginas: 0, estilos: 0, figuras: 0, textoPdf: 0, validacoes: 0 };

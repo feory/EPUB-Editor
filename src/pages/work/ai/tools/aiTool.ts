@@ -7,16 +7,13 @@ import type { AiWorkspace } from '../aiWorkspace';
 import type { RuleBlock } from '../aiSelection';
 import type { BookOp, OpResult } from '../aiPlan';
 import type { AiChange } from '../../../../api/ebooks-api';
-import type { ChecklistItem } from '../publicationChecklist';
+import type { Card } from '../cards';
 
 /** A proposta do modelo: o que mudaria no livro, simulado; só se aplica quando o utilizador carrega em Aplicar. */
 export interface Proposal { styles: PlannedStyle[]; edits: PlannedEdit[]; /** Estilos do utilizador a apagar. */ removals: string[]; rules: BookRule[]; ops: BookOp[]; opResults: OpResult[]; reports: RuleReport[] }
 
 /** Um passo seguinte que o painel oferece como botão: `prompt` é o pedido que se envia ao carregar. */
 export interface Suggestion { label: string; prompt: string; /** Propõe alterações ao livro: desativado em modo leitura. */ edits?: true }
-
-/** O que o painel desenha por baixo da resposta, a partir dos dados da ferramenta (o modelo só diz uma frase em cima). */
-export type Card = { kind: 'checklist'; items: ChecklistItem[] };
 
 export interface ToolResult { content: string; is_error?: true }
 

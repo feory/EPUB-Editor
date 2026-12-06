@@ -3,7 +3,7 @@ import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import { takeChoices } from '../ai/aiAgent';
 import { STARTERS } from '../ai/starters';
-import type { Card } from '../ai/tools/aiTool';
+import type { Card } from '../ai/cards';
 import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
@@ -34,11 +34,14 @@ const inline = (text: string, go?: (chapter: number, block?: number) => void, ti
 const STATE_ICON = { ok: '✔', falta: '✘', aviso: '⚠', info: 'ℹ' } as const;
 const STATE_TONE = { ok: 'text-emerald-600', falta: 'text-rose-600', aviso: 'text-amber-600', info: 'text-slate-400' } as const;
 
+const OK = <span className="text-emerald-600 w-4 shrink-0 text-center font-bold" aria-label="ok">✔</span>;
+const BAD = <span className="text-rose-600 w-4 shrink-0 text-center font-bold" aria-label="problemas">✘</span>;
+
 /** O resultado de uma ferramenta desenhado pelo editor (o modelo só escreve a frase em cima): uma linha por item, com o sítio onde se resolve. */
 const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode }> = ({ card, render }) => (
-    <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2">
-        {card.items.map((i) => (
-            <li key={i.item} className="flex gap-2 text-xs">
+    <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2 text-xs">
+        {card.kind === 'checklist' && card.items.map((i) => (
+            <li key={i.item} className="flex gap-2">
                 <span className={`${STATE_TONE[i.estado]} w-4 shrink-0 text-center font-bold`} aria-label={i.estado}>{STATE_ICON[i.estado]}</span>
                 <span className="min-w-0">
                     <span className="font-semibold">{i.item}</span>
@@ -47,6 +50,28 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
                 </span>
             </li>
         ))}
+        {card.kind === 'validations' && card.results.map((r) => (
+            <li key={r.name} className="flex gap-2">
+                {r.ok ? OK : BAD}
+                <span className="min-w-0">
+                    <span className="font-semibold">{r.name}</span>
+                    <span className="text-slate-600"> — {r.error ?? (r.ok ? 'sem problemas' : `${r.problems} ${r.problems === 1 ? 'problema' : 'problemas'}`)}</span>
+                    {r.groups.map((g) => <span key={g.rule + g.severity} className="block text-slate-500"><code>{g.rule}</code> ({g.count}) — {g.brief}</span>)}
+                </span>
+            </li>
+        ))}
+        {card.kind === 'counts' && card.rows.map((r) => (
+            <li key={r.label} className="flex gap-2">{r.n ? BAD : OK}<span><span className="font-semibold">{r.label}</span><span className="text-slate-600"> — {r.n ? `${r.n} ${r.n === 1 ? 'falha' : 'falhas'}` : 'sem falhas'}</span></span></li>
+        ))}
+        {card.kind === 'counts' && card.skipped.length > 0 && <li className="text-slate-500">Não se fez: {card.skipped.join(', ')}.</li>}
+        {card.kind === 'matches' && (card.hits.length === 0
+            ? <li className="text-slate-500">Sem resultados para «{card.query}».</li>
+            : <>
+                {card.hits.map((h) => (
+                    <li key={`${h.capitulo}.${h.bloco}`} className="min-w-0">{render(`[[cap:${h.capitulo},bloco:${h.bloco}]]`)}<span className="text-slate-600">{h.excerto}</span></li>
+                ))}
+                {card.total > card.hits.length && <li className="text-slate-500">Mostrados {card.hits.length} de {card.total} blocos.</li>}
+            </>)}
     </ul>
 );
 
@@ -157,7 +182,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 {!ai.busy && !ai.proposal && options.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                         {options.map((s) => (
-                            <button key={s.label} onClick={() => void ai.send(s.prompt)} disabled={readOnly && s.edits}
+                            <button key={s.label} onClick={() => void ('tool' in s && s.tool ? ai.direct(s.prompt, s.tool) : ai.send(s.prompt))} disabled={readOnly && s.edits}
                                 className="px-3 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold disabled:opacity-50">{s.label}</button>
                         ))}
                     </div>

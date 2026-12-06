@@ -16,7 +16,7 @@ const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
  */
 export const findTextTool: AiTool = {
     name: 'find_text',
-    run(input, { workspace }) {
+    run(input, { workspace, card }) {
         const query = squash(String(input.query ?? ''));
         if (query.length < MIN_QUERY || query.length > MAX_QUERY) return { content: `query tem de ter entre ${MIN_QUERY} e ${MAX_QUERY} caracteres`, is_error: true };
         const only = Array.isArray(input.chapters) ? new Set(input.chapters.filter((n): n is number => Number.isInteger(n))) : null;
@@ -50,9 +50,10 @@ export const findTextTool: AiTool = {
                 });
             });
         });
+        card({ kind: 'matches', query, total, hits: hits.map((h) => ({ capitulo: h.capitulo, bloco: h.bloco, titulo: h.titulo, excerto: h.excerto })) });
         return { content: JSON.stringify({
             procura: query, blocosEncontrados: total, mostrados: hits.length, resultados: hits,
-            nota: 'só blocos de topo (parágrafos, títulos, listas, caixas…); "bloco" é a posição no capítulo e "capitulo" o índice do survey_book. "comecaPor": o bloco começa pelo texto, por isso select.startsWith o apanha (2–120 caracteres).',
+            nota: 'a interface mostra os resultados em cartão, com um botão para cada bloco: não copies os excertos; diz quantos há e se há mais. Só blocos de topo (parágrafos, títulos, listas, caixas…); "bloco" é a posição no capítulo e "capitulo" o índice do survey_book. "comecaPor": o bloco começa pelo texto, por isso select.startsWith o apanha (2–120 caracteres).',
         }) };
     },
 };
