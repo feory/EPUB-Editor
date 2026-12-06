@@ -9,9 +9,9 @@ import { aiErrorMessage } from './aiError';
 import { compactHistory, type StoredChat } from './chatStore';
 import { surveyBook } from '../../../utils/book-survey';
 import { changeAction } from './tools/revertChange';
-import type { Proposal } from './tools/aiTool';
+import type { Card, Proposal } from './tools/aiTool';
 
-export interface AiLine { role: 'user' | 'assistant'; text: string }
+export interface AiLine { role: 'user' | 'assistant'; text: string; /** Cartão desenhado pelo editor por baixo do texto (só nas respostas). */ card?: Card }
 
 export interface ConversationState {
     lines: AiLine[];
@@ -111,7 +111,7 @@ export function createConversation({ workspace, chat, stored, save }: {
             result.messages[base.length] = { role: 'user', content: fresh ? survey + asked : asked };
             history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
             set({
-                lines: [...state.lines, { role: 'assistant', text: result.text || '(sem resposta)' }],
+                lines: [...state.lines, { role: 'assistant', text: result.text || (result.card ? '' : '(sem resposta)'), ...(result.card && { card: result.card }) }],
                 proposal: result.proposal, pendingRevert: result.revert, suggestions: result.suggestions, report: result.report ?? state.report,
             });
             return true;

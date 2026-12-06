@@ -3,6 +3,7 @@ import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import { takeChoices } from '../ai/aiAgent';
 import { STARTERS } from '../ai/starters';
+import type { Card } from '../ai/tools/aiTool';
 import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
@@ -29,6 +30,25 @@ const inline = (text: string, go?: (chapter: number, block?: number) => void, ti
             ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter] ?? undefined} className={LINK_BTN}>
                 Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${titles[piece.chapter].replace(/^\[hidden\]/, '').slice(0, 24)}` : ''} ▸</button>]
             : [<button key={`l${k}`} onClick={() => goPdf?.(piece)} title="Abrir o PDF nesta página" className={LINK_BTN}>p. {'pdf' in piece ? piece.pdf : piece.folio} ▸</button>]);
+
+const STATE_ICON = { ok: '✔', falta: '✘', aviso: '⚠', info: 'ℹ' } as const;
+const STATE_TONE = { ok: 'text-emerald-600', falta: 'text-rose-600', aviso: 'text-amber-600', info: 'text-slate-400' } as const;
+
+/** O resultado de uma ferramenta desenhado pelo editor (o modelo só escreve a frase em cima): uma linha por item, com o sítio onde se resolve. */
+const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode }> = ({ card, render }) => (
+    <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2">
+        {card.items.map((i) => (
+            <li key={i.item} className="flex gap-2 text-xs">
+                <span className={`${STATE_TONE[i.estado]} w-4 shrink-0 text-center font-bold`} aria-label={i.estado}>{STATE_ICON[i.estado]}</span>
+                <span className="min-w-0">
+                    <span className="font-semibold">{i.item}</span>
+                    {i.detalhe && <span className="text-slate-600"> — {i.detalhe}</span>}
+                    {i.resolver && <span className="block text-slate-500">{render(i.resolver)}</span>}
+                </span>
+            </li>
+        ))}
+    </ul>
+);
 
 /** Estilo novo da proposta, com o nome editável (a classe troca-se em todo o lado onde a proposta a usa). */
 const NewStyleRow: React.FC<{ cls: string; body: string; onRename: (name: string) => string | null; disabled: boolean }> = ({ cls, body, onRename, disabled }) => {
@@ -124,7 +144,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                     <p className="text-text-muted">O que posso ajudar?</p>
                 )}
                 {ai.lines.map((l, i) => (
-                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>
+                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} />}</>}</div>
                 ))}
                 {ai.busy && streaming && <div className="self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap">{inline(streaming, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>}
                 {ai.lastApplied && !ai.busy && (

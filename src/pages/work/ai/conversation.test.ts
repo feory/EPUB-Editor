@@ -209,3 +209,13 @@ test('resumo do livro: depois de recarregar, se o histórico guardado já traz o
     expect(surveyCount(sent[0])).toBe(1);
     expect(String(sent[0].at(-1)!.content)).toContain('não mudou');
 });
+
+test('a lista de verificação vai para a conversa como cartão, por baixo da frase do modelo', async () => {
+    const facts = { metadata: { title: 'T', author: 'A', language: 'pt', ebook_isbn: '1' }, hasCover: false, images: { total: 0, withoutAlt: 0 }, indice: { exists: false, linked: 0, linkable: 0 }, pageMarkers: 0 };
+    const { c } = setup([tool('check_publication'), text('Falta a capa.')], { publicationFacts: async () => facts, validate: async () => null });
+    await c.send('está pronto?', null);
+    const last = c.state().lines.at(-1)!;
+    expect(last.text).toBe('Falta a capa.');
+    expect(last.card?.kind).toBe('checklist');
+    expect(last.card?.items.find((i) => i.item === 'Capa')?.estado).toBe('falta');
+});

@@ -18,7 +18,7 @@ import { searchDocsTool, searchDocs } from './searchDocs';
 import type { PdfStyles } from '../../../../services/page-list/pdf-styles';
 import { AI_TOOLS } from './index';
 import { TOOL_SPECS } from '../../../../../shared/ai-contract.js';
-import type { Proposal, Suggestion, ToolContext } from './aiTool';
+import type { Card, Proposal, Suggestion, ToolContext } from './aiTool';
 import type { ValidationDigest, ValidationKind } from '../../../../utils/validation-digest';
 
 const chapter = (title: string, body: string) => `<p class="chapter-break-h1" data-title="${title}"></p><h1>${title}</h1>${body}`;
@@ -26,9 +26,10 @@ const digest = (n: number): ValidationDigest => ({ source: 's', valid: !n, group
 const setup = (parts: string[] = [], over = {}, scope: ToolContext['scope'] = null, css = '') => {
     let proposal: Proposal | null = null;
     let report: string | null = null;
+    let card: Card | null = null;
     const suggestions: Suggestion[] = [];
-    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, suggest: (s) => { suggestions.push(s); } };
-    return { ctx, proposal: () => proposal, report: () => report, suggestions };
+    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); } };
+    return { ctx, proposal: () => proposal, report: () => report, card: () => card, suggestions };
 };
 
 test('o registo tem uma ferramenta por nome', () => {
@@ -86,8 +87,9 @@ test('run_validation: se nenhuma correu (modo leitura) é erro para o modelo exp
 test('check_publication: sem dados do livro é erro; com dados junta factos e validações', async () => {
     expect((await checkPublicationTool.run({}, setup().ctx)).is_error).toBe(true);
     const facts = { metadata: { title: 'T', author: 'A', language: 'pt', ebook_isbn: '1' }, hasCover: false, images: { total: 0, withoutAlt: 0 }, indice: { exists: false, linked: 0, linkable: 0 }, pageMarkers: 0 };
-    const { ctx } = setup([], { publicationFacts: async () => facts, validate: async () => digest(0) });
+    const { ctx, card } = setup([], { publicationFacts: async () => facts, validate: async () => digest(0) });
     const items = JSON.parse((await checkPublicationTool.run({}, ctx)).content).itens as { item: string; estado: string }[];
+    expect(card()).toEqual({ kind: 'checklist', items: items as Card['items'] }); // o painel desenha a lista: o modelo só diz uma frase
     expect(items.find((i) => i.item === 'Capa')?.estado).toBe('falta');
     expect(items.filter((i) => ['Links', 'EPUBCheck'].includes(i.item)).every((i) => i.estado === 'ok')).toBe(true);
 });

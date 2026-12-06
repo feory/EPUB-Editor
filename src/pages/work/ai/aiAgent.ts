@@ -6,7 +6,7 @@ import type { AiChange } from '../../../api/ebooks-api';
 import type { RuleBlock } from './aiSelection';
 import { runPlan } from './aiPlan';
 import { AI_TOOLS } from './tools';
-import type { Proposal, Suggestion, ToolContext, ToolResult } from './tools/aiTool';
+import type { Card, Proposal, Suggestion, ToolContext, ToolResult } from './tools/aiTool';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
 import { EDITOR_CLASSES } from '../../../utils/editor-classes';
 import { classesForRules } from '../../../utils/book-styles';
@@ -26,6 +26,8 @@ export interface AgentResult {
     revert: AiChange | null;
     /** Passos seguintes que as ferramentas ofereceram (botões no painel), sem repetidos. */
     suggestions: Suggestion[];
+    /** O cartão que a última ferramenta pediu para mostrar (null = nenhum). */
+    card: Card | null;
 }
 
 const MAX_TURNS = 8;
@@ -56,8 +58,9 @@ export async function runAgent(opts: {
     let report: string | null = null;
     let revert: AiChange | null = null;
     const suggestions: Suggestion[] = [];
+    let card: Card | null = null;
     const ctx: ToolContext = {
-        workspace: opts.workspace, scope: opts.scope ?? null, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: (c) => { revert = c; },
+        workspace: opts.workspace, scope: opts.scope ?? null, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: (c) => { revert = c; }, card: (c) => { card = c; },
         suggest: (s) => { if (!suggestions.some((x) => x.label === s.label)) suggestions.push(s); },
     };
 
@@ -73,7 +76,7 @@ export async function runAgent(opts: {
     const { text, choices } = takeChoices(raw);
     // As opções da pergunta vêm primeiro: é a elas que o utilizador está a responder.
     const offered = choices.map((c) => ({ label: c, prompt: c }));
-    return { messages: out, text, proposal, report, revert, suggestions: [...offered, ...suggestions.filter((s) => !choices.includes(s.label))] };
+    return { messages: out, text, proposal, report, revert, card, suggestions: [...offered, ...suggestions.filter((s) => !choices.includes(s.label))] };
 }
 
 const CHOICE = /\[\[opcao:\s*([^\]\n]{1,80}?)\s*\]\]/g;
