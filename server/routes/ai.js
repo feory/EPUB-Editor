@@ -162,6 +162,13 @@ function invalidMessages(messages) {
   return null;
 }
 
+/** O erro do fornecedor → o que se diz ao utilizador. 401/402/403 (chave inválida, sem saldo, modelo sem acesso) não são dele: manda-se ao administrador. */
+export function providerFailure(err) {
+  if (err?.status === 429) return { error: 'IA ocupada, tenta daqui a pouco', status: 429 };
+  if ([401, 402, 403].includes(err?.status)) return { error: 'IA indisponível: avisa o administrador (chave, saldo ou acesso ao modelo na OpenRouter).', status: 503 };
+  return { error: 'Erro da IA', status: 502 };
+}
+
 /** Resposta em SSE: `text` por cada pedaço de texto que o modelo escreve, e no fim `done` (a resposta completa, igual à sem stream) ou `error`.
  *  O cliente mostra o texto a aparecer; as ferramentas (tool_use) só chegam completas no `done`. */
 function streamChat(backend, request, record, answer) {
@@ -178,7 +185,7 @@ function streamChat(backend, request, record, answer) {
         send('done', answer(response));
       } catch (err) {
         if (!request.signal?.aborted) console.error('[ai]', err?.status ?? '', err?.message);
-        send('error', err?.status === 429 ? { error: 'IA ocupada, tenta daqui a pouco', status: 429 } : { error: 'Erro da IA', status: 502 });
+        send('error', providerFailure(err));
       } finally { clearInterval(heartbeat); try { controller.close(); } catch { /* idem */ } }
     },
     cancel() { clearInterval(heartbeat); },
@@ -214,7 +221,8 @@ export function makeChat(backendOrResolver, { system = SYSTEM, tools = TOOLS } =
       if (req.signal?.aborted) return fail('Pedido cancelado', 499); // o cliente já saiu: ninguém lê isto
       // Qualquer falha do fornecedor (erro HTTP com `.status`, rede, timeout): detalhe só no log, nunca para o cliente.
       console.error('[ai]', err?.status ?? '', err?.message);
-      return err?.status === 429 ? fail('IA ocupada, tenta daqui a pouco', 429) : fail('Erro da IA', 502);
+      const { error, status } = providerFailure(err);
+      return fail(error, status);
     }
   };
 }

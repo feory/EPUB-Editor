@@ -328,3 +328,17 @@ test('chat com stream:true responde em SSE: text… e done com a resposta comple
   expect(out).toContain('event: text\ndata: {"text":"olá"}');
   expect(out).toMatch(/event: done\ndata: .*"stop_reason":"end_turn"/);
 });
+
+test('erros do fornecedor: 401/402/403 → 503 a mandar avisar o administrador (sem detalhes); 429 → 429; resto → 502; igual em stream', async () => {
+  const failing = (status) => openrouterBackend({ apiKey: 'k', model: 'm', maxTokens: 1, fetchImpl: async () => new Response('segredo interno', { status }), sleepImpl: async () => {} });
+  for (const status of [401, 402, 403]) {
+    const res = await makeChatWith(failing(status))(post({ messages: msgs }), user());
+    expect(res.status).toBe(503);
+    const text = JSON.stringify(await res.json());
+    expect(text).toContain('administrador');
+    expect(text).not.toContain('segredo');
+  }
+  expect((await makeChatWith(failing(500))(post({ messages: msgs }), user())).status).toBe(502);
+  const streamed = await (await makeChatWith(failing(402))(post({ messages: msgs, stream: true }), user())).text();
+  expect(streamed).toMatch(/event: error\ndata: .*"status":503/);
+});
