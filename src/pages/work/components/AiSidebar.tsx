@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import { takeChoices } from '../ai/aiAgent';
+import { STARTERS } from '../ai/starters';
 import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
@@ -83,6 +84,8 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     }, [text]);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
     useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
+    // Painel vazio: o que o assistente sabe fazer; depois, os passos que as ferramentas oferecem
+    const options = ai.lines.length === 0 ? STARTERS : ai.suggestions;
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
     // Se o pedido não correu (erro, cancelado), o texto volta à caixa para não ter de se reescrever (sem pisar o que entretanto se escreveu).
     // O texto que chega aos bocados: sem as opções já completas ([[opcao:…]]) nem uma ligação [[…]] ainda a meio
@@ -131,9 +134,9 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 {ai.busy && <p className="text-text-muted flex items-center gap-2">{ai.step || 'A trabalhar…'} <button onClick={ai.stop} className="px-2 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Parar</button></p>}
                 {ai.error && <p className="text-rose-600">{ai.error}</p>}
 
-                {!ai.busy && !ai.proposal && ai.suggestions.length > 0 && (
+                {!ai.busy && !ai.proposal && options.length > 0 && (
                     <div className="flex flex-wrap gap-2">
-                        {ai.suggestions.map((s) => (
+                        {options.map((s) => (
                             <button key={s.label} onClick={() => void ai.send(s.prompt)} disabled={readOnly && s.edits}
                                 className="px-3 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold disabled:opacity-50">{s.label}</button>
                         ))}
