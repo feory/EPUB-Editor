@@ -7,7 +7,7 @@ import { useLive } from '../../../hooks/useLive';
 import type { useEbookWork } from '../useEbookWork';
 import type { AiWorkspace } from './aiWorkspace';
 import type { AiCssSide } from './aiPlan';
-import { shareInflight } from './shareInflight';
+import { shareInflight, memoBySignature } from './shareInflight';
 import type { ValidationKind } from '../../../utils/validation-digest';
 import { locateBlocks } from './aiSelection';
 import { collectFacts } from './publicationChecklist';
@@ -30,9 +30,16 @@ async function withPrintPdf<T>({ isbn, work }: { isbn: string | undefined; work:
 export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; work: Work; css: AiCssSide }): AiWorkspace {
     const live = useLive({ isbn, work, css });
     return useMemo<AiWorkspace>(() => {
-        // Duas ferramentas pedidas juntas (check_publication + run_validation "all") correm as mesmas validações: partilha-se a que está em curso
-        // (o EPUBCheck e o ACE constroem o EPUB e vão ao servidor). Acabada, apaga-se: pedir outra vez depois de uma correção volta a correr.
-        const validate = shareInflight((kind: ValidationKind) => (live.current.work.readOnly ? Promise.resolve(null) : live.current.work.runValidation(kind)));
+        // O EPUBCheck e o ACE constroem o EPUB e vão ao servidor (segundos): (1) duas ferramentas pedidas juntas (check_publication +
+        // run_validation "all") partilham a corrida em curso; (2) com o livro igual (texto, CSS e metadados) repete-se o último resultado, em vez
+        // de o relatório voltar a correr tudo. Depois de uma correção o livro muda e corre-se de novo.
+        const run = (kind: ValidationKind) => (live.current.work.readOnly ? Promise.resolve(null) : live.current.work.runValidation(kind));
+        const signature = (kind: ValidationKind) => {
+            if (kind !== 'epub' && kind !== 'accessibility') return null; // notas e links são locais e instantâneos
+            const { work, css } = live.current;
+            return `${work.getBookParts().join('\u0000')}\u0001${css.get()}\u0001${JSON.stringify(work.ebook)}`;
+        };
+        const validate = shareInflight(memoBySignature(run, signature));
         return {
             title: () => live.current.work.ebook?.title ?? '',
             parts: () => live.current.work.getBookParts(),

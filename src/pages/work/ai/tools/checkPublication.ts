@@ -8,8 +8,7 @@ export const checkPublicationTool: AiTool = {
     async run(_input, { workspace, suggest }) {
         const facts = await workspace.publicationFacts();
         if (!facts) return { content: 'Não foi possível ler os dados do livro.', is_error: true };
-        const validations: { kind: ValidationKind; digest: ValidationDigest | null }[] = [];
-        for (const kind of VALIDATION_ORDER) validations.push({ kind, digest: await workspace.validate(kind) });
+        const validations: { kind: ValidationKind; digest: ValidationDigest | null }[] = await Promise.all(VALIDATION_ORDER.map(async (kind) => ({ kind, digest: await workspace.validate(kind) })));
         const items = buildChecklist(facts, validations);
         if (items.some((i) => i.estado === 'falta' || i.estado === 'aviso')) suggest({ label: 'Relatório com todas as falhas', prompt: 'Prepara um relatório com todas as falhas do livro' });
         return { content: JSON.stringify({ itens: items, validacoesSemDetalhe: 'para o detalhe de uma validação com problemas chama run_validation com o seu type' }) };

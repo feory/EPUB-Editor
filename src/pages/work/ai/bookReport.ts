@@ -37,8 +37,7 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
 
     // Publicação: só o que falta ou avisa (o que está ok não é falha).
     const facts = await workspace.publicationFacts();
-    const validations: { kind: ValidationKind; digest: ValidationDigest | null }[] = [];
-    for (const kind of VALIDATION_ORDER) validations.push({ kind, digest: await workspace.validate(kind) });
+    const validations: { kind: ValidationKind; digest: ValidationDigest | null }[] = await Promise.all(VALIDATION_ORDER.map(async (kind) => ({ kind, digest: await workspace.validate(kind) })));
     if (facts) {
         const items = buildChecklist(facts, []).filter((i) => i.estado === 'falta' || i.estado === 'aviso');
         counts.publicacao = items.length;
