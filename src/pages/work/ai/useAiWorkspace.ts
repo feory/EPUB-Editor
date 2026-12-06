@@ -59,6 +59,7 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
                     void validate(kind).catch(() => {}).finally(() => quiet.delete(kind));
                 }
             },
+            hasPdf: async () => { try { return !!live.current.isbn && !!(await printPdfs.get(live.current.isbn)); } catch { return false; } },
             publicationFacts: async () => {
                 const { isbn, work } = live.current;
                 if (!isbn || work.readOnly) return null;

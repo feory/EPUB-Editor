@@ -21,6 +21,7 @@ export function memoryWorkspace({ parts = [], css = '' }: { parts?: string[]; cs
         restore: async (change) => { calls.push(`restore:${change.id}`); return true; },
         validate: async () => null,
         warmValidations: () => {},
+        hasPdf: async () => false,
         publicationFacts: async () => null,
         pageListAudit: async () => null,
         pageLines: async () => null,

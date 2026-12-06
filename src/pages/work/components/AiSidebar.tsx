@@ -3,6 +3,7 @@ import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
 import { takeChoices } from '../ai/aiAgent';
 import { STARTERS } from '../ai/starters';
+import type { Suggestion } from '../ai/tools/aiTool';
 import type { Card } from '../ai/cards';
 import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
@@ -132,7 +133,14 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     useEffect(() => { if (ai.lines.length === 0) ai.warm(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
     useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
     // Painel vazio: o que o assistente sabe fazer; depois, os passos que as ferramentas oferecem
-    const options = ai.lines.length === 0 ? STARTERS : ai.suggestions;
+    const [starters, setStarters] = useState<readonly Suggestion[]>(STARTERS);
+    useEffect(() => { let live = true; void ai.starters().then((s) => { if (live) setStarters(s); }); return () => { live = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
+    const options = ai.lines.length === 0 ? starters : ai.suggestions;
+    const run = (s: Suggestion) => {
+        if (s.go === 'gerar_alt') onGenerateAlt();
+        else if (s.go) onGoToPlace(s.go);
+        else void (s.direct ? ai.direct(s.prompt, s.direct) : ai.send(s.prompt));
+    };
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
     // Se o pedido não correu (erro, cancelado), o texto volta à caixa para não ter de se reescrever (sem pisar o que entretanto se escreveu).
     // O texto que chega aos bocados: sem as opções já completas ([[opcao:…]]) nem uma ligação [[…]] ainda a meio
@@ -184,7 +192,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 {!ai.busy && !ai.proposal && options.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                         {options.map((s) => (
-                            <button key={s.label} onClick={() => void (s.direct ? ai.direct(s.prompt, s.direct) : ai.send(s.prompt))} disabled={readOnly && s.edits}
+                            <button key={s.label} onClick={() => run(s)} disabled={readOnly && s.edits}
                                 className="px-3 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold disabled:opacity-50">{s.label}</button>
                         ))}
                     </div>

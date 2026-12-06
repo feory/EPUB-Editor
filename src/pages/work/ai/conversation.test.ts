@@ -256,3 +256,13 @@ test('warm: pede ao livro que aqueça as validações lentas', () => {
     c.warm();
     expect(n).toBe(1);
 });
+
+test('starters: só o que se aplica ao livro; sem leitura do livro, os de sempre', async () => {
+    const facts = { metadata: { title: 'T', author: 'A', language: 'pt', ebook_isbn: '1' }, hasCover: true, images: { total: 3, withoutAlt: 2 }, indice: { exists: true, linked: 1, linkable: 4 }, pageMarkers: 0 };
+    const some = await setup([], { publicationFacts: async () => facts, hasPdf: async () => false }).c.starters();
+    expect(some.map((s) => s.label)).toEqual(['O livro está pronto para exportar?', 'Gerar texto alternativo (2)', 'Ligar o Índice (3 por ligar)', 'Carregar o PDF de impressão', 'O que está inconsistente?']);
+    expect(some.map((s) => s.go)).toEqual([undefined, 'gerar_alt', 'indice', 'pdfPanel', undefined]);
+    const clean = await setup([], { publicationFacts: async () => ({ ...facts, images: { total: 3, withoutAlt: 0 }, indice: { exists: false, linked: 0, linkable: 0 } }), hasPdf: async () => true }).c.starters();
+    expect(clean.map((s) => s.label)).toEqual(['O livro está pronto para exportar?', 'Comparar com o PDF', 'O que está inconsistente?', 'Relatório de falhas']);
+    expect((await setup([], { publicationFacts: async () => null }).c.starters()).length).toBe(4);
+});

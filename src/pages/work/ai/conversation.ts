@@ -9,9 +9,10 @@ import { aiErrorMessage } from './aiError';
 import { compactHistory, type StoredChat } from './chatStore';
 import { surveyBook } from '../../../utils/book-survey';
 import { changeAction } from './tools/revertChange';
-import type { Proposal } from './tools/aiTool';
+import type { Proposal, Suggestion } from './tools/aiTool';
 import type { Card } from './cards';
 import { runDirect, type DirectTool } from './directRun';
+import { STARTERS, startersFor } from './starters';
 
 export interface AiLine { role: 'user' | 'assistant'; text: string; /** Cartão desenhado pelo editor por baixo do texto (só nas respostas). */ card?: Card }
 
@@ -148,6 +149,14 @@ export function createConversation({ workspace, chat, stored, save }: {
     /** Ao abrir o painel: aquece as validações lentas (ver warmValidations). */
     function warm(): void { workspace.warmValidations(); }
 
+    /** Os botões do painel vazio, à medida do livro; os de sempre se não se conseguiu ler o livro. */
+    async function starters(): Promise<readonly Suggestion[]> {
+        try {
+            const [facts, hasPdf] = await Promise.all([workspace.publicationFacts(), workspace.hasPdf()]);
+            return facts ? startersFor(facts, hasPdf) : STARTERS;
+        } catch { return STARTERS; }
+    }
+
     async function apply(): Promise<void> {
         const { proposal } = state;
         if (!proposal || state.busy) return;
@@ -196,7 +205,7 @@ export function createConversation({ workspace, chat, stored, save }: {
     return {
         state: () => state,
         subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-        send, direct, warm, apply, confirmRevert, revertLast,
+        send, direct, warm, starters, apply, confirmRevert, revertLast,
         cancelRevert: () => set({ pendingRevert: null }),
         /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
         stop: () => controller?.abort(),
