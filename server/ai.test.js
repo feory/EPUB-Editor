@@ -242,7 +242,8 @@ test('o prompt de sistema explica a nota de Aplicar e como reverter', async () =
   const sys = c.calls[0].system;
   expect(sys).toContain('APLICOU');
   expect(sys).toContain('Nunca digas que "nada foi aplicado"');
-  expect(sys).toContain('Antes de IA');
+  // o resto (reverter) está na descrição da ferramenta
+  expect(c.calls[0].tools.find((t) => t.name === 'revert_change').description).toContain('Antes de IA');
 });
 
 test('Importação InDesign: o chat usa o prompt e as ferramentas próprias; o alt lê a imagem do pedido e recusa a que não serve', async () => {

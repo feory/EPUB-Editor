@@ -70,7 +70,7 @@ test('cada ferramenta da especificação partilhada é oferecida ao modelo tal c
     expect(t.description).toBe(spec.description);
     expect(t.input_schema).toBe(spec.schema);
     expect(spec.step.length).toBeGreaterThan(0); // o que se mostra enquanto a ferramenta corre
-    expect(SYSTEM).toContain(t.name); // o guia de quando a usar
+    expect(`${SYSTEM}\n${t.description}`).toContain(t.name); // o guia de quando a usar: na descrição da ferramenta (ou no prompt, se serve a várias)
   }
 });
 

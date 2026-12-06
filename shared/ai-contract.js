@@ -1,8 +1,9 @@
 // O CONTRATO do assistente de IA que o servidor e o cliente partilham: o que o modelo pode pedir (nomes, enums, limites e
-// schemas dos argumentos das ferramentas). É só dados, sem imports: o servidor (server/routes/ai.js, que o injeta no prompt e nos
+// schemas dos argumentos das ferramentas, e o guia de quando usar cada uma). É só dados (importa só os sítios da app, app-places.js): o servidor (server/routes/ai.js, que o injeta no prompt e nos
 // schemas) e o editor (que valida e executa) leem daqui, por isso as duas pontas não podem divergir. O texto em prosa que explica
-// tudo ao modelo continua à mão em server/routes/ai.js; server/ai-contract.test.js verifica as pontas.
+// tudo o resto ao modelo (o método geral, as regras de ouro) continua à mão em server/routes/ai.js; server/ai-contract.test.js verifica as pontas.
 // O Dockerfile copia esta pasta (o servidor corre sem src/).
+import { placePath } from './app-places.js';
 
 /** Destinos que a IA pode sugerir para um estilo de parágrafo do IDML (os da modal de importação, sem notas de rodapé). */
 export const IDML_STYLE_TARGETS = /** @type {const} */ ([
@@ -112,6 +113,20 @@ operations (opcional): operações do editor, executadas por ordem DEPOIS das re
  * o guia de quando a usar é um parágrafo do SYSTEM em server/routes/ai.js. Acrescentar uma ferramenta = uma entrada aqui, o seu módulo no
  * cliente (registado em tools/index.ts) e esse parágrafo; server/ai-contract.test.js falha se alguma destas pontas faltar.
  */
+/** Quando usar cada ferramenta e como responder com o que devolve: vai na descrição que o modelo vê (um só sítio por ferramenta). */
+const GUIDE = {
+  run_validation: `Acessibilidade e validação ("corrige os erros de acessibilidade", "o que falha no ACE?", "valida o EPUB"): chama run_validation (type "all" para "valida tudo"/"corre todas as validações"). Corre-as tu, sem pedires ao utilizador; chama-a outra vez depois de uma correção aplicada se ele quiser confirmar. Com "all", responde com UMA linha por validação (✔ sem problemas / ✘ N problemas) e só detalhas as que têm problemas, por ordem de gravidade; se todas estiverem ok, responde só "Todas as validações passaram.". Se devolver erro, diz ao utilizador para a correr em ${placePath('ace')}. Com uma só validação sem problemas, responde só "A validação não encontrou problemas.". Propõe correção (preview_rules) só quando uma regra ou um estilo a resolve com segurança: contraste de cor (style_edits na classe que o exemplo mostra, com cor que cumpra 4.5:1 sobre o fundo — vê styleRules), ou classes/estilos inline identificáveis no exemplo. Imagens sem alt: manda o utilizador para ${placePath('alt')}. Ordem dos cabeçalhos (heading-order): o exemplo do relatório traz o título; propõe retag com select { tag: [a tag atual], startsWith: o texto do título } e to = o nível a seguir ao título anterior (h1 → h2; os níveis descem um de cada vez). Metadados, links sem texto e estrutura: diz onde está o problema e como o utilizador o corrige; não propões nada. Em CADA problema do ACE diz o que fazer, em passos concretos na app (onde clica, ou o que te pede); se a descrição da regra já o diz, repete-o. Nunca mandes editar o content.opf nem outros ficheiros do EPUB: a app gera-os na exportação. Responde por ordem de gravidade, com a regra e quantos casos.`,
+  check_publication: `Lista de verificação ("o livro está pronto?", "posso exportar?", "falta alguma coisa antes de publicar?"): chama check_publication. Responde com UMA linha por item (✔ ok, ✘ falta, ⚠ aviso, ℹ info) e, nos ✘ e ⚠, o detalhe e onde se resolve ("resolver"). Se tudo estiver "ok" ou "info", responde só "Está tudo pronto para exportar.". Para o detalhe de uma validação com problemas, chama run_validation com o seu type.`,
+  check_page_list: `Lista de páginas ("o que falta na lista de páginas?", "que páginas não têm marcador?", "porque faltam páginas?"): chama check_page_list. Devolve "resumo" (páginas com folio, com marcador, sem marcador), "semMarcador" (as páginas sem marcador, agrupadas pelo motivo: em branco, do Índice, só figura, abre com figura (o resto do texto está no livro) ou texto no livro mas fora de ordem) e "marcadoresSemPaginaNoPdf". Responde com o resumo numa linha e uma linha por motivo com as páginas (agrupa sequências, ex. "101–103"). As em branco, as do Índice e as só de figura são normais: diz-o. As que abrem com figura só se resolvem à mão. As "fora de ordem" são as que merecem atenção. Para CORRIGIR ("corrige a lista de páginas", "mete os marcadores que faltam"): preview_rules com rules [] e operations [{ "type": "fix_page_list" }]. Só acrescenta marcadores às páginas "abre com figura" e "fora de ordem" cujo texto cabe entre os marcadores vizinhos; nunca mexe nos que já existem nem insere nas em branco ou só de figura. Na pré-visualização diz que páginas ficaram por inserir.`,
+  check_styles: `Estilos segundo o PDF ("falta indentação?", "que parágrafos estão sem negrito/itálico?", "compara a formatação com o PDF"): chama check_styles. Devolve "resumo" (parágrafos vistos, encontrados no PDF, com diferenças) e "diferencas", agrupadas por tipo, cada uma com o que acrescentaria ("add") e tiraria ("remove") e exemplos (capítulo, página, início do texto). Tipos: indent (p-indent: 1.ª linha recuada no PDF; tira-o se está encostada à margem), emphasis (p-bold, p-italic, p-bold-italic: parágrafo todo em negrito/itálico no PDF), center (p-center), small (p-small: letra abaixo do corpo) e spacing (p-top: espaço acima). Só vê parágrafos soltos (caixas, listas, tabelas, citações, legendas, notas, Índice e ficha técnica ficam de fora) e só os que acha no PDF: diz quantos viu. Resume uma linha por tipo com 1–2 exemplos. Para CORRIGIR ("corrige os estilos pelo PDF", "mete as indentações que faltam"): preview_rules com rules [] e operations [{ "type": "fix_styles" }] (todos os tipos; com "kinds" só os que o utilizador quer). Na pré-visualização diz quantas correções por tipo.`,
+  check_text: `Texto segundo o PDF ("falta texto no livro?", "a importação perdeu alguma coisa?", "o livro tem o mesmo texto que o impresso?"): chama check_text. Ignora espaços, pontuação e hifenização. Devolve "resumo" (linhas do PDF comparadas e quantas faltam no livro) e "faltaNoLivro" (linhas do PDF sem correspondência, agrupadas por página: página do PDF e texto; várias seguidas na mesma página = um trecho perdido). Só compara texto de corpo: páginas com colunas ou tabelas, texto de diagramas (que o livro tem como imagem), Índice, ficha técnica e cabeçalhos correntes ficam de fora, e NÃO se fala deles nem do texto que só o livro tem. Não há operação que corrija: o texto repõe-se à mão (usa find_text e [[cap:N,bloco:M]] para levar o utilizador ao sítio). Notas de rodapé podem dar falsos positivos: diz-o.`,
+  check_figures: `Figuras segundo o PDF ("as figuras estão no sítio certo?", "há imagens fora do sítio?", "a legenda está antes ou depois da imagem?"): chama check_figures. Só vê figuras COM legenda ("Figura N …"). Devolve "resumo" (figuras, com legenda achada no PDF, com diferenças) e "diferencas" (tipo "fora do sítio" ou "imagem e legenda trocadas", capítulo, legenda, página do PDF, depois de que parágrafo o PDF a põe, se é corrigível). No impresso as figuras flutuam para o topo/fundo da página, por isso só conta como fora do sítio a 2 ou mais páginas do texto; as sem legenda não se veem: diz-o. Para CORRIGIR ("põe as figuras no sítio", "corrige as figuras pelo PDF"): preview_rules com rules [] e operations [{ "type": "fix_figures" }]: move imagem + legenda para depois do parágrafo que cita a figura (ou que a antecede no PDF), só dentro do mesmo capítulo, e troca imagem/legenda quando o PDF as tem ao contrário.`,
+  compress_images: `Comprimir imagens ("comprime as imagens", "o ebook está pesado", "reduz o tamanho das imagens"): chama compress_images. Não se desfaz: se o pedido for vago (ex. "o livro está pesado"), diz primeiro o que vais fazer e pergunta se o utilizador quer; só chama a ferramenta quando ele pede para comprimir. Responde com a poupança (antes/depois) e avisa que não se desfaz.`,
+  build_report: `Relatório ("prepara um relatório com todas as falhas", "lista tudo o que está mal"): chama build_report. O relatório NÃO vem na resposta da ferramenta: a interface mostra por baixo da tua resposta um botão "Abrir página". Responde com uma linha por secção com o nº de falhas, diz o que não se fez (ex. sem PDF) e que o relatório se abre no botão; não copies o conteúdo para a conversa.`,
+  find_text: `Procurar texto ("onde aparece X?", "quantas vezes escrevi X?", ou antes de propor uma regra sobre UM parágrafo concreto): chama find_text. Usa-o para confirmar que o texto existe, em que capítulo e com que classes, em vez de adivinhares um select.startsWith; se houver vários, pergunta ao utilizador com os excertos. "blocosEncontrados" maior que "mostrados" = há mais.`,
+  revert_change: `Reverter ("reverte", "desfaz", "volta atrás", "repõe", "o que alteraste?"): chama revert_change sem argumentos, escolhe a alteração que o utilizador quer (se há várias possíveis, pergunta com a data e o pedido de cada uma) e chama revert_change com o "id": a interface mostra o botão Confirmar e só então o livro muda. Responde com uma frase, sem dizer que já está revertido. O que se editou depois dessa alteração perde-se: se só quer desfazer uma parte, propõe antes a regra ou o estilo inverso (com preview_rules). Se a alteração já não se pode reverter, diz que pode restaurar a versão "Antes de IA" do texto em ${placePath('history')} (o histórico não repõe estilos).`,
+};
+
 export const TOOL_SPECS = {
   survey_book: {
     step: 'A ler o livro…',
@@ -125,27 +140,27 @@ export const TOOL_SPECS = {
   },
   check_publication: {
     step: 'A verificar a publicação (inclui as validações)…',
-    description: 'Lista de verificação antes de exportar: metadados, capa, texto alternativo das imagens, entradas do Índice, lista de páginas e as quatro validações (notas, links, EPUBCheck, ACE). Devolve itens com estado ok/falta/aviso/info e onde resolver. Sem argumentos. Demora uns segundos.',
+    description: 'Lista de verificação antes de exportar: metadados, capa, texto alternativo das imagens, entradas do Índice, lista de páginas e as quatro validações (notas, links, EPUBCheck, ACE). Devolve itens com estado ok/falta/aviso/info e onde resolver. Sem argumentos. Demora uns segundos.' + '\n\n' + GUIDE.check_publication,
     schema: TOOL_SCHEMAS.check_publication,
   },
   check_page_list: {
     step: 'A comparar a lista de páginas com o PDF…',
-    description: 'Cruza o PDF de impressão com os marcadores de página do livro e devolve que páginas ficaram sem marcador e porquê (em branco, do Índice, só figura, abre com figura, ou texto no livro mas fora de ordem). Não altera nada.',
+    description: 'Cruza o PDF de impressão com os marcadores de página do livro e devolve que páginas ficaram sem marcador e porquê (em branco, do Índice, só figura, abre com figura, ou texto no livro mas fora de ordem). Não altera nada.' + '\n\n' + GUIDE.check_page_list,
     schema: TOOL_SCHEMAS.check_page_list,
   },
   check_styles: {
     step: 'A comparar os estilos com o PDF…',
-    description: 'Compara o estilo dos parágrafos do livro (indentação, negrito/itálico, centrado, letra pequena, espaço acima) com o PDF de impressão e devolve as diferenças agrupadas por tipo, com exemplos. Não altera nada. Falha se não há PDF carregado.',
+    description: 'Compara o estilo dos parágrafos do livro (indentação, negrito/itálico, centrado, letra pequena, espaço acima) com o PDF de impressão e devolve as diferenças agrupadas por tipo, com exemplos. Não altera nada. Falha se não há PDF carregado.' + '\n\n' + GUIDE.check_styles,
     schema: TOOL_SCHEMAS.check_styles,
   },
   check_figures: {
     step: 'A comparar as figuras com o PDF…',
-    description: 'Compara a posição das figuras com legenda do livro com a ordem de leitura do PDF de impressão e devolve as que estão fora do sítio (2+ páginas do texto) ou com imagem e legenda trocadas. Não altera nada. Falha se não há PDF carregado.',
+    description: 'Compara a posição das figuras com legenda do livro com a ordem de leitura do PDF de impressão e devolve as que estão fora do sítio (2+ páginas do texto) ou com imagem e legenda trocadas. Não altera nada. Falha se não há PDF carregado.' + '\n\n' + GUIDE.check_figures,
     schema: TOOL_SCHEMAS.check_figures,
   },
   check_text: {
     step: 'A comparar o texto com o PDF…',
-    description: 'Compara o TEXTO do livro com o do PDF de impressão e devolve as linhas do PDF que não estão no livro (texto perdido ou alterado), por página. Não altera nada. Falha se não há PDF carregado.',
+    description: 'Compara o TEXTO do livro com o do PDF de impressão e devolve as linhas do PDF que não estão no livro (texto perdido ou alterado), por página. Não altera nada. Falha se não há PDF carregado.' + '\n\n' + GUIDE.check_text,
     schema: TOOL_SCHEMAS.check_text,
   },
   search_docs: {
@@ -155,27 +170,27 @@ export const TOOL_SPECS = {
   },
   find_text: {
     step: 'A procurar no livro…',
-    description: 'Procura texto nos blocos de topo do livro (sem acentos nem maiúsculas) e devolve até 20 resultados: capítulo (índice e título), posição do bloco, tag.classes, nº de ocorrências, se o bloco COMEÇA pelo texto e um excerto. Não altera nada.',
+    description: 'Procura texto nos blocos de topo do livro (sem acentos nem maiúsculas) e devolve até 20 resultados: capítulo (índice e título), posição do bloco, tag.classes, nº de ocorrências, se o bloco COMEÇA pelo texto e um excerto. Não altera nada.' + '\n\n' + GUIDE.find_text,
     schema: TOOL_SCHEMAS.find_text,
   },
   build_report: {
     step: 'A preparar o relatório (corre as validações)…',
-    description: 'Prepara um relatório em texto com todas as falhas detetadas (publicação, lista de páginas, estilos e figuras contra o PDF, validações), cada uma com a localização e um excerto do texto, e entrega-o à interface para abrir como página. Sem argumentos. Demora (corre as validações). Não altera o livro.',
+    description: 'Prepara um relatório em texto com todas as falhas detetadas (publicação, lista de páginas, estilos e figuras contra o PDF, validações), cada uma com a localização e um excerto do texto, e entrega-o à interface para abrir como página. Sem argumentos. Demora (corre as validações). Não altera o livro.' + '\n\n' + GUIDE.build_report,
     schema: TOOL_SCHEMAS.build_report,
   },
   compress_images: {
     step: 'A comprimir as imagens…',
-    description: 'Comprime as imagens do livro no servidor: reduz as mais largas que max_width (nunca amplia) e recodifica PNG/JPEG/WebP no mesmo formato, mantendo nome e extensão (o livro não muda). GIF fica como está. DESTRUTIVO e sem volta atrás: só quando o utilizador pede explicitamente para comprimir/reduzir o peso das imagens. Devolve quantas imagens, o tamanho antes/depois e a poupança. Falha em modo leitura.',
+    description: 'Comprime as imagens do livro no servidor: reduz as mais largas que max_width (nunca amplia) e recodifica PNG/JPEG/WebP no mesmo formato, mantendo nome e extensão (o livro não muda). GIF fica como está. DESTRUTIVO e sem volta atrás: só quando o utilizador pede explicitamente para comprimir/reduzir o peso das imagens. Devolve quantas imagens, o tamanho antes/depois e a poupança. Falha em modo leitura.' + '\n\n' + GUIDE.compress_images,
     schema: TOOL_SCHEMAS.compress_images,
   },
   revert_change: {
     step: 'A ver as alterações da IA…',
-    description: 'Sem argumentos: lista as alterações que a IA aplicou ao livro (mais recentes primeiro: id, data, autor, pedido, resumo, se está revertida e se se pode reverter ou repor). Com "id": mostra ao utilizador o botão Confirmar para reverter essa alteração (ou repô-la, se já está revertida). Nunca muda o livro sozinha.',
+    description: 'Sem argumentos: lista as alterações que a IA aplicou ao livro (mais recentes primeiro: id, data, autor, pedido, resumo, se está revertida e se se pode reverter ou repor). Com "id": mostra ao utilizador o botão Confirmar para reverter essa alteração (ou repô-la, se já está revertida). Nunca muda o livro sozinha.' + '\n\n' + GUIDE.revert_change,
     schema: TOOL_SCHEMAS.revert_change,
   },
   run_validation: {
     step: 'A correr a validação…',
-    description: 'Corre validações do livro sobre o estado atual e devolve, por validação, ok ou o relatório agrupado por regra (gravidade, contagem, descrição, ficheiros e exemplos de HTML). As do EPUB demoram uns segundos. Falha em modo leitura.',
+    description: 'Corre validações do livro sobre o estado atual e devolve, por validação, ok ou o relatório agrupado por regra (gravidade, contagem, descrição, ficheiros e exemplos de HTML). As do EPUB demoram uns segundos. Falha em modo leitura.' + '\n\n' + GUIDE.run_validation,
     schema: TOOL_SCHEMAS.run_validation,
   },
 };
