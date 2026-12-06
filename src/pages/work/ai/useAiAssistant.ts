@@ -6,6 +6,7 @@ import { applyStylePlan } from '../../../utils/book-styles';
 import { useLive } from '../../../hooks/useLive';
 import { chatKey, loadChat, saveChat } from './chatStore';
 import { createConversation } from './conversation';
+import { finishStream, parseSse } from './aiStream';
 
 /** Liga a conversa (conversation.ts) ao React, ao servidor e ao localStorage. */
 export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
@@ -20,7 +21,8 @@ export function useAiAssistant({ isbn, userId, workspace, selected: scoped }: {
         workspace,
         stored: loadChat(chatKey(isbn, userId)), // lido uma vez, ao abrir o livro
         save: (chat) => saveChat(live.current.key, chat),
-        chat: async (messages, signal) => (await ebooksApi.aiChat(live.current.isbn!, messages, signal)).data,
+        chat: async (messages, signal, onText) =>
+            finishStream(await ebooksApi.aiChatStream(live.current.isbn!, messages, (raw) => onText?.(parseSse(raw).text), signal)),
     }));
     const state = useSyncExternalStore(conversation.subscribe, conversation.state);
     const send = useCallback((text: string) => conversation.send(text, scoped), [conversation, scoped]);

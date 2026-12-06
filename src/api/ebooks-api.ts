@@ -235,6 +235,22 @@ export const ebooksApi = {
     aiChat: (isbn: string, messages: unknown[], signal?: AbortSignal) =>
         apiClient.post<{ content: { type: string; [key: string]: unknown }[]; stop_reason: string | null }>(`/ebooks/${isbn}/ai`, { messages }, { timeout: 180_000, signal }),
 
+    // O mesmo em SSE: `onText` recebe o texto acumulado da resposta à medida que o modelo o escreve; devolve o SSE completo (pages/work/ai/aiStream.ts)
+    aiChatStream: async (isbn: string, messages: unknown[], onText: (raw: string) => void, signal?: AbortSignal): Promise<string> => {
+        try {
+            const { data } = await apiClient.post<string>(`/ebooks/${isbn}/ai`, { messages, stream: true }, {
+                timeout: 180_000, signal, responseType: 'text', transformResponse: (d) => d,
+                onDownloadProgress: (e) => onText(String((e.event?.target as XMLHttpRequest | undefined)?.responseText ?? '')),
+            });
+            return data;
+        } catch (e) {
+            // erros antes do stream (400, 429…) chegam como texto JSON: o resto da app espera `data.error`
+            const res = (e as { response?: { data?: unknown } }).response;
+            if (typeof res?.data === 'string') { try { res.data = JSON.parse(res.data); } catch { /* fica como veio */ } }
+            throw e;
+        }
+    },
+
     // Texto alternativo das imagens: o servidor lê as imagens do disco e pede a descrição ao modelo de visão (lotes de até 10)
     aiAlt: (isbn: string, images: { id: string; chapter: string; before: string; after: string }[], language: string) =>
         apiClient.post<{ results: ({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[]; usage: { input_tokens: number; output_tokens: number } }>(

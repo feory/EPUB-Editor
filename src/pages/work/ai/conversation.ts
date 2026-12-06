@@ -27,6 +27,8 @@ export interface ConversationState {
     busy: boolean;
     /** O que o assistente está a fazer (vazio = nada em especial). */
     step: string;
+    /** O que o modelo já escreveu da resposta em curso (vazio fora disso). */
+    draft: string;
     error: string;
 }
 
@@ -47,12 +49,12 @@ export function appliedLine(p: Proposal): string {
 
 const LOST_PROPOSAL = 'A proposta que estava por aplicar perdeu-se ao recarregar a página; nada foi alterado. Pede de novo se a quiseres.';
 const note = (text: string): AgentMessage => ({ role: 'user', content: `[Sistema: ${text}]` });
-const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, lastApplied: null, suggestions: [], busy: false, step: '', error: '' };
+const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, lastApplied: null, suggestions: [], busy: false, step: '', draft: '', error: '' };
 
 export function createConversation({ workspace, chat, stored, save }: {
     workspace: AiWorkspace;
     /** Uma resposta do modelo (o servidor). */
-    chat: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
+    chat: (messages: AgentMessage[], signal?: AbortSignal, onText?: (text: string) => void) => Promise<ChatResponse>;
     /** A conversa guardada de antes (chatStore.ts), ou null. */
     stored: StoredChat | null;
     save: (chat: StoredChat) => void;
@@ -94,6 +96,7 @@ export function createConversation({ workspace, chat, stored, save }: {
                 messages: [...history, { role: 'user', content: survey + asked }],
                 scope: block, signal: abort.signal, send: chat, workspace,
                 onStep: (step) => { if (mine === epoch) set({ step }); },
+                onText: (draft) => { if (mine === epoch) set({ draft }); },
             });
             if (mine !== epoch) return true;
             result.messages[history.length] = { role: 'user', content: asked };
@@ -108,7 +111,7 @@ export function createConversation({ workspace, chat, stored, save }: {
             if (abort.signal.aborted) { say('assistant', 'Pedido cancelado.'); return false; }
             set({ error: aiErrorMessage(e) });
             return false;
-        } finally { if (mine === epoch) { controller = null; set({ step: '', busy: false }); } }
+        } finally { if (mine === epoch) { controller = null; set({ step: '', draft: '', busy: false }); } }
     }
 
     async function apply(): Promise<void> {

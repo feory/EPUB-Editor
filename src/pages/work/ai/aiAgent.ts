@@ -39,7 +39,7 @@ const textOf = (content: Block[]) => content.filter((b) => b.type === 'text').ma
 
 export async function runAgent(opts: {
     messages: AgentMessage[];
-    send: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
+    send: (messages: AgentMessage[], signal?: AbortSignal, onText?: (text: string) => void) => Promise<ChatResponse>;
     /** Parar: cancela o pedido em curso e não volta a chamar o modelo (rejeita com o `reason` do sinal). */
     signal?: AbortSignal;
     /** O livro aberto: as ferramentas leem-no na hora de cada chamada (ver aiWorkspace.ts). */
@@ -48,6 +48,8 @@ export async function runAgent(opts: {
     scope?: RuleBlock | null;
     /** O que está a acontecer agora ('A pensar…' enquanto o modelo responde; o texto da ferramenta enquanto corre). */
     onStep?: (label: string) => void;
+    /** O texto que o modelo escreve nesta volta, acumulado, à medida que chega ('' quando começa uma volta nova). */
+    onText?: (text: string) => void;
 }): Promise<AgentResult> {
     const messages = opts.messages;
     let proposal: AgentResult['proposal'] = null;
@@ -67,7 +69,7 @@ export async function runAgent(opts: {
         catch (e) { return { content: `a ferramenta ${tool.name} falhou: ${e instanceof Error ? e.message : String(e)}`, is_error: true }; }
     };
 
-    const { messages: out, text: raw } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, execute, stepLabel, parallel: (c) => READ_ONLY_TOOLS.has(String(c.name)) });
+    const { messages: out, text: raw } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, onText: opts.onText, execute, stepLabel, parallel: (c) => READ_ONLY_TOOLS.has(String(c.name)) });
     const { text, choices } = takeChoices(raw);
     // As opções da pergunta vêm primeiro: é a elas que o utilizador está a responder.
     const offered = choices.map((c) => ({ label: c, prompt: c }));
@@ -88,9 +90,10 @@ export function takeChoices(text: string): { text: string; choices: string[] } {
  */
 export async function runToolLoop(opts: {
     messages: AgentMessage[];
-    send: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
+    send: (messages: AgentMessage[], signal?: AbortSignal, onText?: (text: string) => void) => Promise<ChatResponse>;
     signal?: AbortSignal;
     onStep?: (label: string) => void;
+    onText?: (text: string) => void;
     execute: (call: Block) => Promise<ToolResult>;
     stepLabel: (tool: string) => string;
     /** Chamadas seguidas que isto aceite correm em simultâneo; as outras, uma a uma e na ordem pedida. */
@@ -100,7 +103,8 @@ export async function runToolLoop(opts: {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
         opts.signal?.throwIfAborted();
         opts.onStep?.('A pensar…');
-        const res = await opts.send(messages, opts.signal);
+        opts.onText?.('');
+        const res = await opts.send(messages, opts.signal, opts.onText);
         messages = [...messages, { role: 'assistant', content: res.content }];
         if (res.stop_reason !== 'tool_use') {
             const text = textOf(res.content);

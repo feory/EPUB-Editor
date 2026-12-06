@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { X, Send, Trash2, Check, ExternalLink, Undo2 } from 'lucide-react';
 import type { useAiAssistant } from '../ai/useAiAssistant';
+import { takeChoices } from '../ai/aiAgent';
 import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
@@ -81,9 +82,11 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
         el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
     }, [text]);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
-    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
+    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
     // Se o pedido não correu (erro, cancelado), o texto volta à caixa para não ter de se reescrever (sem pisar o que entretanto se escreveu).
+    // O texto que chega aos bocados: sem as opções já completas ([[opcao:…]]) nem uma ligação [[…]] ainda a meio
+    const streaming = takeChoices(ai.draft).text.replace(/\[\[[^\]]*\]?$/, '');
     const submit = () => { const sent = text; if (sent.trim()) { void ai.send(sent).then((ok) => { if (!ok) setText((now) => now || sent); }); setText(''); setRecall(null); } };
     // ↑ no início da caixa (ou ↓ no fim) percorre os pedidos anteriores; noutro sítio as setas movem o cursor como sempre.
     const browse = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -120,6 +123,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 {ai.lines.map((l, i) => (
                     <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>
                 ))}
+                {ai.busy && streaming && <div className="self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap">{inline(streaming, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>}
                 {ai.lastApplied && !ai.busy && (
                     <button onClick={() => void ai.revertLast()} disabled={readOnly} title={readOnly ? 'Modo leitura — outro utilizador está a editar' : 'Desfazer esta alteração'}
                         className="self-start -mt-1 inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold disabled:opacity-50"><Undo2 size={13} />Reverter</button>

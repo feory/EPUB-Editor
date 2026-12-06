@@ -162,6 +162,30 @@ function invalidMessages(messages) {
   return null;
 }
 
+/** Resposta em SSE: `text` por cada pedaço de texto que o modelo escreve, e no fim `done` (a resposta completa, igual à sem stream) ou `error`.
+ *  O cliente mostra o texto a aparecer; as ferramentas (tool_use) só chegam completas no `done`. */
+function streamChat(backend, request, record, answer) {
+  const encoder = new TextEncoder();
+  let heartbeat;
+  const body = new ReadableStream({
+    async start(controller) {
+      const send = (event, data) => { try { controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)); } catch { /* o cliente já saiu */ } };
+      controller.enqueue(encoder.encode(': ok\n\n'));
+      heartbeat = setInterval(() => controller.enqueue(encoder.encode(': \n\n')), 5000); // o Bun fecha ligações sem tráfego
+      try {
+        const response = await backend.create({ ...request, onText: (text) => send('text', { text }) });
+        record(response.usage);
+        send('done', answer(response));
+      } catch (err) {
+        if (!request.signal?.aborted) console.error('[ai]', err?.status ?? '', err?.message);
+        send('error', err?.status === 429 ? { error: 'IA ocupada, tenta daqui a pouco', status: 429 } : { error: 'Erro da IA', status: 502 });
+      } finally { clearInterval(heartbeat); try { controller.close(); } catch { /* idem */ } }
+    },
+    cancel() { clearInterval(heartbeat); },
+  });
+  return new Response(body, { headers: { ...corsHeaders, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' } });
+}
+
 /** `backend` injetável (testes): { create({ system, tools, messages }) → resposta no formato da Anthropic }, ou uma função que o devolve
  *  (o Painel muda a chave/modelo sem reiniciar); null = IA não configurada. */
 export function makeChat(backendOrResolver, { system = SYSTEM, tools = TOOLS } = {}) {
@@ -175,6 +199,9 @@ export function makeChat(backendOrResolver, { system = SYSTEM, tools = TOOLS } =
     try { body = await req.json(); } catch { return fail('JSON inválido', 400); }
     const problem = invalidMessages(body?.messages);
     if (problem) return fail(problem, 400);
+
+    const answer = (response) => ({ content: response.content, stop_reason: response.stop_reason, stop_details: response.stop_details ?? null, usage: response.usage });
+    if (body.stream === true) return streamChat(backend, { system, tools, messages: body.messages, signal: req.signal }, (usage) => recordAiUsage({ userId: user.sub, isbn, kind: 'chat', backend, usage }), answer);
 
     try {
       const response = await backend.create({ system, tools, messages: body.messages, signal: req.signal });

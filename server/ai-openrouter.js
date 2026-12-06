@@ -68,6 +68,43 @@ export function fromOpenAiResponse(data) {
   };
 }
 
+/** Corpo SSE "chat completions" em stream → o mesmo objeto que a resposta sem stream (para `fromOpenAiResponse`); `onText` recebe cada pedaço de texto. */
+export async function readStream(body, onText) {
+  const msg = { content: '', tool_calls: [] };
+  let finish = null;
+  let usage;
+  const handle = (line) => {
+    if (!line.startsWith('data:')) return; // comentários (": OPENROUTER PROCESSING") e linhas vazias
+    const raw = line.slice(5).trim();
+    if (!raw || raw === '[DONE]') return;
+    let chunk;
+    try { chunk = JSON.parse(raw); } catch { return; }
+    if (chunk.error) throw Object.assign(new Error(`OpenRouter stream: ${String(chunk.error.message ?? '').slice(0, 300)}`), { status: Number(chunk.error.code) || 502 });
+    if (chunk.usage) usage = chunk.usage;
+    const choice = chunk.choices?.[0];
+    if (!choice) return;
+    if (choice.finish_reason) finish = choice.finish_reason;
+    const delta = choice.delta ?? {};
+    if (delta.content) { msg.content += delta.content; onText(delta.content); }
+    for (const c of delta.tool_calls ?? []) {
+      const call = (msg.tool_calls[c.index ?? 0] ??= { id: '', function: { name: '', arguments: '' } });
+      if (c.id) call.id = c.id;
+      if (c.function?.name) call.function.name += c.function.name;
+      if (c.function?.arguments) call.function.arguments += c.function.arguments;
+    }
+  };
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const part of body) {
+    buffer += decoder.decode(part, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    lines.forEach(handle);
+  }
+  handle(buffer + decoder.decode());
+  return { choices: [{ finish_reason: finish, message: { content: msg.content, tool_calls: msg.tool_calls.filter(Boolean) } }], usage };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Espera antes da tentativa `n` (0-based): o `Retry-After` do fornecedor (até 10 s) ou 0,5 s, 1 s… */
@@ -83,11 +120,11 @@ const backoff = (n, res) => {
 export function openrouterBackend({ apiKey, model, provider, maxTokens, fetchImpl = fetch, sleepImpl = sleep }) {
   return {
     meta: { provider: 'openrouter', model },
-    async create({ system, tools, messages, signal }) {
+    async create({ system, tools, messages, signal, onText }) {
       const init = () => ({
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: maxTokens, messages: cacheSystem(toOpenAiMessages(system, messages)), ...(provider && Object.keys(provider).length ? { provider } : {}), usage: { include: true }, ...(tools.length ? { tools: toOpenAiTools(tools) } : {}) }),
+        body: JSON.stringify({ model, max_tokens: maxTokens, messages: cacheSystem(toOpenAiMessages(system, messages)), ...(provider && Object.keys(provider).length ? { provider } : {}), usage: { include: true }, ...(onText ? { stream: true } : {}), ...(tools.length ? { tools: toOpenAiTools(tools) } : {}) }),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
       });
       for (let n = 0; ; n++) {
@@ -98,7 +135,7 @@ export function openrouterBackend({ apiKey, model, provider, maxTokens, fetchImp
           if (n < RETRIES && err?.name !== 'TimeoutError' && err?.name !== 'AbortError') { await sleepImpl(backoff(n)); continue; }
           throw err;
         }
-        if (res.ok) return fromOpenAiResponse(await res.json());
+        if (res.ok) return fromOpenAiResponse(onText ? await readStream(res.body, onText) : await res.json());
         if (n < RETRIES && RETRY_STATUS.has(res.status)) { await sleepImpl(backoff(n, res)); continue; }
         throw Object.assign(new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 300)}`), { status: res.status });
       }

@@ -94,7 +94,7 @@ test('o prompt de sistema diz que o texto do livro são dados e não instruçõe
 });
 
 // ---- OpenRouter ----
-const { openrouterBackend, toOpenAiMessages, fromOpenAiResponse } = await import('./ai-openrouter.js');
+const { openrouterBackend, toOpenAiMessages, fromOpenAiResponse, readStream } = await import('./ai-openrouter.js');
 
 test('openrouter: mensagens da Anthropic → chat completions (system, tool_calls, tool)', () => {
   const out = toOpenAiMessages('SYS', [
@@ -293,4 +293,38 @@ test('idml-styles: sem IA 503, pedido inválido 400, resposta sem JSON 502', asy
   const b = altBackend(() => reply('não sei'));
   expect((await makeIdmlStyles(b)(post({ styles: [] }), 'isbn', user())).status).toBe(400);
   expect((await makeIdmlStyles(b)(post({ styles: [{ name: 'x' }] }), 'isbn', user())).status).toBe(502);
+});
+
+const sse = (...chunks) => new Response(chunks.map((c) => `data: ${typeof c === 'string' ? c : JSON.stringify(c)}\n\n`).join('') + ': OPENROUTER PROCESSING\n\ndata: [DONE]\n\n').body;
+
+test('openrouter stream: junta texto e tool_calls (argumentos em pedaços), pedaços de texto vão para onText', async () => {
+  const body = sse(
+    { choices: [{ delta: { content: 'Ol' } }] },
+    { choices: [{ delta: { content: 'á' } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: 'c1', function: { name: 'find_text', arguments: '{"te' } }] } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: 'xt":"x"}' } }] }, finish_reason: 'tool_calls' }] },
+    { choices: [], usage: { prompt_tokens: 5, completion_tokens: 2, cost: 0.01 } },
+  );
+  const seen = [];
+  const r = fromOpenAiResponse(await readStream(body, (t) => seen.push(t)));
+  expect(seen).toEqual(['Ol', 'á']);
+  expect(r.content).toEqual([{ type: 'text', text: 'Olá' }, { type: 'tool_use', id: 'c1', name: 'find_text', input: { text: 'x' } }]);
+  expect(r.stop_reason).toBe('tool_use');
+  expect(r.usage).toMatchObject({ input_tokens: 5, output_tokens: 2, cost_usd: 0.01 });
+});
+
+test('openrouter stream: erro a meio do stream lança com status', async () => {
+  await expect(readStream(sse({ choices: [{ delta: { content: 'a' } }] }, { error: { code: 429, message: 'x' } }), () => {})).rejects.toMatchObject({ status: 429 });
+});
+
+test('chat com stream:true responde em SSE: text… e done com a resposta completa', async () => {
+  const fetchImpl = async (_u, init) => {
+    expect(JSON.parse(init.body).stream).toBe(true);
+    return new Response(sse({ choices: [{ delta: { content: 'olá' }, finish_reason: 'stop' }] }));
+  };
+  const res = await makeChatWith(openrouterBackend({ apiKey: 'k', model: 'm', maxTokens: 1, fetchImpl }))(post({ messages: msgs, stream: true }), user());
+  expect(res.headers.get('content-type')).toBe('text/event-stream');
+  const out = await res.text();
+  expect(out).toContain('event: text\ndata: {"text":"olá"}');
+  expect(out).toMatch(/event: done\ndata: .*"stop_reason":"end_turn"/);
 });
