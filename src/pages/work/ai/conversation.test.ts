@@ -250,10 +250,9 @@ test('"Corrigir" com um clique: a proposta sai da operação, sem o modelo, e Ap
     expect(String(saved().history.at(-1)!.content)).toContain('Lista de páginas');
 });
 
-test('warm: corre EPUBCheck e ACE ao abrir o painel (e não rebenta se falharem)', async () => {
-    const kinds: string[] = [];
-    const { c } = setup([], { validate: async (k) => { kinds.push(k); throw new Error('x'); } });
+test('warm: pede ao livro que aqueça as validações lentas', () => {
+    let n = 0;
+    const { c } = setup([], { warmValidations: () => { n++; } });
     c.warm();
-    await Promise.resolve();
-    expect(kinds).toEqual(['epub', 'accessibility']);
+    expect(n).toBe(1);
 });

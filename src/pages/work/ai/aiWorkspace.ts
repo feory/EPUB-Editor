@@ -31,6 +31,8 @@ export interface AiWorkspace {
     restore(change: AiChange): Promise<boolean>;
     /** Corre uma validação e devolve o resumo; null se não foi possível (falhou, ou modo leitura). */
     validate(kind: ValidationKind): Promise<ValidationDigest | null>;
+    /** Corre em segundo plano, sem avisos, as validações lentas (EPUBCheck, ACE): o resultado fica em cache para a lista de verificação e o relatório. */
+    warmValidations(): void;
     /** Os dados do livro para a lista de verificação antes de exportar; null se não foi possível. */
     publicationFacts(): Promise<PublicationFacts | null>;
     /** Cruza o PDF de impressão com os marcadores de página do livro; null se não há PDF carregado ou não foi possível lê-lo. */

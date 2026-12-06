@@ -33,7 +33,9 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
         // O EPUBCheck e o ACE constroem o EPUB e vão ao servidor (segundos): (1) duas ferramentas pedidas juntas (check_publication +
         // run_validation "all") partilham a corrida em curso; (2) com o livro igual (texto, CSS e metadados) repete-se o último resultado, em vez
         // de o relatório voltar a correr tudo. Depois de uma correção o livro muda e corre-se de novo.
-        const run = (kind: ValidationKind) => (live.current.work.readOnly ? Promise.resolve(null) : live.current.work.runValidation(kind));
+        // `quiet`: só durante o aquecimento (warmValidations), para não mostrar o aviso "a validar…" de uma validação que ninguém pediu. Lê-se de imediato, no arranque da corrida.
+        const quiet = new Set<ValidationKind>();
+        const run = (kind: ValidationKind) => (live.current.work.readOnly ? Promise.resolve(null) : live.current.work.runValidation(kind, quiet.has(kind)));
         const signature = (kind: ValidationKind) => {
             if (kind !== 'epub' && kind !== 'accessibility') return null; // notas e links são locais e instantâneos
             const { work, css } = live.current;
@@ -51,6 +53,12 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
             revert: (change) => live.current.work.handleRevertAiChange(change, live.current.css),
             restore: (change) => live.current.work.handleRestoreAiChange(change, live.current.css),
             validate,
+            warmValidations: () => {
+                for (const kind of ['epub', 'accessibility'] as const) {
+                    quiet.add(kind);
+                    void validate(kind).catch(() => {}).finally(() => quiet.delete(kind));
+                }
+            },
             publicationFacts: async () => {
                 const { isbn, work } = live.current;
                 if (!isbn || work.readOnly) return null;

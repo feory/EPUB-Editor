@@ -20,6 +20,7 @@ export function memoryWorkspace({ parts = [], css = '' }: { parts?: string[]; cs
         revert: async (change) => { calls.push(`revert:${change.id}`); return true; },
         restore: async (change) => { calls.push(`restore:${change.id}`); return true; },
         validate: async () => null,
+        warmValidations: () => {},
         publicationFacts: async () => null,
         pageListAudit: async () => null,
         pageLines: async () => null,

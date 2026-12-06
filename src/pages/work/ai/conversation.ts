@@ -145,10 +145,8 @@ export function createConversation({ workspace, chat, stored, save }: {
         } finally { if (mine === epoch) set({ step: '', busy: false }); }
     }
 
-    /** Ao abrir o painel: corre em segundo plano as validações lentas (EPUBCheck, ACE), que ficam em cache para a lista de verificação e o relatório. */
-    function warm(): void {
-        for (const kind of ['epub', 'accessibility'] as const) void workspace.validate(kind).catch(() => {});
-    }
+    /** Ao abrir o painel: aquece as validações lentas (ver warmValidations). */
+    function warm(): void { workspace.warmValidations(); }
 
     async function apply(): Promise<void> {
         const { proposal } = state;

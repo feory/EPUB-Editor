@@ -21,6 +21,8 @@ type ValidationConfig = {
     validMessage: (count: number) => string;
     /** Só devolve o resultado: não o põe no painel de validação nem avisa (quem pede, como o assistente de IA, mostra-o à sua maneira). */
     silent?: boolean;
+    /** Com `silent`: nem o aviso "a validar…" (aquecimento em segundo plano, que o utilizador não pediu). */
+    quiet?: boolean;
 };
 
 interface UseEbookValidationOptions {
@@ -58,7 +60,7 @@ export function useEbookValidation({
             if (config.needsEpub) {
                 // Notificação persistente (duration 0) durante a geração + validação
                 // (ACE/epubcheck demoram > 3s); fechada quando chega o resultado.
-                const pendingId = showNotification('info', config.startMessage, 0);
+                const pendingId = config.quiet ? null : showNotification('info', config.startMessage, 0);
 
                 let validationData: ValidationResult;
                 try {
@@ -74,7 +76,7 @@ export function useEbookValidation({
                         validationData = explainAceIssues((await ebooksApi.validateAccessibility(isbn!, fd)).data, countImages(stripPlaceholderImages(html)).noAlt);
                     }
                 } finally {
-                    hideNotification(pendingId);
+                    if (pendingId) hideNotification(pendingId);
                 }
 
                 if (config.silent) return validationData;
@@ -158,13 +160,14 @@ export function useEbookValidation({
     }, [performValidation]);
 
     /** Corre uma validação sem mexer no painel de validação e devolve o resumo (null se falhou). Para o assistente de IA. */
-    const runValidation = useCallback(async (kind: ValidationKind): Promise<ValidationDigest | null> => {
+    const runValidation = useCallback(async (kind: ValidationKind, quiet = false): Promise<ValidationDigest | null> => {
         if (kind === 'footnotes') return digestFootnotes(validateFootnotes(getLatestHtmlContent()));
         if (kind === 'links') return digestLinks(validateLinks(getLatestHtmlContent()));
         const result = await performValidation({
             type: kind,
             needsEpub: true,
             silent: true,
+            quiet,
             startMessage: kind === 'epub' ? 'A validar conformidade EPUB 3.3...' : 'A validar acessibilidade WCAG...',
             successMessage: '',
             errorMessage: kind === 'epub' ? 'Falha ao validar EPUB.' : 'Falha ao validar acessibilidade.',
