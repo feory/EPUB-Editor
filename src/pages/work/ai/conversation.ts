@@ -69,7 +69,6 @@ export function createConversation({ workspace, chat, stored, save }: {
     let history: AgentMessage[] = stored ? (stored.pending ? [...stored.history, note(LOST_PROPOSAL)] : stored.history) : [];
     let state: ConversationState = { ...EMPTY, lines: stored?.pending ? [...stored.lines, { role: 'assistant', text: LOST_PROPOSAL }] : stored?.lines ?? [] };
     let request = '';
-    let surveySent = ''; // o resumo que está no histórico (vazio = nenhum, p. ex. depois de recarregar a página)
     let controller: AbortController | null = null;
     let epoch = 0; // muda com "Nova conversa": o que vinha a caminho da anterior já não se escreve
     const listeners = new Set<() => void>();
@@ -97,9 +96,9 @@ export function createConversation({ workspace, chat, stored, save }: {
         try {
             const asked = block ? blockContext(workspace.parts(), block) + request : request;
             // O resumo do livro (~10k tokens) vai no histórico UMA vez, no pedido em que foi enviado: assim fica no prefixo que o fornecedor
-            // põe em cache. Só se reenvia quando o livro mudou (o antigo fica "omitido"), ou quando o corte do histórico o levou.
+            // põe em cache. Só se reenvia quando o livro mudou (o antigo fica "omitido"), ou quando o corte do histórico o levou. Vê-se pelo próprio histórico, por isso sobrevive a recarregar a página.
             const json = block ? '' : JSON.stringify(surveyBook(workspace.parts(), workspace.css()));
-            const fresh = !!json && (json !== surveySent || !history.some(hasSurvey));
+            const fresh = !!json && !history.some((m) => typeof m.content === 'string' && m.content.includes(`${SURVEY_OPEN}${json}]\n`)); // também depois de recarregar: o histórico guardado já o traz
             const base = fresh ? history.map(dropSurvey) : history;
             const survey = block ? '' : fresh ? `${SURVEY_OPEN}${json}]\n` : SURVEY_SAME;
             const result = await runAgent({
@@ -111,7 +110,6 @@ export function createConversation({ workspace, chat, stored, save }: {
             if (mine !== epoch) return true;
             result.messages[base.length] = { role: 'user', content: fresh ? survey + asked : asked };
             history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
-            if (fresh) surveySent = json;
             set({
                 lines: [...state.lines, { role: 'assistant', text: result.text || '(sem resposta)' }],
                 proposal: result.proposal, pendingRevert: result.revert, suggestions: result.suggestions, report: result.report ?? state.report,

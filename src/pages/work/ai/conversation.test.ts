@@ -6,6 +6,7 @@ import type { AgentMessage, ChatResponse } from './aiAgent';
 import type { StoredChat } from './chatStore';
 import type { AiWorkspace } from './aiWorkspace';
 import type { BookRule } from '../../../utils/book-rules';
+import { surveyBook } from '../../../utils/book-survey';
 
 const chapter = '<p class="chapter-break-h1" data-title="Um"></p><h1>Um</h1><p>a</p><p>b</p>';
 const rule: BookRule = { select: { tag: ['p'], afterHeading: ['h1'] }, action: { type: 'addClass', value: 'p-non-indent' } };
@@ -196,4 +197,15 @@ test('resumo do livro: depois de recarregar (histórico guardado) volta a enviar
     await c.send('x', null);
     expect(surveyCount(sent[0])).toBe(1);
     expect(String(sent[0][0].content)).toContain('omitido');
+});
+
+test('resumo do livro: depois de recarregar, se o histórico guardado já traz o resumo ATUAL não se reenvia (o prefixo mantém-se em cache)', async () => {
+    const json = JSON.stringify(surveyBook([chapter], ''));
+    const first: AgentMessage = { role: 'user', content: `[Resumo do livro agora (o mesmo que survey_book devolve):\n${json}]\nolá` };
+    const stored: StoredChat = { lines: [], pending: false, history: [first, { role: 'assistant', content: 'oi' }] };
+    const { c, sent } = setup([text('a')], {}, stored);
+    await c.send('x', null);
+    expect(sent[0][0]).toEqual(first);
+    expect(surveyCount(sent[0])).toBe(1);
+    expect(String(sent[0].at(-1)!.content)).toContain('não mudou');
 });
