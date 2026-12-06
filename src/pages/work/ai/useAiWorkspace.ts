@@ -7,6 +7,8 @@ import { useLive } from '../../../hooks/useLive';
 import type { useEbookWork } from '../useEbookWork';
 import type { AiWorkspace } from './aiWorkspace';
 import type { AiCssSide } from './aiPlan';
+import { shareInflight } from './shareInflight';
+import type { ValidationKind } from '../../../utils/validation-digest';
 import { locateBlocks } from './aiSelection';
 import { collectFacts } from './publicationChecklist';
 import { auditPageList, pageLinesFromPages } from '../../../services/page-list/audit';
@@ -27,35 +29,40 @@ async function withPrintPdf<T>({ isbn, work }: { isbn: string | undefined; work:
 
 export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; work: Work; css: AiCssSide }): AiWorkspace {
     const live = useLive({ isbn, work, css });
-    return useMemo<AiWorkspace>(() => ({
-        title: () => live.current.work.ebook?.title ?? '',
-        parts: () => live.current.work.getBookParts(),
-        css: () => live.current.css.get(),
-        language: () => live.current.work.language,
-        readOnly: () => live.current.work.readOnly,
-        apply: (plan, request, summary) => live.current.work.handleApplyAiPlan(plan, request, live.current.css, summary),
-        changes: async () => (live.current.isbn ? ebooksApi.listAiChanges(live.current.isbn) : []),
-        revert: (change) => live.current.work.handleRevertAiChange(change, live.current.css),
-        restore: (change) => live.current.work.handleRestoreAiChange(change, live.current.css),
-        validate: async (kind) => (live.current.work.readOnly ? null : live.current.work.runValidation(kind)),
-        publicationFacts: async () => {
-            const { isbn, work } = live.current;
-            if (!isbn || work.readOnly) return null;
-            const hasCover = await ebooksApi.getCover(isbn).then(() => true, () => false);
-            return collectFacts({
-                ebook: work.ebook, hasCover, parts: work.getBookParts(),
-                indiceTitles: work.chapters.filter((c) => isIndiceChapterTitle(c.title)).map((c) => c.title),
-            });
-        },
-        pageListAudit: () => withPrintPdf(live.current, async (pdf, html) => auditPageList(await pdf.pages(), html)),
-        pageLines: () => withPrintPdf(live.current, async (pdf, html) => pageLinesFromPages(await pdf.pages(), html)),
-        pdfStyles: () => withPrintPdf(live.current, (pdf) => pdf.styles()),
-        textAudit: () => withPrintPdf(live.current, async (pdf, html) => auditText(await pdf.pages(), html)),
-        compressImages: async (opts) => {
-            const { isbn, work } = live.current;
-            if (!isbn || work.readOnly) return null;
-            return ebooksApi.compressImages(isbn, opts).then((r) => r.data, () => null);
-        },
-        locate: (selection) => locateBlocks(live.current.work.getBookParts(), selection, live.current.work.activeChapterIndex),
-    }), [live]);
+    return useMemo<AiWorkspace>(() => {
+        // Duas ferramentas pedidas juntas (check_publication + run_validation "all") correm as mesmas validações: partilha-se a que está em curso
+        // (o EPUBCheck e o ACE constroem o EPUB e vão ao servidor). Acabada, apaga-se: pedir outra vez depois de uma correção volta a correr.
+        const validate = shareInflight((kind: ValidationKind) => (live.current.work.readOnly ? Promise.resolve(null) : live.current.work.runValidation(kind)));
+        return {
+            title: () => live.current.work.ebook?.title ?? '',
+            parts: () => live.current.work.getBookParts(),
+            css: () => live.current.css.get(),
+            language: () => live.current.work.language,
+            readOnly: () => live.current.work.readOnly,
+            apply: (plan, request, summary) => live.current.work.handleApplyAiPlan(plan, request, live.current.css, summary),
+            changes: async () => (live.current.isbn ? ebooksApi.listAiChanges(live.current.isbn) : []),
+            revert: (change) => live.current.work.handleRevertAiChange(change, live.current.css),
+            restore: (change) => live.current.work.handleRestoreAiChange(change, live.current.css),
+            validate,
+            publicationFacts: async () => {
+                const { isbn, work } = live.current;
+                if (!isbn || work.readOnly) return null;
+                const hasCover = await ebooksApi.getCover(isbn).then(() => true, () => false);
+                return collectFacts({
+                    ebook: work.ebook, hasCover, parts: work.getBookParts(),
+                    indiceTitles: work.chapters.filter((c) => isIndiceChapterTitle(c.title)).map((c) => c.title),
+                });
+            },
+            pageListAudit: () => withPrintPdf(live.current, async (pdf, html) => auditPageList(await pdf.pages(), html)),
+            pageLines: () => withPrintPdf(live.current, async (pdf, html) => pageLinesFromPages(await pdf.pages(), html)),
+            pdfStyles: () => withPrintPdf(live.current, (pdf) => pdf.styles()),
+            textAudit: () => withPrintPdf(live.current, async (pdf, html) => auditText(await pdf.pages(), html)),
+            compressImages: async (opts) => {
+                const { isbn, work } = live.current;
+                if (!isbn || work.readOnly) return null;
+                return ebooksApi.compressImages(isbn, opts).then((r) => r.data, () => null);
+            },
+            locate: (selection) => locateBlocks(live.current.work.getBookParts(), selection, live.current.work.activeChapterIndex),
+        };
+    }, [live]);
 }
