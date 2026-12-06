@@ -47,3 +47,9 @@ test('collectFacts: conta imagens sem texto, ligações do Índice e marcadores 
     expect(f.indice.exists).toBe(true);
     expect(f.hasCover).toBe(false);
 });
+
+test('o item de uma validação com problemas traz a regra e a descrição (o modelo não precisa de run_validation para a explicar)', () => {
+    const digest: ValidationDigest = { source: 'ACE', valid: false, omittedGroups: 0, groups: [{ rule: 'image-alt', severity: 'aviso', count: 10, description: 'D'.repeat(150), files: [], examples: [] }] };
+    const item = buildChecklist(facts(), [{ kind: 'accessibility', digest }]).find((i) => i.item.startsWith('Acessibilidade'))!;
+    expect(item.detalhe).toBe(`10 problemas: image-alt (10): ${'D'.repeat(99)}…`);
+});

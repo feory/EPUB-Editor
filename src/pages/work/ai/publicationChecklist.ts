@@ -21,6 +21,8 @@ export interface ChecklistItem { item: string; estado: ChecklistState; detalhe?:
 
 const REQUIRED: [keyof PublicationFacts['metadata'], string][] = [['title', 'título'], ['author', 'autor'], ['language', 'língua']];
 const RECOMMENDED: [keyof PublicationFacts['metadata'], string][] = [['description', 'descrição'], ['publisher', 'editora'], ['pub_date', 'data de publicação'], ['ebook_isbn', 'ISBN do ebook']];
+/** A descrição de um grupo de validação, numa linha: com ela o modelo explica o problema sem uma volta extra a pedir run_validation. */
+const clip = (d: string) => (d.length > 100 ? `${d.slice(0, 99)}…` : d);
 const blank = (v: string | undefined) => !v || !v.trim();
 
 export function collectFacts(input: { ebook: Partial<Ebook> | undefined; hasCover: boolean; parts: string[]; indiceTitles: string[] }): PublicationFacts {
@@ -58,7 +60,7 @@ export function buildChecklist(facts: PublicationFacts, validations: { kind: Val
     for (const { kind, digest } of validations) {
         if (!digest) { items.push({ item: NAMES[kind], estado: 'aviso', detalhe: 'não foi possível correr', resolver: FIX[kind] }); continue; }
         const n = digest.groups.reduce((s, g) => s + g.count, 0);
-        items.push(n ? { item: NAMES[kind], estado: digest.groups.some((g) => g.severity === 'erro') ? 'falta' : 'aviso', detalhe: `${n} ${n === 1 ? 'problema' : 'problemas'}: ${digest.groups.slice(0, 3).map((g) => `${g.rule} (${g.count})`).join(', ')}${digest.groups.length > 3 ? '…' : ''}`, resolver: FIX[kind] } : { item: NAMES[kind], estado: 'ok' });
+        items.push(n ? { item: NAMES[kind], estado: digest.groups.some((g) => g.severity === 'erro') ? 'falta' : 'aviso', detalhe: `${n} ${n === 1 ? 'problema' : 'problemas'}: ${digest.groups.slice(0, 3).map((g) => `${g.rule} (${g.count}): ${clip(g.description)}`).join('; ')}${digest.groups.length > 3 ? '…' : ''}`, resolver: FIX[kind] } : { item: NAMES[kind], estado: 'ok' });
     }
     return items;
 }
