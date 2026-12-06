@@ -143,6 +143,8 @@ test('openrouter: pedido ao endpoint com chave, modelo e ferramentas; resposta p
   expect(sent.model).toBe('prov/modelo');
   expect(sent.tools.map((t) => t.function.name)).toEqual(Object.keys(TOOL_SPECS));
   expect(sent.messages[0].role).toBe('system');
+  // o sistema (e, antes dele, as ferramentas) vai marcado para cache
+  expect(sent.messages[0].content).toEqual([{ type: 'text', text: expect.stringContaining('Bruno'), cache_control: { type: 'ephemeral' } }]);
 });
 
 test('openrouter: erro HTTP → 502 sem detalhes (429 mantém-se); falha de rede → 502', async () => {

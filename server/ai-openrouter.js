@@ -37,6 +37,10 @@ export function toOpenAiMessages(system, messages) {
   return out;
 }
 
+/** Marca o prompt de sistema como cacheável: nos modelos que o suportam (Claude, Gemini) as ferramentas e o sistema, ~20 KB iguais em
+ *  todas as chamadas do ciclo, só se pagam por inteiro à 1.ª; os outros fornecedores ignoram a marca (ou fazem cache sozinhos). */
+const cacheSystem = (out) => [{ role: 'system', content: [{ type: 'text', text: out[0].content, cache_control: { type: 'ephemeral' } }] }, ...out.slice(1)];
+
 const toOpenAiTools = (tools) => tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.input_schema } }));
 
 function parseArgs(raw) {
@@ -83,7 +87,7 @@ export function openrouterBackend({ apiKey, model, provider, maxTokens, fetchImp
       const init = () => ({
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: maxTokens, messages: toOpenAiMessages(system, messages), ...(provider && Object.keys(provider).length ? { provider } : {}), usage: { include: true }, ...(tools.length ? { tools: toOpenAiTools(tools) } : {}) }),
+        body: JSON.stringify({ model, max_tokens: maxTokens, messages: cacheSystem(toOpenAiMessages(system, messages)), ...(provider && Object.keys(provider).length ? { provider } : {}), usage: { include: true }, ...(tools.length ? { tools: toOpenAiTools(tools) } : {}) }),
         signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]) : AbortSignal.timeout(TIMEOUT_MS),
       });
       for (let n = 0; ; n++) {
