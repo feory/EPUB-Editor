@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import '../../../services/indesign/happy-dom'; // DOMParser no bun
-import { runAgent, type AgentMessage, type ChatResponse } from './aiAgent';
+import { runAgent, runToolLoop, type AgentMessage, type Block, type ChatResponse } from './aiAgent';
 import { memoryWorkspace } from './testWorkspace';
 import type { BookRule } from '../../../utils/book-rules';
 
@@ -251,4 +251,20 @@ test('as ferramentas leem o livro na hora de cada chamada, não uma cópia tirad
     };
     await runAgent({ messages: user, send, workspace: w });
     expect(seen).toEqual([1, 3]);
+});
+
+test('ferramentas só de leitura pedidas juntas correm em simultâneo; as outras, em série e pela ordem', async () => {
+    const order: string[] = [];
+    const gate = () => new Promise((r) => setTimeout(r, 20));
+    const calls = ['check_styles', 'check_figures', 'preview_rules'].map((name, i): Block => ({ type: 'tool_use', id: String(i), name, input: {} }));
+    const replies: ChatResponse[] = [{ stop_reason: 'tool_use', content: calls }, text('fim')];
+    let n = 0;
+    const r = await runToolLoop({
+        messages: user, send: async () => replies[n++], stepLabel: (t) => t,
+        parallel: (c) => String(c.name).startsWith('check_'),
+        execute: async (c) => { order.push(`ini ${c.name}`); await gate(); order.push(`fim ${c.name}`); return { content: String(c.name) }; },
+    });
+    expect(order).toEqual(['ini check_styles', 'ini check_figures', 'fim check_styles', 'fim check_figures', 'ini preview_rules', 'fim preview_rules']);
+    // resultados na ordem pedida
+    expect((r.messages.at(-2)!.content as Block[]).map((b) => b.tool_use_id)).toEqual(['0', '1', '2']);
 });

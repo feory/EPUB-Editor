@@ -30,6 +30,9 @@ export interface AgentResult {
 
 const MAX_TURNS = 8;
 
+/** Ferramentas que só leem o livro e não escrevem em `ctx`: podem correr juntas (as validações e o PDF demoram segundos). */
+const READ_ONLY_TOOLS = new Set(['survey_book', 'run_validation', 'check_publication', 'check_page_list', 'check_styles', 'check_figures', 'check_text', 'search_docs', 'find_text']);
+
 /** O que se diz ao utilizador enquanto cada ferramenta corre (as validações e o PDF demoram segundos): o `step` da especificação partilhada. */
 export const stepLabel = (tool: string) => (TOOL_SPECS as Record<string, { step: string } | undefined>)[tool]?.step ?? 'A trabalhar…';
 const textOf = (content: Block[]) => content.filter((b) => b.type === 'text').map((b) => String(b.text ?? '')).join('\n').trim();
@@ -64,7 +67,7 @@ export async function runAgent(opts: {
         catch (e) { return { content: `a ferramenta ${tool.name} falhou: ${e instanceof Error ? e.message : String(e)}`, is_error: true }; }
     };
 
-    const { messages: out, text: raw } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, execute, stepLabel });
+    const { messages: out, text: raw } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, execute, stepLabel, parallel: (c) => READ_ONLY_TOOLS.has(String(c.name)) });
     const { text, choices } = takeChoices(raw);
     // As opções da pergunta vêm primeiro: é a elas que o utilizador está a responder.
     const offered = choices.map((c) => ({ label: c, prompt: c }));
@@ -90,6 +93,8 @@ export async function runToolLoop(opts: {
     onStep?: (label: string) => void;
     execute: (call: Block) => Promise<ToolResult>;
     stepLabel: (tool: string) => string;
+    /** Chamadas seguidas que isto aceite correm em simultâneo; as outras, uma a uma e na ordem pedida. */
+    parallel?: (call: Block) => boolean;
 }): Promise<{ messages: AgentMessage[]; text: string }> {
     let messages = opts.messages;
     for (let turn = 0; turn < MAX_TURNS; turn++) {
@@ -103,7 +108,18 @@ export async function runToolLoop(opts: {
             return { messages, text: text || note };
         }
         const results: Block[] = [];
-        for (const b of res.content.filter((x) => x.type === 'tool_use')) { opts.signal?.throwIfAborted(); opts.onStep?.(opts.stepLabel(String(b.name))); results.push({ type: 'tool_result', tool_use_id: b.id, ...(await opts.execute(b)) }); }
+        const run = async (group: Block[]) => {
+            opts.signal?.throwIfAborted();
+            opts.onStep?.(opts.stepLabel(String(group[0].name)));
+            const done = await Promise.all(group.map((b) => opts.execute(b)));
+            group.forEach((b, i) => results.push({ type: 'tool_result', tool_use_id: b.id, ...done[i] }));
+        };
+        let group: Block[] = [];
+        for (const b of res.content.filter((x) => x.type === 'tool_use')) {
+            if (group.length && !(opts.parallel?.(b) && opts.parallel(group[0]))) { await run(group); group = []; }
+            group.push(b);
+        }
+        if (group.length) await run(group);
         messages = [...messages, { role: 'user', content: results }];
     }
     return { messages, text: 'O assistente excedeu o limite de passos. Reformula o pedido.' };
