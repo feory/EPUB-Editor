@@ -38,7 +38,7 @@ const OK = <span className="text-emerald-600 w-4 shrink-0 text-center font-bold"
 const BAD = <span className="text-rose-600 w-4 shrink-0 text-center font-bold" aria-label="problemas">✘</span>;
 
 /** O resultado de uma ferramenta desenhado pelo editor (o modelo só escreve a frase em cima): uma linha por item, com o sítio onde se resolve. */
-const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode }> = ({ card, render }) => (
+const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode; onGenerateAlt: () => void; disabled: boolean }> = ({ card, render, onGenerateAlt, disabled }) => (
     <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2 text-xs">
         {card.kind === 'checklist' && card.items.map((i) => (
             <li key={i.item} className="flex gap-2">
@@ -47,6 +47,7 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
                     <span className="font-semibold">{i.item}</span>
                     {i.detalhe && <span className="text-slate-600"> — {i.detalhe}</span>}
                     {i.resolver && <span className="block text-slate-500">{render(i.resolver)}</span>}
+                    {i.acao === 'gerar_alt' && <button onClick={onGenerateAlt} disabled={disabled} className={`${LINK_BTN} ml-0 mt-1 disabled:opacity-50`}>Gerar texto alternativo ▸</button>}
                 </span>
             </li>
         ))}
@@ -112,7 +113,7 @@ async function openReport(text: string, isbn: string) {
 
 const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
 
-export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, isbn, readOnly, onClearScope, onClose }) => {
+export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; onGenerateAlt: () => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, onGenerateAlt, isbn, readOnly, onClearScope, onClose }) => {
     const [text, setText] = useState('');
     // ↑/↓ recuperam os pedidos anteriores; `recall` = quantos para trás (null = o rascunho, guardado em `draft`).
     const [recall, setRecall] = useState<number | null>(null);
@@ -128,6 +129,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
         el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
     }, [text]);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
+    useEffect(() => { if (ai.lines.length === 0) ai.warm(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
     useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
     // Painel vazio: o que o assistente sabe fazer; depois, os passos que as ferramentas oferecem
     const options = ai.lines.length === 0 ? STARTERS : ai.suggestions;
@@ -169,7 +171,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                     <p className="text-text-muted">O que posso ajudar?</p>
                 )}
                 {ai.lines.map((l, i) => (
-                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} />}</>}</div>
+                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} onGenerateAlt={onGenerateAlt} disabled={readOnly || ai.busy} />}</>}</div>
                 ))}
                 {ai.busy && streaming && <div className="self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap">{inline(streaming, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>}
                 {ai.lastApplied && !ai.busy && (
@@ -182,7 +184,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 {!ai.busy && !ai.proposal && options.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                         {options.map((s) => (
-                            <button key={s.label} onClick={() => void ('tool' in s && s.tool ? ai.direct(s.prompt, s.tool) : ai.send(s.prompt))} disabled={readOnly && s.edits}
+                            <button key={s.label} onClick={() => void (s.direct ? ai.direct(s.prompt, s.direct) : ai.send(s.prompt))} disabled={readOnly && s.edits}
                                 className="px-3 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold disabled:opacity-50">{s.label}</button>
                         ))}
                     </div>

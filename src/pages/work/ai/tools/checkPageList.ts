@@ -17,7 +17,7 @@ export const checkPageListTool: AiTool = {
         if (!audit) return { content: 'Não há PDF de impressão carregado para este livro (ou não foi possível lê-lo): sem ele não se sabe que páginas existem. Carrega-o no painel do PDF.', is_error: true };
         const semMarcador: Record<string, number[]> = {};
         for (const m of audit.missing) (semMarcador[WHY[m.reason]] ??= []).push(m.page);
-        if (audit.missing.some((m) => m.reason === 'fora-de-ordem' || m.reason === 'abre-com-figura')) suggest({ label: 'Corrigir lista de páginas', prompt: 'Corrige a lista de páginas', edits: true });
+        if (audit.missing.some((m) => m.reason === 'fora-de-ordem' || m.reason === 'abre-com-figura')) suggest({ label: 'Corrigir lista de páginas', prompt: 'Corrige a lista de páginas', edits: true, direct: 'fix_page_list' });
         return { content: JSON.stringify({
             resumo: { paginasComFolio: audit.pagesWithFolio, comMarcador: audit.marked, semMarcador: audit.missing.length, paginasSemFolio: audit.withoutFolio },
             semMarcador,

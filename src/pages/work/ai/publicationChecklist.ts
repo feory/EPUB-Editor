@@ -18,7 +18,7 @@ export interface PublicationFacts {
 }
 
 export type ChecklistState = 'ok' | 'falta' | 'aviso' | 'info';
-export interface ChecklistItem { item: string; estado: ChecklistState; detalhe?: string; resolver?: string }
+export interface ChecklistItem { item: string; estado: ChecklistState; detalhe?: string; resolver?: string; /** Um botão que faz o trabalho no próprio painel, em vez de mandar para outro sítio. */ acao?: 'gerar_alt' }
 
 const REQUIRED: [keyof PublicationFacts['metadata'], string][] = [['title', 'título'], ['author', 'autor'], ['language', 'língua']];
 const RECOMMENDED: [keyof PublicationFacts['metadata'], string][] = [['description', 'descrição'], ['publisher', 'editora'], ['pub_date', 'data de publicação'], ['ebook_isbn', 'ISBN do ebook']];
@@ -51,7 +51,7 @@ export function buildChecklist(facts: PublicationFacts, validations: { kind: Val
         : missingRec.length ? { item: 'Metadados', estado: 'aviso', detalhe: `recomendados em falta: ${missingRec.join(', ')}`, resolver: placePath('metadata') } : { item: 'Metadados', estado: 'ok' });
     items.push(facts.hasCover ? { item: 'Capa', estado: 'ok' } : { item: 'Capa', estado: 'falta', resolver: `${placePath('metadata')} (capa)` });
     items.push(facts.images.total === 0 ? { item: 'Texto alternativo das imagens', estado: 'info', detalhe: 'o livro não tem imagens' }
-        : facts.images.withoutAlt ? { item: 'Texto alternativo das imagens', estado: 'falta', detalhe: `${facts.images.withoutAlt} de ${facts.images.total} imagens sem texto`, resolver: placePath('alt') } : { item: 'Texto alternativo das imagens', estado: 'ok', detalhe: `${facts.images.total} imagens` });
+        : facts.images.withoutAlt ? { item: 'Texto alternativo das imagens', estado: 'falta', detalhe: `${facts.images.withoutAlt} de ${facts.images.total} imagens sem texto`, resolver: placePath('alt'), acao: 'gerar_alt' } : { item: 'Texto alternativo das imagens', estado: 'ok', detalhe: `${facts.images.total} imagens` });
     const unlinked = Math.max(0, facts.indice.linkable - facts.indice.linked);
     items.push(!facts.indice.exists ? { item: 'Índice', estado: 'info', detalhe: 'o livro não tem um capítulo Índice' }
         : unlinked ? { item: 'Índice', estado: 'falta', detalhe: `${unlinked} de ${facts.indice.linkable} entradas por ligar`, resolver: `${placePath('indice')} (ou pedir ao assistente)` } : { item: 'Índice', estado: 'ok' });

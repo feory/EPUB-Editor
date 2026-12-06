@@ -136,13 +136,18 @@ export function createConversation({ workspace, chat, stored, save }: {
             const r = await runDirect(tool, workspace);
             if (mine !== epoch) return true;
             history = compactHistory([...history, { role: 'user', content: ask }, { role: 'assistant', content: r.note }]);
-            set({ lines: [...state.lines, { role: 'assistant', text: r.text, ...(r.card && { card: r.card }) }], suggestions: r.suggestions, report: r.report ?? state.report });
+            set({ lines: [...state.lines, { role: 'assistant', text: r.text, ...(r.card && { card: r.card }) }], suggestions: r.suggestions, proposal: r.proposal, report: r.report ?? state.report });
             return true;
         } catch (e) {
             if (mine !== epoch) return true;
             set({ error: aiErrorMessage(e) });
             return false;
         } finally { if (mine === epoch) set({ step: '', busy: false }); }
+    }
+
+    /** Ao abrir o painel: corre em segundo plano as validações lentas (EPUBCheck, ACE), que ficam em cache para a lista de verificação e o relatório. */
+    function warm(): void {
+        for (const kind of ['epub', 'accessibility'] as const) void workspace.validate(kind).catch(() => {});
     }
 
     async function apply(): Promise<void> {
@@ -193,7 +198,7 @@ export function createConversation({ workspace, chat, stored, save }: {
     return {
         state: () => state,
         subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-        send, direct, apply, confirmRevert, revertLast,
+        send, direct, warm, apply, confirmRevert, revertLast,
         cancelRevert: () => set({ pendingRevert: null }),
         /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
         stop: () => controller?.abort(),

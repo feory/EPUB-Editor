@@ -26,13 +26,16 @@ interface ImageGallerySidebarProps {
     workspace: AiWorkspace;
     readOnly: boolean;
     tab: GalleryTab;
+    /** Sobe quando o assistente pede para gerar o texto alternativo: lê o livro e abre a confirmação. */
+    altAsk?: boolean;
+    onAltAsked?: () => void;
     onTabChange: (tab: GalleryTab) => void;
     width: number;
     onResize: (width: number) => void;
 }
 
 const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
-    isbn, htmlContent, onClose, editorRef, onContentUpdate, onGoToImage, refreshKey, workspace, readOnly, tab, onTabChange, width, onResize,
+    isbn, htmlContent, onClose, editorRef, onContentUpdate, onGoToImage, refreshKey, workspace, readOnly, tab, altAsk = false, onAltAsked, onTabChange, width, onResize,
 }) => {
     // Estado próprio (não o do assistente): abrir um não descarta os rascunhos do outro.
     const alt = useAltReview({ isbn, workspace });
@@ -42,6 +45,13 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
         // só ao mudar de separador: os rascunhos e a fase não voltam a disparar a leitura
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tab]);
+    useEffect(() => {
+        if (!altAsk) return;
+        onAltAsked?.();
+        if (!readOnly && alt.phase === 'idle') { if (alt.dirtyCount === 0) alt.load(); alt.askGenerate(); }
+        // só quando o assistente pede
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [altAsk]);
     const { cancel: cancelAlt } = alt;
     useEffect(() => cancelAlt, [cancelAlt]); // fechar a galeria pára a geração: os textos seguintes perdiam-se
     const gallery = useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate, onGoToImage, refreshKey });

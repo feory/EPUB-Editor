@@ -17,7 +17,7 @@ export const checkStylesTool: AiTool = {
             g.total++;
             if (g.exemplos.length < EXAMPLES) g.exemplos.push({ capitulo: d.chapter, pagina: d.page, texto: d.text });
         }
-        if (diffs.length) suggest({ label: 'Corrigir estilos pelo PDF', prompt: 'Corrige os estilos pelo PDF', edits: true });
+        if (diffs.length) suggest({ label: 'Corrigir estilos pelo PDF', prompt: 'Corrige os estilos pelo PDF', edits: true, direct: 'fix_styles' });
         return { content: JSON.stringify({
             resumo: { paragrafosVistos: seen, encontradosNoPdf: checked, comDiferencas: diffs.length },
             diferencas: grupos,

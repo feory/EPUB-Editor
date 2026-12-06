@@ -8,7 +8,7 @@ export const checkFiguresTool: AiTool = {
         const pdf = await workspace.pdfStyles();
         if (!pdf) return { content: 'Não há PDF de impressão carregado para este livro (ou não foi possível lê-lo): sem ele não se sabe onde as figuras estão no livro impresso. Carrega-o no painel do PDF.', is_error: true };
         const { diffs, checked, seen } = reviewFigures(workspace.parts().join(''), pdf);
-        if (diffs.some((x) => x.fixable)) suggest({ label: 'Pôr as figuras no sítio', prompt: 'Põe as figuras no sítio segundo o PDF', edits: true });
+        if (diffs.some((x) => x.fixable)) suggest({ label: 'Pôr as figuras no sítio', prompt: 'Põe as figuras no sítio segundo o PDF', edits: true, direct: 'fix_figures' });
         return { content: JSON.stringify({
             resumo: { figuras: seen, comLegendaEncontradaNoPdf: checked, comDiferencas: diffs.length },
             diferencas: diffs.map((d) => ({ tipo: d.kind === 'posicao' ? 'fora do sítio' : 'imagem e legenda trocadas', capitulo: d.chapter, legenda: d.caption, paginaNoPdf: d.page, depoisDoParagrafo: d.after, corrigivel: d.fixable, porque: d.why })),

@@ -335,6 +335,10 @@ export function WorkPage() {
     setPdfJump({ ...page, n: (pdfJump?.n ?? 0) + 1 });
   };
   const openGallery = (tab: GalleryTab) => { setGalleryTab(tab); panels.open('imageGallery'); };
+  // "Gerar texto alternativo" no assistente: abre a galeria e pede a confirmação do envio das imagens (nada se gera nem grava sem ela).
+  const [altAsk, setAltAsk] = useState(false);
+  // A galeria fica por baixo da janela do assistente (z-50 contra z-40): fecha-se o assistente, a conversa mantém-se.
+  const handleGenerateAltFromAi = () => { setAiOpen(false); openGallery('alt'); setAltAsk(true); };
   const openCompare = () => { setShowCompare(true); work.refetchHistory(); };
   // Botões com um caminho da app nas respostas do assistente (shared/app-places.js): abre o mesmo que o menu abriria.
   const handleGoToAiPlace = (place: AppPlace) => {
@@ -659,7 +663,7 @@ export function WorkPage() {
       )}
 
       {aiOpen && (
-        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
+        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
         // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
@@ -769,6 +773,8 @@ export function WorkPage() {
           workspace={workspace}
           readOnly={work.readOnly}
           tab={galleryTab}
+          altAsk={altAsk}
+          onAltAsked={() => setAltAsk(false)}
           onTabChange={setGalleryTab}
           {...panels.frame}
         />

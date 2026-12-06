@@ -233,3 +233,27 @@ test('botão com ferramenta direta: cartão e frase sem chamar o modelo; o hist�
     await c.send('e a capa?', null);
     expect(JSON.stringify(sent[0])).toContain('✘ Capa'); // o modelo vê o cartão
 });
+
+test('"Corrigir" com um clique: a proposta sai da operação, sem o modelo, e Aplicar funciona; sem PDF diz porquê', async () => {
+    const body = '<p>Texto da pagina um que esta no livro com marcador <span class="pagebreak" data-page="1"></span></p><p>Texto da pagina dois que esta no livro sem marcador algum</p><p>Texto da pagina tres que esta no livro <span class="pagebreak" data-page="3"></span>com marcador</p>';
+    const none = setup([], { parts: () => [body] });
+    await none.c.direct('Corrige a lista de páginas', 'fix_page_list');
+    expect(none.c.state().proposal).toBeNull();
+    expect(none.c.state().lines.at(-1)!.text).toContain('PDF');
+
+    const { c, sent, saved } = setup([], { parts: () => [body], pageLines: async () => [{ page: 2, lines: ['textodapaginadoisqueestano'] }] });
+    await c.direct('Corrige a lista de páginas', 'fix_page_list');
+    expect(sent.length).toBe(0);
+    expect(c.state().proposal?.ops[0].type).toBe('fix_page_list');
+    expect(c.state().lines.at(-1)!.text).toContain('Proposta pronta');
+    expect(saved().pending).toBe(true);
+    expect(String(saved().history.at(-1)!.content)).toContain('Lista de páginas');
+});
+
+test('warm: corre EPUBCheck e ACE ao abrir o painel (e não rebenta se falharem)', async () => {
+    const kinds: string[] = [];
+    const { c } = setup([], { validate: async (k) => { kinds.push(k); throw new Error('x'); } });
+    c.warm();
+    await Promise.resolve();
+    expect(kinds).toEqual(['epub', 'accessibility']);
+});
