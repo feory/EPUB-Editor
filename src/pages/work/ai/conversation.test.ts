@@ -128,15 +128,16 @@ test('reverter: só ao confirmar, com nota ao modelo; se falha, fica por confirm
     expect(lastNote(saved())).toContain('REVERTEU');
 });
 
-test('cada pedido leva o resumo do livro (sem o passo do survey_book), mas o histórico guarda só o pedido', async () => {
+test('o 1.º pedido leva o resumo do livro (sem o passo do survey_book) e fica no histórico; o 2.º só leva a nota', async () => {
     const { c, sent, saved } = setup([text('um'), text('dois')]);
     await c.send('primeiro', null);
     await c.send('segundo', null);
-    const last = String(sent[1].at(-1)!.content);
-    expect(last).toContain('[Resumo do livro agora');
-    expect(last).toContain('"chapters"');
-    expect(last.endsWith('segundo')).toBe(true);
-    expect(saved().history.map((m) => String(m.content))).toEqual(['primeiro', 'um', 'segundo', 'dois']);
+    const first = String(sent[0].at(-1)!.content);
+    expect(first).toContain('[Resumo do livro agora');
+    expect(first).toContain('"chapters"');
+    expect(first.endsWith('primeiro')).toBe(true);
+    expect(String(sent[1].at(-1)!.content).endsWith('segundo')).toBe(true);
+    expect(saved().history.map((m) => String(m.content).split('\n').at(-1))).toEqual(['primeiro', 'um', 'segundo', 'dois']);
 });
 
 test('aplicar: confirmação na conversa e Reverter abre o Confirmar dessa alteração', async () => {
@@ -167,4 +168,32 @@ test('pergunta com [[opcao:…]]: as opções saem do texto e viram botões que 
     await c.send('limpa os títulos', null);
     expect(c.state().lines.at(-1)!.text).toBe('Queres tirar só as classes ou também o estilo?');
     expect(c.state().suggestions).toEqual([{ label: 'Só as classes', prompt: 'Só as classes' }, { label: 'Também o estilo', prompt: 'Também o estilo' }]);
+});
+
+const surveyCount = (m: AgentMessage[]) => m.filter((x) => typeof x.content === 'string' && x.content.includes('[Resumo do livro agora')).length;
+
+test('resumo do livro: vai uma vez, não se repete se o livro não mudou, e o antigo sai quando muda', async () => {
+    const { c, sent, workspace } = setup([text('a'), text('b'), text('c')]);
+    await c.send('um', null);
+    expect(surveyCount(sent[0])).toBe(1);
+    await c.send('dois', null);
+    // 2.º pedido: o resumo do 1.º continua no histórico (prefixo igual, cacheável) e o novo só leva a nota
+    expect(sent[1][0].content).toBe(sent[0][0].content);
+    expect(surveyCount(sent[1])).toBe(1);
+    expect(String(sent[1].at(-1)!.content)).toContain('não mudou');
+    // o livro muda → resumo novo, o velho fica omitido
+    const parts = workspace.parts();
+    (workspace as unknown as { parts: () => string[] }).parts = () => [...parts, '<p>novo</p>'];
+    await c.send('três', null);
+    expect(surveyCount(sent[2])).toBe(1);
+    expect(String(sent[2][0].content)).toContain('omitido');
+    expect(String(sent[2].at(-1)!.content)).toContain('[Resumo do livro agora');
+});
+
+test('resumo do livro: depois de recarregar (histórico guardado) volta a enviar-se um só', async () => {
+    const stored: StoredChat = { lines: [], pending: false, history: [{ role: 'user', content: '[Resumo do livro agora (o mesmo que survey_book devolve):\n{"velho":1}]\nolá' }, { role: 'assistant', content: 'oi' }] };
+    const { c, sent } = setup([text('a')], {}, stored);
+    await c.send('x', null);
+    expect(surveyCount(sent[0])).toBe(1);
+    expect(String(sent[0][0].content)).toContain('omitido');
 });

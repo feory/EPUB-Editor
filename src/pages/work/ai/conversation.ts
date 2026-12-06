@@ -47,6 +47,12 @@ export function appliedLine(p: Proposal): string {
     return `✔ Aplicado${parts.length ? `: ${parts.join(', ')}` : ''}.`;
 }
 
+const SURVEY_OPEN = '[Resumo do livro agora (o mesmo que survey_book devolve):\n';
+const SURVEY_SAME = '[O resumo do livro não mudou desde o último que recebeste.]\n';
+// O resumo é JSON numa só linha, por isso termina no primeiro "]" seguido de fim de linha.
+const SURVEY_RE = /\[Resumo do livro agora \(o mesmo que survey_book devolve\):\n[^\n]*\]\n/g;
+const hasSurvey = (m: AgentMessage) => typeof m.content === 'string' && m.content.includes(SURVEY_OPEN);
+const dropSurvey = (m: AgentMessage): AgentMessage => (hasSurvey(m) ? { ...m, content: (m.content as string).replace(SURVEY_RE, '[Resumo antigo do livro omitido.]\n') } : m);
 const LOST_PROPOSAL = 'A proposta que estava por aplicar perdeu-se ao recarregar a página; nada foi alterado. Pede de novo se a quiseres.';
 const note = (text: string): AgentMessage => ({ role: 'user', content: `[Sistema: ${text}]` });
 const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, lastApplied: null, suggestions: [], busy: false, step: '', draft: '', error: '' };
@@ -63,6 +69,7 @@ export function createConversation({ workspace, chat, stored, save }: {
     let history: AgentMessage[] = stored ? (stored.pending ? [...stored.history, note(LOST_PROPOSAL)] : stored.history) : [];
     let state: ConversationState = { ...EMPTY, lines: stored?.pending ? [...stored.lines, { role: 'assistant', text: LOST_PROPOSAL }] : stored?.lines ?? [] };
     let request = '';
+    let surveySent = ''; // o resumo que está no histórico (vazio = nenhum, p. ex. depois de recarregar a página)
     let controller: AbortController | null = null;
     let epoch = 0; // muda com "Nova conversa": o que vinha a caminho da anterior já não se escreve
     const listeners = new Set<() => void>();
@@ -89,18 +96,22 @@ export function createConversation({ workspace, chat, stored, save }: {
         set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true });
         try {
             const asked = block ? blockContext(workspace.parts(), block) + request : request;
-            // O resumo vai em CADA pedido (o histórico guarda só o texto, sem resultados de ferramentas): poupa ao modelo o passo
-            // do survey_book (~5 s). Não fica no histórico: o próximo pedido leva o do livro nessa altura.
-            const survey = block ? '' : `[Resumo do livro agora (o mesmo que survey_book devolve):\n${JSON.stringify(surveyBook(workspace.parts(), workspace.css()))}]\n`;
+            // O resumo do livro (~10k tokens) vai no histórico UMA vez, no pedido em que foi enviado: assim fica no prefixo que o fornecedor
+            // põe em cache. Só se reenvia quando o livro mudou (o antigo fica "omitido"), ou quando o corte do histórico o levou.
+            const json = block ? '' : JSON.stringify(surveyBook(workspace.parts(), workspace.css()));
+            const fresh = !!json && (json !== surveySent || !history.some(hasSurvey));
+            const base = fresh ? history.map(dropSurvey) : history;
+            const survey = block ? '' : fresh ? `${SURVEY_OPEN}${json}]\n` : SURVEY_SAME;
             const result = await runAgent({
-                messages: [...history, { role: 'user', content: survey + asked }],
+                messages: [...base, { role: 'user', content: survey + asked }],
                 scope: block, signal: abort.signal, send: chat, workspace,
                 onStep: (step) => { if (mine === epoch) set({ step }); },
                 onText: (draft) => { if (mine === epoch) set({ draft }); },
             });
             if (mine !== epoch) return true;
-            result.messages[history.length] = { role: 'user', content: asked };
+            result.messages[base.length] = { role: 'user', content: fresh ? survey + asked : asked };
             history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
+            if (fresh) surveySent = json;
             set({
                 lines: [...state.lines, { role: 'assistant', text: result.text || '(sem resposta)' }],
                 proposal: result.proposal, pendingRevert: result.revert, suggestions: result.suggestions, report: result.report ?? state.report,
