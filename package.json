@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:full": "concurrently -n front,api -c cyan,yellow \"bun run dev\" \"bun run server:dev\"",
     "typecheck": "tsc -b",
+    "ai:eval": "bun scripts/ai-eval.js",
     "build": "tsc -b && vite build",
     "build:bun": "bun run scripts/build.ts",
     "lint": "eslint .",
