@@ -4,6 +4,7 @@ import { OWN_STYLE, type BookMap, type LineBreakSummary } from '../services/inde
 import type { Endnotes } from '../services/indesign/endnotes';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { MANY_CHAPTERS } from '../../shared/indesign-rules.js';
 
 interface IndesignImportModalProps {
     fileName: string;
@@ -43,7 +44,6 @@ const SPAN_OPTIONS: { value: string; label: string }[] = [
 ];
 
 // Casos que pedem confirmação humana (no skill, são as perguntas ao utilizador).
-const MANY_CHAPTERS = 40;
 function doubtOf(key: string, target: string, count: number): string {
     if (target.split(/\s+/).includes('__remove__')) return 'Remove o elemento e o texto — confirmar.';
     if (key.startsWith('p.') && /\bh[12]\b/.test(target) && count >= MANY_CHAPTERS) {

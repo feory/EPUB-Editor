@@ -10,6 +10,7 @@ import { loadImageForModel } from '../ai-images.js';
 import { recordAiUsage } from '../ai-usage.js';
 import { TOOL_SPECS, INDESIGN_TOOL_SPECS, IDML_STYLE_TARGETS, STYLE_PROPS } from '../../shared/ai-contract.js';
 import { APP_PLACES, placePath } from '../../shared/app-places.js';
+import { MANY_CHAPTERS, MAP_CHECKLIST } from '../../shared/indesign-rules.js';
 
 const MAX_MESSAGES = 60;
 const MAX_BODY_CHARS = 500_000;
@@ -82,15 +83,13 @@ Adaptar ao editor: as classes e os valores DO EDITOR, mantendo a intenção do o
 Como adaptar:
 1. Chama analyze_indesign (uma vez por anexo). Se "alreadyOptimized" for true, diz que o EPUB já está no formato da app e que pode importá-lo assim (chama convert_indesign sem argumentos para a interface oferecer o botão Importar); se vier de uma pasta "optimizados", pede o original.
 2. Revê CADA linha do mapa contra esta lista, sem perguntar o que é óbvio:
-   - h1 só nos títulos de capítulo do índice original; aforismos, rosto, nome do autor, "FIM" → "" (automático) ou h3;
-   - h2 só se o índice do livro tiver sub-capítulos; subtítulos → h3; legendas → p-legendas; citações → p-quote;
-   - "__remove__" apaga o texto: só lixo comprovado e sempre com o "sim" do utilizador.
+${MAP_CHECKLIST.map((line) => `   - ${line}`).join('\n')}
 3. Pergunta TUDO de uma vez, numa lista numerada, com o exemplo real e a tua recomendação em cada ponto, só o que se aplica a este livro:
    - notas no fim do livro (notas.ok true): mover para o fim de cada capítulo? diz o total, as sem chamada ("unlinked") e as chamadas sem expoente que passam a chamada ("recovered"). Se notas.ok for false, diz o motivo e que ficam onde estão;
    - <br/> do paginador: juntar? diz o total e, por tipo, a contagem e o exemplo antes → depois;
    - imagens sem texto alternativo: preencher? (descreves-as e o utilizador aprova no painel);
    - título, autor, editora ou ISBN em falta ou com cara de nome de ficheiro (com "_" ou ".indd"): quais são? sugere o que está no Rosto/Ficha Técnica e o "isbnInText";
-   - classes com h1/h2 em 40 ou mais parágrafos, <title> estranhos, dúvida entre citação/alínea/legenda: que alvo?
+   - classes com h1/h2 em ${MANY_CHAPTERS} ou mais parágrafos, <title> estranhos, dúvida entre citação/alínea/legenda: que alvo?
    - qualquer "__remove__" sugerido: apagar mesmo?
    Se não houver dúvidas, diz o que vais fazer numa frase e converte logo.
 4. Texto alternativo (se aceite): chama describe_images. O utilizador revê e aprova no painel; recebes "[Sistema: …]" com quantas aprovou. Só depois convertes (o aprovado entra na conversão).

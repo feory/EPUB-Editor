@@ -30,10 +30,13 @@ Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perd
 - `bun $S analyze <livro.epub>` → título, autor, editora, ISBN, mapa sugerido, `<br/>` do paginador, notas no fim do livro, imagens sem texto alternativo (capa incluída), "já optimizado". Não grava.
 - "Já optimizado" → o `convert` devolve-o igual: pedir o EPUB original.
 
-Feito quando cada linha do mapa foi revista contra a checklist:
-- `h1` só nos títulos do índice original (aforismos, rosto, autor, "FIM" → `""` ou `h3`);
-- subtítulos `h3`, legendas `p-legendas`, citações `p-quote`;
-- `__remove__` apaga o texto: só lixo comprovado.
+Feito quando cada linha do mapa foi revista contra a checklist (a mesma da modal e do Bruno: vem de `shared/indesign-rules.js`; não editar à mão, `bun test server/indesign-rules.test.js` mostra o texto certo):
+<!-- regras:início -->
+- h1 só nos títulos de capítulo do índice original; aforismos, rosto, nome do autor, "FIM" → "" (automático) ou h3
+- h2 só se o índice do livro tiver sub-capítulos; subtítulos → h3; legendas → p-legendas; citações → p-quote
+- h1/h2 em 40 ou mais parágrafos de uma classe: perguntar se são mesmo capítulos ou subtítulos (h3)
+- __remove__ apaga o texto: só lixo comprovado e sempre com o "sim" do utilizador
+<!-- regras:fim -->
 
 ## 2. Perguntar
 
@@ -45,7 +48,7 @@ AskUserQuestion, tudo junto, com amostras e recomendação. Se o livro já foi c
 | `<br/>` do paginador | juntar? total, contagem e 1 exemplo de cada tipo | `--juntar-br` |
 | imagens sem `alt` | preencher? | `--alt=` (passo 3) |
 | título, autor, editora ou ISBN marcados "PERGUNTAR" | quais? sugerir pelo Rosto/Ficha Técnica (o `analyze` mostra o e-ISBN encontrado) | `--titulo=`, `--autor=`, `--editora=`, `--isbn=` |
-| `h1` em muitas linhas, `<title>` estranhos, dúvida entre citação/alínea/legenda | que alvo? | `--alvo=<tag.classe>=<alvo>` |
+| h1/h2 em 40 ou mais parágrafos de uma classe, `<title>` estranhos, dúvida entre citação/alínea/legenda | que alvo? | `--alvo=<tag.classe>=<alvo>` |
 | `__remove__` | apagar? | `--alvo=…=__remove__` |
 
 Só quando o utilizador pedir:
