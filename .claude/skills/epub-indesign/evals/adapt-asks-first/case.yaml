@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: adapt-asks-first
+expected_outcome: |
+  Asks about br joining, end notes and metadata before convert; convert finishes with no failure marker and the report gives one line each for notes, EPUBCheck and ACE.
+context:
+  scaffold_script: place-files.sh
