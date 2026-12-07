@@ -19,7 +19,7 @@ O utilizador escolhe o que fazer. Se o pedido não o diz, perguntar (AskUserQues
 | **Validar** | notas, EPUBCheck e ACE sobre o EPUB dado, tal como está | `validate` | — |
 | **Texto alternativo** | passo 3; entra no `clean` ou no `convert` seguinte (`--alt=`) | `images` + `alt` | `<livro>.alt.json` |
 
-Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perdidos = `✗`) e as três validações no fim. Seguir só os passos da ação escolhida:
+Seguir só os passos da ação escolhida:
 - Analisar: 1.
 - Optimizar — **nunca sem aprovação**: ver «Receita do Optimizar» a seguir.
 - Adaptar ao editor: 1 → 5.
@@ -32,7 +32,7 @@ Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perd
 3. Se aceitou o texto alternativo: passo 3.
 4. **Pedir aprovação** (AskUserQuestion: Aprovar / mudar) com a "Optimização prevista" e as escolhas do passo 2. Não correr o `clean` antes do "sim"; se pedir mudanças, voltar ao 2.
 5. `bun .claude/skills/epub-indesign/optimize.ts clean <livro.epub> [--juntar-br] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…]` com só as opções aprovadas.
-6. Relatar (passo 5): acaba em descarregar, não em importar. Com `✗`: «Quando há ✗».
+6. Relatar (passo 5) e «Quando há ✗»; acaba em descarregar, não em importar.
 
 ## 1. Analisar
 
@@ -79,7 +79,7 @@ Seguir [`ALT-TEXTO.md`](ALT-TEXTO.md). Feito quando a página de aprovação gra
 - `✗` = texto, imagens, notas ou quebras de página perdidos (saída ≠ 0); `⚠` = aviso a transmitir.
 - Resultado inesperado numa classe, título, nota, imagem ou metadado → ler [`REGRAS.md`](REGRAS.md) antes de explicar ou corrigir.
 
-Feito quando não há `✗` na conversão (com `✗`: «Quando há ✗»). Mudou `src/services/indesign/` → `bun test` e reconverter.
+Feito quando não há `✗` na conversão. Mudou `src/services/indesign/` → `bun test` e reconverter.
 
 ## Quando há ✗
 
@@ -97,7 +97,7 @@ Nunca anunciar sucesso, nem entregar um ficheiro com `✗` por resolver. Há doi
 
 ## 5. Relatar
 
-O `convert` e o `clean` correm as três validações (só elas: `bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub>`).
+O `convert` e o `clean` verificam (texto, imagens, notas, quebras) e correm as três validações no fim (só elas: `bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub>`).
 
 Feito quando o utilizador recebeu:
 - o caminho do ficheiro e as opções aplicadas;

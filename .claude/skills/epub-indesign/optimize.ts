@@ -28,9 +28,9 @@ import '../../../src/services/indesign/happy-dom'; // DOMParser/XMLSerializer no
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
-import { analyzeBook, cleanAndVerify, optimizeBook, previewClean } from './commands';
+import { analyzeBook, cleanAndVerify, optimizeBook, previewClean } from '../../../src/services/indesign/commands';
 import { openBook } from '../../../src/services/indesign/book';
-import { editorExportCss, editorVocabulary } from './editor';
+import { editorExportCss, editorVocabulary } from '../../../src/services/indesign/editor';
 import { applyTargets, parseArgs, readAlts } from './args';
 import { reviewAlts } from './alt';
 import { listImages, type Alts } from '../../../src/services/indesign/alt-texts';

@@ -1,7 +1,7 @@
 // Opções da CLI: tudo o que não se reconhece é erro (uma opção mal escrita nunca é ignorada).
 import { readFileSync } from 'node:fs';
 import type { Alts } from '../../../src/services/indesign/alt-texts';
-import { OWN_STYLE } from './commands';
+import { OWN_STYLE } from '../../../src/services/indesign/commands';
 import { applyTargets, isIsbn13 } from '../../../src/services/indesign/targets';
 
 export { applyTargets };

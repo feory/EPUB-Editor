@@ -102,7 +102,7 @@ CSS resolvido (estilo + overrides + `#id`, shorthands expandidos):
 ## Onde está o código
 - Vive na app: `src/services/indesign/` — o mesmo da **Importação InDesign** (menu do utilizador, debaixo de "Importação EPUB 2.0").
 - Na app: analisa → modal (dúvidas em destaque, `<br/>`) → optimiza → verifica → importa.
-- Desta pasta, `optimize.ts`, `args.ts`, `alt.ts` e `validate.ts` são só da CLI; os outros `.ts` reexportam os da app; `estilos-base.json` é um link para o da app.
+- Esta pasta só tem a CLI (`optimize.ts`, `args.ts`, `alt.ts`, `validate.ts`), que importa direto de `src/services/indesign/`; `estilos-base.json` é um link para o da app.
 
 | Ficheiro | Papel |
 |---|---|
