@@ -5,7 +5,7 @@ description: Trabalha EPUBs exportados do Adobe InDesign — optimizar (só limp
 
 # EPUB do InDesign
 
-Correr da raiz do projeto, com `S=.claude/skills/epub-indesign/optimize.ts`. O `.epub` original fica sempre intocado.
+Correr da raiz do projeto (cada comando com o caminho completo: o shell não guarda variáveis entre chamadas). O `.epub` original fica sempre intocado.
 
 ## 0. Ação
 
@@ -23,7 +23,7 @@ Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perd
 - Analisar: 1.
 - Optimizar — **nunca sem aprovação**: ver «Receita do Optimizar» a seguir.
 - Adaptar ao editor: 1 → 5.
-- Validar: `bun $S validate <livro.epub>` e relatar como no passo 5.
+- Validar: `bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub>` e relatar como no passo 5.
 
 ### Receita do Optimizar
 
@@ -31,12 +31,12 @@ Optimizar e Adaptar correm a verificação (texto, imagens, notas e quebras perd
 2. Perguntar só o que se aplica ao `clean` (passo 2): `<br/>` do paginador, imagens sem alt e metadados. Notas no fim do livro, `--alvo` e `--estilo` são do Adaptar.
 3. Se aceitou o texto alternativo: passo 3.
 4. **Pedir aprovação** (AskUserQuestion: Aprovar / mudar) com a "Optimização prevista" e as escolhas do passo 2. Não correr o `clean` antes do "sim"; se pedir mudanças, voltar ao 2.
-5. `bun $S clean <livro.epub> [--juntar-br] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…]` com só as opções aprovadas.
-6. Relatar (passo 5): acaba em descarregar, não em importar.
+5. `bun .claude/skills/epub-indesign/optimize.ts clean <livro.epub> [--juntar-br] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…]` com só as opções aprovadas.
+6. Relatar (passo 5): acaba em descarregar, não em importar. Com `✗`: «Quando há ✗».
 
 ## 1. Analisar
 
-- `bun $S analyze <livro.epub>` → título, autor, editora, ISBN, mapa sugerido, `<br/>` do paginador, notas no fim do livro, imagens sem texto alternativo (capa incluída), "já optimizado". Não grava.
+- `bun .claude/skills/epub-indesign/optimize.ts analyze <livro.epub>` → título, autor, editora, ISBN, mapa sugerido, `<br/>` do paginador, notas no fim do livro, imagens sem texto alternativo (capa incluída), "já optimizado". Não grava.
 - "Já optimizado" → o `convert` devolve-o igual: pedir o EPUB original.
 
 Feito quando cada linha do mapa foi revista contra a checklist (a mesma da modal e do Bruno: vem de `shared/indesign-rules.js`; não editar à mão, `bun test server/indesign-rules.test.js` mostra o texto certo):
@@ -72,18 +72,32 @@ Seguir [`ALT-TEXTO.md`](ALT-TEXTO.md). Feito quando a página de aprovação gra
 
 ## 4. Converter (Adaptar ao editor)
 
-`bun $S convert <livro.epub> [opções]`
+`bun .claude/skills/epub-indesign/optimize.ts convert <livro.epub> [opções]`
 
 - Alvos: `h1`–`h6`, classes do editor (`"p-center p-bold"`), vazio (automático), `__remove__`; em `span.X`: `i b u sup sub small-caps drop-cap`.
 - Opção, classe ou alvo desconhecido → erro, nada gravado.
 - `✗` = texto, imagens, notas ou quebras de página perdidos (saída ≠ 0); `⚠` = aviso a transmitir.
 - Resultado inesperado numa classe, título, nota, imagem ou metadado → ler [`REGRAS.md`](REGRAS.md) antes de explicar ou corrigir.
 
-Feito quando não há `✗` na conversão. Com `✗` o ficheiro não é gravado (`--forcar` grava mesmo assim, só se o utilizador o pedir): dizer o que se perdeu e propor outra opção, nunca anunciar sucesso. Mudou `src/services/indesign/` → `bun test` e reconverter.
+Feito quando não há `✗` na conversão (com `✗`: «Quando há ✗»). Mudou `src/services/indesign/` → `bun test` e reconverter.
+
+## Quando há ✗
+
+Nunca anunciar sucesso, nem entregar um ficheiro com `✗` por resolver. Há dois tipos:
+
+- **`✗` da conversão** (`convert`/`clean`: texto, imagens, notas ou quebras de página perdidos): o ficheiro **não** é gravado. `--forcar` grava mesmo assim, só se o utilizador o pedir. Dizer o que se perdeu (a contagem `antes → depois`, ou o excerto do texto) e propor outra opção:
+
+| Perdeu | Causa mais provável | Propor |
+|---|---|---|
+| texto | um `__remove__` no mapa | rever os alvos; repor com `--alvo=<tag.classe>=` (volta a automático) |
+| texto, com `--mover-notas` | o movimento das notas | reconverter sem `--mover-notas` |
+| imagens, quebras de página, notas | não se sabe | mostrar a contagem; não corrigir à mão nem adivinhar |
+
+- **`✗` da validação** (notas, EPUBCheck, ACE): o ficheiro **foi** gravado e o `✗` fica no relatório, com o detalhe de cada problema. Se for texto alternativo em falta (ACE), oferecer o passo 3.
 
 ## 5. Relatar
 
-O `convert` e o `clean` correm as três validações (só elas: `bun $S validate <livro.epub>`).
+O `convert` e o `clean` correm as três validações (só elas: `bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub>`).
 
 Feito quando o utilizador recebeu:
 - o caminho do ficheiro e as opções aplicadas;
