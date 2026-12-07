@@ -7,12 +7,12 @@ import { applyTargets, isIsbn13 } from '../../../src/services/indesign/targets';
 export { applyTargets };
 
 export const USAGE = 'uso: bun optimize.ts analyze <livro.epub> | validate <livro.epub> | images <livro.epub> <pasta> '
-    + '| alt <livro.epub> <sugestoes.json> | clean <livro.epub> [--juntar-br] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…] | convert <livro.epub> '
-    + '[--juntar-br] [--mover-notas] [--alvo=<tag.classe>=<alvo>] [--estilo=<classe>] [--altura-imagens=<1-100>] [--alt=<aprovados.json>] [--titulo=<título>] [--autor=<autor>] [--editora=<editora>] [--isbn=<ISBN-13>]';
+    + '| alt <livro.epub> <sugestoes.json> | clean <livro.epub> [--juntar-br] [--forcar] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…] | convert <livro.epub> '
+    + '[--juntar-br] [--forcar] [--mover-notas] [--alvo=<tag.classe>=<alvo>] [--estilo=<classe>] [--altura-imagens=<1-100>] [--alt=<aprovados.json>] [--titulo=<título>] [--autor=<autor>] [--editora=<editora>] [--isbn=<ISBN-13>]';
 
 export function parseArgs([cmd, file, ...flags]: string[]) {
     if (!file || !['analyze', 'convert', 'clean', 'validate', 'images', 'alt'].includes(cmd)) throw new Error(USAGE);
-    const args = { cmd, file, joinLineBreaks: false, moveEndnotes: false, targets: [] as [string, string][],
+    const args = { cmd, file, joinLineBreaks: false, moveEndnotes: false, force: false, targets: [] as [string, string][],
         imageHeight: undefined as number | undefined, altFile: undefined as string | undefined, extra: undefined as string | undefined,
         title: undefined as string | undefined, author: undefined as string | undefined,
         publisher: undefined as string | undefined, isbn: undefined as string | undefined };
@@ -27,6 +27,7 @@ export function parseArgs([cmd, file, ...flags]: string[]) {
         if (cmd === 'clean' && ['mover-notas', 'alvo', 'estilo', 'altura-imagens'].includes(name)) throw new Error(`clean não tem a opção --${name} (é do convert)\n${USAGE}`);
         const target = name === 'alvo' ? value?.match(/^((?:p|h[1-6]|span)\.[^=]+)=(.*)$/) : null;
         if (flag === '--juntar-br') args.joinLineBreaks = true;
+        else if (flag === '--forcar') args.force = true;
         else if (flag === '--mover-notas') args.moveEndnotes = true;
         else if (target) args.targets.push([target[1], target[2]]);
         else if (name === 'estilo' && value) args.targets.push([`p.${value}`, OWN_STYLE]);

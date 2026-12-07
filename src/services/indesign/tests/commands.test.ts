@@ -136,6 +136,36 @@ test('verify: original × optimizado limpo; e apanha texto perdido', async () =>
     expect(bad.text.ok).toBe(false);
 });
 
+test('verify: caracteres fora do BMP (emoji) não dão falso texto perdido', async () => {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">a 😀 b</p>' }]);
+    const { bytes } = await convert(epub);
+    expect((await verifyBook(epub, bytes)).text.ok).toBe(true);
+});
+
+test('verify: texto a mais no optimizado (o original é prefixo) também falha, com a posição no fim do original', async () => {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">primeiro</p>' }]);
+    const { bytes } = await convert(epub);
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file('OEBPS/c1.xhtml')!.async('text');
+    zip.file('OEBPS/c1.xhtml', xml.replace('primeiro', 'primeiro e mais'));
+    const extra = await verifyBook(epub, await zip.generateAsync({ type: 'uint8array' }));
+    expect(extra.text.ok).toBe(false);
+    expect(extra.text.at).toBe(extra.text.length);
+});
+
+test('verify: parágrafos fundidos mantêm o texto (ok) mas ficam sem par', async () => {
+    const paragraphs = Array.from({ length: 20 }, (_, i) => `<p class="TXT">parágrafo ${i}</p>`).join('');
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: paragraphs }]);
+    const { bytes } = await convert(epub);
+    const zip = await JSZip.loadAsync(bytes);
+    const xml = await zip.file('OEBPS/c1.xhtml')!.async('text');
+    // o texto fica todo, mas os parágrafos fundem-se: o texto bate e o emparelhamento não
+    zip.file('OEBPS/c1.xhtml', xml.replace(/<\/p>\s*<p[^>]*>/g, ' '));
+    const v = await verifyBook(epub, await zip.generateAsync({ type: 'uint8array' }));
+    expect(v.text.ok).toBe(true); // o texto compara-se sem espaços: só o emparelhamento denuncia a fusão
+    expect(v.unpaired).toBeGreaterThan(10);
+});
+
 test('título repetido em vários ficheiros só cria um capítulo: os seguintes ficam sem título', async () => {
     const epub = await makeEpub([
         { href: 'c1.xhtml', title: 'Sun Tzu disse:', body: '<p class="TXT">um</p>' },

@@ -10,8 +10,8 @@ const map = (): BookMap => ({ classes: { 'p.subtitulo': { target: '' }, 'span.It
 const VOCAB = new Set(['p-center', 'p-bold']);
 
 test('parseArgs: lê as opções do convert', () => {
-    expect(parseArgs(['convert', 'a.epub', '--mover-notas', '--juntar-br', '--estilo=x', '--alvo=p.y=p-center p-bold', '--alvo=p.z=', '--altura-imagens=60', '--alt=a.json', '--titulo=O Livro: a=b', '--autor=Ana', '--editora=Edições 70', '--isbn=978-972-44-2975-5']))
-        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, joinLineBreaks: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
+    expect(parseArgs(['convert', 'a.epub', '--mover-notas', '--juntar-br', '--forcar', '--estilo=x', '--alvo=p.y=p-center p-bold', '--alvo=p.z=', '--altura-imagens=60', '--alt=a.json', '--titulo=O Livro: a=b', '--autor=Ana', '--editora=Edições 70', '--isbn=978-972-44-2975-5']))
+        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, joinLineBreaks: true, force: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
             targets: [['p.x', OWN_STYLE], ['p.y', 'p-center p-bold'], ['p.z', '']] });
 });
 
@@ -51,4 +51,10 @@ test('applyTargets: aplica ao mapa; classe ou alvo inexistente dá erro', () => 
     for (const bad of [['p.nada', 'h3'], ['p.subtitulo', 'h7'], ['p.subtitulo', 'p-nada'], ['span.Italico', 'h3'], ['span.Italico', OWN_STYLE]] as [string, string][]) {
         expect(() => applyTargets(map(), [bad], VOCAB)).toThrow();
     }
+});
+
+test('parseArgs: --forcar existe no convert e no clean, não noutros comandos', () => {
+    expect(parseArgs(['clean', 'a.epub', '--forcar']).force).toBe(true);
+    expect(parseArgs(['convert', 'a.epub']).force).toBe(false);
+    expect(() => parseArgs(['validate', 'a.epub', '--forcar'])).toThrow();
 });

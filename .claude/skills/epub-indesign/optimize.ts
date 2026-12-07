@@ -17,6 +17,7 @@
 //     --alvo=<tag.classe>=<alvo> (repetível): muda o mapa sugerido só nesta conversão (h3, p-legendas, "" = automático…)
 //     --estilo=<classe> (repetível): p.<classe> fica estilo próprio do livro, com o mesmo nome e propriedades
 //     --altura-imagens=<1-100>: imagens com essa % da altura do ecrã (no Adobe Digital Editions ficam grandes demais)
+//     --forcar: grava o resultado mesmo com conteúdo perdido (✗); por omissão não grava
 //     --juntar-br: junta as quebras de linha do paginador — SÓ depois de o utilizador aceitar (ver analyze)
 // Decisões por livro (modal da Importação InDesign da app, ou opções do convert) não são guardadas.
 // Ver SKILL.md.
@@ -24,10 +25,11 @@
 // Este ficheiro é só a CLI (adapter): lê/escreve ficheiros e imprime. A lógica é a da app
 // (src/services/indesign/), a mesma da "Importação InDesign" da página inicial.
 import '../../../src/services/indesign/happy-dom'; // DOMParser/XMLSerializer no bun (o browser já os tem)
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
 import { analyzeBook, cleanAndVerify, optimizeBook, previewClean } from './commands';
+import { openBook } from '../../../src/services/indesign/book';
 import { editorExportCss, editorVocabulary } from './editor';
 import { applyTargets, parseArgs, readAlts } from './args';
 import { reviewAlts } from './alt';
@@ -39,15 +41,26 @@ const optimizedPathFor = (epub: string) => join(dirname(epub), 'optimizados', ba
 const cleanPathFor = (epub: string) => join(dirname(epub), 'limpos', basename(epub));
 
 // mapa = sugestão (regras da casa + heurística)
-function analyzeFile(epubPath: string) {
+function analyzeFile(epubPath: string, book?: Awaited<ReturnType<typeof openBook>>) {
     const basePath = join(import.meta.dir, 'estilos-base.json');
     return analyzeBook(readFileSync(epubPath), {
-        baseStyles: existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {},
+        baseStyles: existsSync(basePath) ? JSON.parse(readFileSync(basePath, 'utf8')) : {}, book,
     });
 }
 
+// Grava ao lado, de forma atómica. Com conteúdo perdido não grava (salvo --forcar): um EPUB com texto a menos nunca fica ao lado dos bons.
+function save(outPath: string, bytes: Uint8Array, lost: boolean, force: boolean) {
+    if (lost && !force) { console.log(`✗ não gravado: ${outPath} (conteúdo perdido; --forcar grava mesmo assim)`); return false; }
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(`${outPath}.tmp`, bytes);
+    renameSync(`${outPath}.tmp`, outPath);
+    console.log(`✓ ${outPath}`);
+    return true;
+}
+
 async function analyze(epubPath: string) {
-    const { map, bodySize, alreadyOptimized, lineBreaks, endnotes, metadata } = await analyzeFile(epubPath);
+    const book = await openBook(readFileSync(epubPath)); // aberto uma vez para o mapa e as imagens (só leitura)
+    const { map, bodySize, alreadyOptimized, lineBreaks, endnotes, metadata } = await analyzeFile(epubPath, book);
     const suspect = !metadata.title || /_|\.(indd|epub)$/i.test(metadata.title) || !metadata.author; // título com cara de nome de ficheiro
     console.log(`Título: ${metadata.title || '(sem título)'} · Autor: ${metadata.author || '(sem autor)'}${suspect ? ' — PERGUNTAR' : ''}`);
     console.log(`Editora: ${metadata.publisher || '(sem editora)'} · ISBN: ${metadata.isbn || '(sem ISBN)'}${metadata.publisher && metadata.isbn ? '' : ' — PERGUNTAR'}`
@@ -70,7 +83,7 @@ async function analyze(epubPath: string) {
               + (endnotes.unlinked.length ? `\n          sem chamada no texto: ${endnotes.unlinked.join(', ')}` : '')
             : `\n  ⚠ Notas no fim do livro que não é possível mover: ${endnotes.reason}`);
     }
-    const images = await listImages(readFileSync(epubPath));
+    const images = await listImages(readFileSync(epubPath), book);
     const noAlt = images.filter(i => !i.decorative && missingAlt(i.alt, basename(i.path).replace(/\.[^.]*$/, '')));
     console.log(`\n  Imagens sem texto alternativo: ${noAlt.length} de ${images.length}${noAlt.length ? ` — PERGUNTAR\n          ${noAlt.map(i => i.path).join('\n          ')}` : ''}`);
     // a ação Optimizar só corre (clean) depois de o utilizador aprovar este plano
@@ -101,11 +114,12 @@ async function alt(epubPath: string, suggestionsPath: string) {
     }, existsSync(outPath) ? altsFrom(outPath) : {});
     console.log(`Aprove o texto alternativo em ${url}\nA aguardar «Guardar aprovadas»…`);
     if (process.platform === 'darwin') Bun.spawn(['open', url]);
-    const alts = await done;
+    let alts: Alts;
+    try { alts = await done; } catch (e) { return fail(e); }
     console.log(`✓ ${outPath} (${Object.keys(alts).length} de ${list.length} imagens aprovadas)`);
 }
 
-async function convert({ file: epubPath, targets, joinLineBreaks, moveEndnotes, imageHeight, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEndnotes, imageHeight, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
     const { map } = await analyzeFile(epubPath);
     const css = editorExportCss(DEFAULT_CSS);
     try { applyTargets(map, targets, editorVocabulary(css)); } catch (e) { return fail(e); }
@@ -117,10 +131,7 @@ async function convert({ file: epubPath, targets, joinLineBreaks, moveEndnotes, 
     }
     const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, imageHeight, alts, title, author, publisher, isbn });
     const outPath = optimizedPathFor(epubPath);
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, bytes);
-
-    console.log(`✓ ${outPath}`);
+    const saved = save(outPath, bytes, problems.length > 0, force);
     if (report.alreadyOptimized) { console.log('  ℹ EPUB já optimizado (formato da app) — copiado sem alterações'); return validate(outPath); }
     console.log(`  ${report.documents} documentos, ${report.notes} notas convertidas, corpo do texto ${report.bodySize}em`);
     for (const [from, to] of report.renamedImages) console.log(`  imagem renomeada: ${from} → ${to}`);
@@ -140,24 +151,23 @@ async function convert({ file: epubPath, targets, joinLineBreaks, moveEndnotes, 
     if (problems.length) process.exitCode = 1; // conteúdo perdido nunca acaba como sucesso
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
     if (!problems.length && !warnings.length) console.log('  verificação ✓ (texto, imagens, quebras, notas, intenção, classes só do editor)');
-    await validate(outPath);
+    if (saved) await validate(outPath);
 }
 
 // "Optimizar": só limpar (ver cleanBook em commands.ts); a política da verificação é a mesma do convert
-async function clean({ file: epubPath, joinLineBreaks, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+async function clean({ file: epubPath, force, joinLineBreaks, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
     const alts = altFile ? altsFrom(altFile) : undefined;
     const { bytes, report, verify: r, problems, warnings } = await cleanAndVerify(readFileSync(epubPath), { joinLineBreaks, alts, title, author, publisher, isbn });
     const outPath = cleanPathFor(epubPath);
-    mkdirSync(dirname(outPath), { recursive: true });
-    writeFileSync(outPath, bytes);
-    console.log(`✓ ${outPath}\n  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);
+    const saved = save(outPath, bytes, problems.length > 0, force);
+    console.log(`  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);
     for (const [from, to] of report.renamedImages) console.log(`  imagem renomeada: ${from} → ${to}`);
     console.log(`  texto ${r.text.length} caracteres · imagens ${r.images[1]} · quebras de página ${r.pages[1]} · notas ${r.notes[1]}`);
     for (const p of problems) console.log(`  ✗ ${p.message}`);
     if (problems.length) process.exitCode = 1;
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
     if (!problems.length && !warnings.length) console.log('  verificação ✓ (texto, imagens, quebras, notas, intenção)');
-    await validate(outPath);
+    if (saved) await validate(outPath);
 }
 
 function fail(e: unknown): never {

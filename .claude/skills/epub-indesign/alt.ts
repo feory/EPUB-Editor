@@ -106,14 +106,20 @@ function approved(body: unknown, images: BookImage[]): Alts | null {
     return Object.keys(out).length ? out : null;
 }
 
-/** Abre o servidor da página; `done` resolve quando o utilizador guarda (depois de `save` gravar). */
-export function reviewAlts(title: string, images: BookImage[], suggestions: Alts, save: (alts: Alts) => void, approvedBefore: Alts = {}) {
+/** Abre o servidor da página; `done` resolve quando o utilizador guarda (depois de `save` gravar) e rejeita se ficar `idleMs` sem pedidos (separador fechado). */
+export function reviewAlts(title: string, images: BookImage[], suggestions: Alts, save: (alts: Alts) => void, approvedBefore: Alts = {}, idleMs = 30 * 60_000) {
     const base = `/${crypto.randomUUID()}/`;
-    let finish: (alts: Alts) => void;
-    const done = new Promise<Alts>(resolve => { finish = resolve; });
+    let finish: (alts: Alts) => void, abort: (e: Error) => void;
+    const done = new Promise<Alts>((resolve, reject) => { finish = resolve; abort = reject; });
+    let idle: ReturnType<typeof setTimeout>;
+    const touch = () => {
+        clearTimeout(idle);
+        idle = setTimeout(() => { server.stop(true); abort(new Error('sem atividade na página de aprovação: nada foi gravado')); }, idleMs);
+    };
     const server = Bun.serve({
         hostname: '127.0.0.1', port: 0,
         async fetch(request) {
+            touch();
             const { pathname } = new URL(request.url);
             if (!pathname.startsWith(base)) return new Response('Não encontrado', { status: 404 });
             const route = pathname.slice(base.length);
@@ -132,5 +138,6 @@ export function reviewAlts(title: string, images: BookImage[], suggestions: Alts
             return new Response('Não encontrado', { status: 404 });
         },
     });
-    return { url: `http://127.0.0.1:${server.port}${base}`, done: done.then(alts => { server.stop(); return alts; }) };
+    touch();
+    return { url: `http://127.0.0.1:${server.port}${base}`, done: done.then(alts => { clearTimeout(idle); server.stop(); return alts; }) };
 }

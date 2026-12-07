@@ -15,8 +15,9 @@ export type BookImage = {
 const pathOf = (src: string, href: string) => decodeURIComponent(new URL(src, `file:///${encodeURI(href)}`).pathname.slice(1));
 const isDecorative = (img: Element) => /^(presentation|none)$/.test(img.getAttribute('role') ?? '');
 
-export async function listImages(bytes: Uint8Array): Promise<BookImage[]> {
-    const { zip, opfDir, items, documents, covers } = await openBook(bytes);
+/** `book` = o livro já aberto (só leitura), em vez de o abrir de novo. */
+export async function listImages(bytes: Uint8Array, book?: Awaited<ReturnType<typeof openBook>>): Promise<BookImage[]> {
+    const { zip, opfDir, items, documents, covers } = book ?? await openBook(bytes);
     const found = new Map<string, BookImage>();
     for (const { href, doc } of [...covers, ...documents]) {
         const nodes = Array.from(doc.querySelectorAll('body p, body h1, body h2, body h3, body h4, body h5, body h6, body img'));

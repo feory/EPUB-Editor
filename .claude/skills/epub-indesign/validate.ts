@@ -16,6 +16,7 @@ async function notes(epubPath: string) {
 }
 
 function epubcheck(epubPath: string) {
+    if (!Bun.which('java')) { console.log('✗ EPUBCheck: o java não está no PATH (instalar um JRE)'); return false; }
     const p = Bun.spawnSync(['java', '-jar', EPUBCHECK_JAR, epubPath]);
     const lines = `${p.stdout}${p.stderr}`.split('\n').filter(l => /^(FATAL|ERROR|WARNING)/.test(l));
     const ok = p.exitCode === 0;
@@ -25,6 +26,7 @@ function epubcheck(epubPath: string) {
 }
 
 function ace(epubPath: string) {
+    if (!Bun.which('ace')) { console.log('✗ ACE: o comando `ace` não está no PATH (npm i -g @daisy/ace)'); return false; }
     const dir = mkdtempSync(join(tmpdir(), 'ace-'));
     try {
         const p = Bun.spawnSync(['ace', '-o', dir, '--silent', epubPath]);

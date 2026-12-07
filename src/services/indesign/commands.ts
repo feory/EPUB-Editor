@@ -72,7 +72,7 @@ const cssSummary = (p: Props) => RELEVANT.filter(k => p[k] && !/^(normal|none|0|
 // EPUB já no formato da app (ex. já optimizado): o CSS do próprio EPUB é o do editor e todas as classes do
 // texto existem nele. Não há nada a traduzir — e traduzir de novo estragava os títulos (h1/h3 já não têm o
 // estilo do InDesign de onde a regra os deduz), por isso o convert devolve o EPUB tal e qual.
-function isAlreadyOptimized(book: Awaited<ReturnType<typeof openBook>>) {
+function isAlreadyOptimized(book: OpenBook) {
     const vocabulary = editorVocabulary(book.css);
     if (!vocabulary.has('p-indent')) return false; // CSS não é o do editor
     return book.documents.every(({ doc }) => Array.from(doc.querySelectorAll('body [class]'))
@@ -114,8 +114,11 @@ function setMetadata(source: string, { title, author, publisher, isbn }: BookMet
     return out;
 }
 
-export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<string, string> }) {
-    const book = await openBook(bytes);
+export type OpenBook = Awaited<ReturnType<typeof openBook>>;
+
+/** `book` = o mesmo livro já aberto (só leitura aqui), para quem também precisa dele noutra análise. */
+export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<string, string>; book?: OpenBook }) {
+    const book = opts.book ?? await openBook(bytes);
     const { documents, resolve, bodySize: base } = book;
     const baseLookup = new Map(Object.entries(opts.baseStyles).map(([k, v]) => [k.toLowerCase(), v]));
 
@@ -733,7 +736,9 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
             diffs.set(key, d);
         }
     }
-    const at = [...O.allText].findIndex((ch, i) => ch !== P.allText[i]);
+    let at = -1;
+    for (let i = 0; i < O.allText.length; i++) if (O.allText[i] !== P.allText[i]) { at = i; break; } // unidades UTF-16, como o slice abaixo
+    if (at === -1 && O.allText.length !== P.allText.length) at = Math.min(O.allText.length, P.allText.length); // um é prefixo do outro
     // classes no resultado que não estão definidas no próprio CSS (do editor) do EPUB optimizado
     const vocabulary = editorVocabulary(P.css);
     const foreign = new Set<string>();
@@ -745,7 +750,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
     return {
         paired, unpaired, diffs: [...diffs.values()].sort((a, b) => b.count - a.count),
         text: {
-            ok: at === -1 && O.allText.length === P.allText.length, length: O.allText.length, at,
+            ok: at === -1, length: O.allText.length, at,
             original: O.allText.slice(Math.max(0, at - 30), at + 30), optimized: P.allText.slice(Math.max(0, at - 30), at + 30),
         },
         images: [O.imgs, P.imgs], pages: [O.pages, P.pages], notes: [O.notes, P.notes], foreignClasses: [...foreign],
@@ -757,7 +762,11 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 // é PROBLEMA (bloqueia, salvo Importação forçada); diferenças de intenção e classes fora do editor são AVISOS.
 // EPUB já optimizado: o convert devolve-o tal e qual → nada a verificar.
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
-export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility'; message: string };
+export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility' | 'pairing'; message: string };
+
+/** Muitos parágrafos sem par na comparação: o texto pode estar todo lá, mas parágrafos fundidos ou partidos escapam à verificação. */
+const pairingWarning = (v: VerifyReport): Warning[] => v.unpaired > Math.max(10, (v.paired + v.unpaired) * 0.05)
+    ? [{ kind: 'pairing', message: `${v.unpaired} de ${v.paired + v.unpaired} parágrafos sem par na comparação` }] : [];
 
 /** O que a verificação diz que se PERDEU (texto, imagens, quebras de página, notas): bloqueia, salvo importação forçada. */
 function contentProblems(v: VerifyReport): Problem[] {
@@ -785,6 +794,7 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
         ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
+        ...pairingWarning(v),
         ...(v.foreignClasses.length ? [{ kind: 'classes' as const, message: `classes fora do editor: ${v.foreignClasses.join(', ')}` }] : []),
     ];
     return { bytes: out, report, verify: v, problems, warnings };
@@ -893,6 +903,7 @@ export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {})
     const warnings: Warning[] = [
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
+        ...pairingWarning(v),
     ];
     return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
 }
