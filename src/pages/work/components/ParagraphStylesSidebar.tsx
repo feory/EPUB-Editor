@@ -9,7 +9,7 @@ import { paragraphStyles, countClassUses } from '../../../utils/user-styles';
 import { readCustomStyle } from '../../../utils/book-css';
 import { readRule, previewStyle } from '../../../utils/css-rule';
 import { EMPTY_TEXT, textPropsFrom, textPatchToDecls, textDefaults, type TextProps } from '../editor/textProps';
-import { BLOCK_CLASS_STYLES } from '../editor/blockStyles';
+import { paragraphStyleVocabulary } from '../editor/blockStyles';
 import type { BlockInfo, BlockEdit } from '../editor/blockEditing';
 import type { StyleCatalogue } from '../hooks/useStyleCatalogue';
 import { useEditorFrame } from '../hooks/useEditorFrame';
@@ -114,18 +114,19 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
             onClick: text ? () => toggle(cls, !on) : undefined, onEdit: () => setEditing(`.${cls}`), ...extra,
         };
     };
-    const userStyles = paragraphStyles.list(css);
-    const known = new Set([...BLOCK_CLASS_STYLES.map((s) => s.format), ...userStyles]);
+    const vocab = paragraphStyleVocabulary(css);
+    const userStyles = vocab.book;
+    const known = new Set(vocab.all);
     const groups = [
         { title: 'Básico', rows: [{ key: tag, label: `Todos os <${tag}>`, onEdit: () => setEditing(tag) }] },
-        { title: 'Base', rows: BLOCK_CLASS_STYLES.map((s) => row(s.format, s.label)) },
+        { title: 'Base', rows: vocab.base.map((cls) => row(cls, vocab.label(cls))) },
         { title: 'Do livro', rows: userStyles.map((cls) => row(cls, cls, { menu: actions.menu(cls, false, () => setEditing(`.${cls}`)) })) },
         // Classes do bloco sem estilo (p.ex. vindas da importação): sem linha não se tiram.
         { title: 'Outras neste bloco', rows: (text?.classes ?? []).filter((c) => !known.has(c)).map((c) => row(c, c, { onEdit: undefined })) },
     ];
 
     const editingCls = editing?.startsWith('.') ? editing.slice(1) : null;
-    const editingLabel = editing === tag ? `Todos os <${tag}>` : BLOCK_CLASS_STYLES.find((s) => s.format === editingCls)?.label ?? editingCls ?? '';
+    const editingLabel = editing === tag ? `Todos os <${tag}>` : (editingCls ? vocab.label(editingCls) : '');
     return (
         <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
             <PanelResizeHandle width={width} onResize={onResize} />

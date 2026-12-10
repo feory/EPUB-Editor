@@ -1,6 +1,8 @@
 // Estilos FIXOS de bloco do editor (classes do livro). Única fonte: o registo de formatos do TinyMCE (formats.ts), o menu
 // "Estilos" da barra, o menu "Mais estilos" e o painel do bloco derivam daqui (config.ts). Acrescentar um estilo = uma linha.
 
+import { paragraphStyles } from '../../../utils/user-styles';
+
 export interface BlockStyle {
     format: string;      // nome do formato = classe CSS (box é wrapper: não é classe do próprio bloco)
     label: string;       // menu "Mais estilos" e painel do bloco
@@ -36,3 +38,13 @@ export const BLOCK_STYLES: readonly BlockStyle[] = [
 
 /** Estilos que são uma classe do próprio bloco (tudo menos o wrapper `box`). */
 export const BLOCK_CLASS_STYLES = BLOCK_STYLES.filter((s) => s.format !== 'box');
+
+/** Que classes são estilos de parágrafo (Base + os do livro) e como se chamam: o painel e o conta-gotas leem daqui. */
+export function paragraphStyleVocabulary(css: string) {
+    const base = BLOCK_CLASS_STYLES.map((s) => s.format);
+    const book = paragraphStyles.list(css);
+    return {
+        base, book, all: [...base, ...book],
+        label: (cls: string) => BLOCK_CLASS_STYLES.find((s) => s.format === cls)?.label ?? paragraphStyles.label(cls),
+    };
+}

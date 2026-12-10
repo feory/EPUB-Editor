@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLive } from '../../../hooks/useLive';
-import { paragraphStyles } from '../../../utils/user-styles';
-import { BLOCK_CLASS_STYLES } from '../editor/blockStyles';
+import { paragraphStyleVocabulary } from '../editor/blockStyles';
 import type { BlockInfo, BlockEdit } from '../editor/blockEditing';
 
 export type FormatPainter = Extract<BlockEdit, { target: 'format' }>;
@@ -26,9 +25,9 @@ export function useFormatPainter(
     const toggle = () => {
         if (painter) return setPainter(null);
         if (!text) return;
-        const managed = [...BLOCK_CLASS_STYLES.map((s) => s.format), ...paragraphStyles.list(css)];
-        setPainter({ target: 'format', classes: text.classes.filter((c) => managed.includes(c)), managed, inline: text.inline });
+        const { all } = paragraphStyleVocabulary(css);
+        setPainter({ target: 'format', classes: text.classes.filter((c) => all.includes(c)), managed: all, inline: text.inline });
     };
-    const label = painter ? painter.classes.map((c) => BLOCK_CLASS_STYLES.find((s) => s.format === c)?.label ?? c).join(', ') || 'sem estilos' : '';
+    const label = painter ? painter.classes.map(paragraphStyleVocabulary(css).label).join(', ') || 'sem estilos' : '';
     return { painter, canLoad: !!text, toggle, label };
 }
