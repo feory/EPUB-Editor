@@ -34,18 +34,27 @@ export function snapFontSize(props: Record<string, string>): Record<string, stri
 /** `css`: o CSS com que o livro fica ao importar (o do editor), para os nomes novos não colidirem com nada. */
 export function applyIdmlSuggestions(mapping: DocxStyleMapping, suggestions: Record<string, IdmlStyleSuggestion>, css: string): SuggestionResult {
     const out: SuggestionResult = { mapping: { ...mapping }, customs: {}, errors: {}, why: {} };
+    const byName = new Map<string, { cls: string; body: string }>();
     for (const [id, s] of Object.entries(suggestions)) {
         if (!(id in mapping)) continue;
         if (s.why) out.why[id] = s.why;
         const flags = { centered: s.centered ?? false, top: s.top ?? false };
         const props = s.new && snapFontSize(s.new.props);
         if (s.new && props && Object.keys(props).length) {
+            // A IA deu o mesmo nome a outro estilo do IDML (mesmo aspeto): partilham a classe já criada.
+            const shared = byName.get(s.new.name.trim().toLowerCase());
+            if (shared) {
+                out.customs[id] = shared;
+                out.mapping[id] = { ...mapping[id], target: mapping[id].target, ...flags, custom: shared };
+                continue;
+            }
             const { planned, errors } = planStyles([{ name: s.new.name, props }], css);
             const p = planned[0];
             const res = p && createCustomStyle(css, p.cls, p.body);
             if (p && res && 'css' in res) {
                 css = res.css;
                 out.customs[id] = p;
+                byName.set(s.new.name.trim().toLowerCase(), p);
                 out.mapping[id] = { ...mapping[id], target: mapping[id].target, ...flags, custom: p };
                 continue;
             }

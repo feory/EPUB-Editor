@@ -46,3 +46,14 @@ test('estilos novos: o tamanho do texto arredonda aos tamanhos do editor; 1em (o
     expect(r.mapping.D.custom?.body).toBe('text-indent: 0;'); // unidade absoluta: sem tamanho
     expect(r.mapping.E).toEqual({ target: 'p-small', centered: false, top: false }); // só tinha o tamanho: fica o destino
 });
+
+test('estilos novos com o mesmo nome dado pela IA partilham uma só classe; nomes diferentes, classes diferentes', () => {
+    const m = { A: { target: 'auto' as const }, B: { target: 'auto' as const }, C: { target: 'auto' as const } };
+    const caps = (name: string) => ({ target: 'p', new: { name, props: { 'font-size': '0.85em', 'text-transform': 'uppercase' } }, why: '' });
+    const r = applyIdmlSuggestions(m, { A: caps('titulo-maiusculo'), B: caps('titulo-maiusculo'), C: caps('outro') }, DEFAULT_CSS);
+    expect(r.mapping.A.custom).toEqual({ cls: 'titulo-maiusculo', body: 'font-size: 0.85em; text-transform: uppercase;' });
+    expect(r.mapping.B.custom).toEqual(r.mapping.A.custom);
+    expect(r.customs.B).toEqual(r.customs.A);
+    expect(r.errors).toEqual({});
+    expect(r.mapping.C.custom?.cls).toBe('outro');
+});
