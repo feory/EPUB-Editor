@@ -43,8 +43,13 @@ export interface DocxStyleInfo {
 
 // `centered` adiciona a classe p-center ao alvo (título h1-h6 OU parágrafo p/p-indent/…).
 // `top` adiciona p-top (espaço acima) — só aplicado no import IDML (idml/importer.ts).
+/** Destino de um estilo de CARÁCTER do IDML (chave "CharacterStyle/…" no mesmo mapeamento): ver idml/char-styles.ts. */
+export type CharStyleTarget = 'auto' | 'plain' | 'em' | 'strong' | 'small-caps' | 'sup' | 'sub';
+
 export interface DocxStyleMapEntry {
     target: DocxStyleTarget;
+    /** Só estilos de carácter do IDML (chave "CharacterStyle/…"); `target` fica 'auto'. Um `custom` (classe c-…) vence. */
+    char?: CharStyleTarget;
     /** Só IDML: estilo NOVO (sugerido pela IA) — os parágrafos recebem `cls` e a importação cria a regra no CSS do livro. Vence `target`. */
     custom?: { cls: string; body: string };
     centered?: boolean;

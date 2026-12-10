@@ -68,3 +68,23 @@ test('renderStory: numeral sem título a seguir sai sozinho, com as classes do m
     const html = renderStory(rc, xml, { n: 0, star: 0, defs: [] }, { numeros: { target: 'h1', centered: true } });
     expect(html).toMatch(/^<h1 class="p-center">.*>IV<\/span><\/h1>\n<p[^>]*>Corpo normal\.<\/p>$/);
 });
+
+test('renderPsr: estilo de carácter mapeado substitui a formatação (itálico → classe c-, versaletes → sem formatação); auto como antes', async () => {
+    await import('../../indesign/happy-dom');
+    const { renderPsr } = await import('./story');
+    const xml = `<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/texto">
+<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/Termo"><Content>lex</Content></CharacterStyleRange>
+<CharacterStyleRange><Content> e </Content></CharacterStyleRange>
+<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/Sigla"><Content>ONU</Content></CharacterStyleRange>
+<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/Outro"><Content> fim</Content><Br/></CharacterStyleRange></ParagraphStyleRange>`;
+    const psr = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
+    const charStyles = new Map([['CharacterStyle/Termo', { fontStyle: 'Italic' }], ['CharacterStyle/Sigla', { cap: 'SmallCaps' }], ['CharacterStyle/Outro', { fontStyle: 'Bold' }]]);
+    const mapping = {
+        'CharacterStyle/Termo': { target: 'auto' as const, custom: { cls: 'c-termo', body: 'font-style: italic;' } },
+        'CharacterStyle/Sigla': { target: 'auto' as const, char: 'plain' as const },
+        'CharacterStyle/Outro': { target: 'auto' as const, char: 'auto' as const },
+    };
+    const rc = { styles: { colors: new Map(), paraIndents: new Map(), charStyles }, mapping } as unknown as RenderContext;
+    const [seg] = renderPsr(rc, psr, { n: 0, star: 0, defs: [] });
+    expect(seg.text).toBe('<span class="c-termo">lex</span> e ONU<strong> fim</strong>');
+});

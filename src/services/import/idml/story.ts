@@ -2,6 +2,7 @@ import type { DocxStyleTarget, DocxStyleMapping } from '../document-importer';
 import { resolveFillColor, type IdmlStyles } from './styles';
 import { STORY_MARK } from './figures';
 import { isWhite, isNumeral, boxedNumeralHtml } from './boxed';
+import { charOverride } from './char-styles';
 import { sanitizeImageFilename, toRasterName } from '../../../utils/format';
 
 // Contexto de renderização de histórias: estilos do pacote IDML em curso + opção de espaçamento.
@@ -9,6 +10,8 @@ import { sanitizeImageFilename, toRasterName } from '../../../utils/format';
 export interface RenderContext {
     styles: IdmlStyles;
     detectSpacing: boolean; // import: SpaceBefore/SpaceAfter → p-top/p-bottom (só com PDF de impressão como árbitro)
+    /** Mapeamento do utilizador: aqui só contam os estilos de carácter (chaves "CharacterStyle/…", ver char-styles.ts). */
+    mapping?: DocxStyleMapping;
 }
 
 // Estilo de parágrafo IDML (nome após "ParagraphStyle/") → elemento no editor.
@@ -237,7 +240,8 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
 
     // Processa os filhos de um CharacterStyleRange (ou de um container como HyperlinkTextSource)
     // recursivamente. Os atributos de formatação (fs/cap/pos) vêm do CharacterStyleRange pai.
-    const processChildren = (parent: Element, fs: string, cap: string, pos: string, color: string) => {
+    // `cls`: classe do estilo de carácter novo (c-…) escolhido para este run, a envolver o texto.
+    const processChildren = (parent: Element, fs: string, cap: string, pos: string, color: string, cls = '') => {
         for (const child of Array.from(parent.childNodes)) {
             if (child.nodeType !== 1) continue;
             const el = child as Element;
@@ -251,6 +255,7 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
                 if (piece.trim()) {
                     if (/Superscript/i.test(pos)) piece = `<sup>${piece}</sup>`;
                     else if (/Subscript/i.test(pos)) piece = `<sub>${piece}</sub>`;
+                    if (cls) piece = `<span class="${cls}">${piece}</span>`;
                     // Cor de texto explícita do run (ex. header de tabela com fundo escuro, texto
                     // "Color/Paper" branco) — sem isto ficava sempre preto, ilegível sobre fundos
                     // escuros. Só aplica quando resolveFillColor devolve algo (Swatch/None → '').
@@ -335,7 +340,9 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
                 const childCap = el.getAttribute('Capitalization') || cap;
                 const childPos = el.getAttribute('Position') || pos;
                 const childColor = resolveFillColor(rc.styles, el.getAttribute('FillColor'), el.getAttribute('FillTint')) || color;
-                processChildren(el, childFs, childCap, childPos, childColor);
+                const ov = charOverride(rc.mapping?.[el.getAttribute('AppliedCharacterStyle') || '']);
+                if (ov) processChildren(el, ov.fs, ov.cap, ov.pos, childColor, ov.cls);
+                else processChildren(el, childFs, childCap, childPos, childColor, cls);
             }
         }
     };
@@ -360,7 +367,10 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
             // Cor de texto do run (ex. cabeçalho de tabela com fundo escuro, texto branco) —
             // "Swatch/None"/preto/cor desconhecida resolvem para '' (resolveFillColor), sem efeito.
             const color = resolveFillColor(rc.styles, csr.getAttribute('FillColor') || paraWhite, csr.getAttribute('FillTint'));
-            processChildren(csr, fs, cap, pos, color);
+            // Estilo de carácter mapeado pelo utilizador: o destino escolhido substitui itálico/negrito/versaletes/posição.
+            const ov = charOverride(rc.mapping?.[csr.getAttribute('AppliedCharacterStyle') || '']);
+            if (ov) processChildren(csr, ov.fs, ov.cap, ov.pos, color, ov.cls);
+            else processChildren(csr, fs, cap, pos, color);
         } else if (child.tagName === 'HyperlinkTextSource') {
             processChildren(child, paraFS, '', '', '');
         }

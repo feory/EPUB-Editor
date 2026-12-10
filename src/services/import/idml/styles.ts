@@ -3,7 +3,7 @@ import type JSZip from 'jszip';
 // Estilos lidos de UM pacote IDML (Resources/Styles.xml + Graphic.xml): o que as histórias precisam para
 // traduzir negrito/itálico/versaletes (estilos de carácter), recuos e espaçamento (estilos de parágrafo) e
 // cores de preenchimento das células de tabela. Lido por idmlZip — antes eram variáveis globais do módulo.
-export type CharStyle = { fontStyle?: string; cap?: string; position?: string };
+export type CharStyle = { fontStyle?: string; cap?: string; position?: string; pointSize?: number; fill?: string };
 // `shading` = sombreado de parágrafo do estilo (caixa de fundo, ex. o destaque cinzento claro): ligado, cor (ref. do swatch) e tom (%).
 export type ParaShading = { on: boolean; color?: string; tint?: string };
 export type ParaStyle = { left: number; first: number; fontStyle?: string; cap?: string; spaceBefore: number; spaceAfter: number; fill?: string; shading?: ParaShading };
@@ -42,16 +42,19 @@ async function scanPanelFill(zip: JSZip, colors: Map<string, FillColor>): Promis
 // versaletes -> Capitalization="SmallCaps"). Sem isto, negrito/itálico/versaletes perdiam-se.
 // ponytail: estado por idmlZip (extractIdml é sequencial e repõe-no antes de renderizar cada um).
 
-async function scanCharStyles(zip: JSZip): Promise<Map<string, { fontStyle?: string; cap?: string; position?: string }>> {
+async function scanCharStyles(zip: JSZip): Promise<Map<string, CharStyle>> {
     const xml = await zip.file('Resources/Styles.xml')?.async('string') ?? '';
-    const map = new Map<string, { fontStyle?: string; cap?: string; position?: string }>();
+    const map = new Map<string, CharStyle>();
     for (const m of xml.matchAll(/<CharacterStyle\b([^>]*)>/g)) {
         const self = /\bSelf="([^"]*)"/.exec(m[1])?.[1];
         if (!self) continue;
         const fontStyle = /\bFontStyle="([^"]*)"/.exec(m[1])?.[1];
         const cap = /\bCapitalization="([^"]*)"/.exec(m[1])?.[1];
         const position = /\bPosition="([^"]*)"/.exec(m[1])?.[1];
-        if (fontStyle || cap || position) map.set(self, { fontStyle, cap, position });
+        // Tamanho e cor: só para o aspeto mostrado na importação (estilo novo c-…); o render não os usa.
+        const pointSize = Number(/\bPointSize="([^"]*)"/.exec(m[1])?.[1]) || undefined;
+        const fill = /\bFillColor="([^"]*)"/.exec(m[1])?.[1];
+        if (fontStyle || cap || position || pointSize || fill) map.set(self, { fontStyle, cap, position, pointSize, fill });
     }
     return map;
 }

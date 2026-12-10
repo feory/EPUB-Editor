@@ -6,7 +6,8 @@ import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { CONVERSION_OPTIONS } from './conversionOptions';
 import { scanDocxStyles } from '../../../services/import/document-importer';
 import { scanIdmlStyles } from '../../../services/import/idml/importer';
-import type { DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../../../services/import/document-importer';
+import type { DocxStyleInfo, DocxStyleTarget, DocxStyleMapping, CharStyleTarget } from '../../../services/import/document-importer';
+import { customCharStyle } from '../../../services/import/idml/char-styles';
 import { applyIdmlSuggestions, changedBySuggestion, importEstimate } from '../../../services/import/idml/suggestions';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { aiErrorMessage } from '../ai/aiError';
@@ -54,6 +55,17 @@ const TARGET_OPTIONS: { value: DocxStyleTarget; label: string }[] = [
 
 const CUSTOM = '__custom__'; // valor do <select> para o estilo novo sugerido pela IA
 
+// Estilos de carácter do IDML: "auto" é o que a importação já fazia (itálico/negrito/versaletes/expoente pelo aspeto).
+const CHAR_OPTIONS: { value: CharStyleTarget; label: string }[] = [
+    { value: 'auto', label: 'Automático (como no InDesign)' },
+    { value: 'plain', label: 'Sem formatação' },
+    { value: 'em', label: 'Itálico' },
+    { value: 'strong', label: 'Negrito' },
+    { value: 'small-caps', label: 'Versaletes' },
+    { value: 'sup', label: 'Expoente' },
+    { value: 'sub', label: 'Índice' },
+];
+
 const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, fileName, isbn, onConfirm, onClose }) => {
     useBodyScrollLock();
     const [options, setOptions] = useState<ImportOptions>({
@@ -71,6 +83,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const isMapping = isDocx || isIdml; // formatos com mapeamento de estilos
     const [scanning, setScanning] = useState(isMapping);
     const [styles, setStyles] = useState<DocxStyleInfo[]>([]);
+    const [charStyles, setCharStyles] = useState<DocxStyleInfo[]>([]); // só IDML; o mapeamento vai no mesmo `mapping`
     const [mapping, setMapping] = useState<DocxStyleMapping>({});
     const [tab, setTab] = useState<'mapping' | 'conversions'>(isMapping ? 'mapping' : 'conversions');
     // Sugestão da IA (só IDML): estilos novos propostos, motivo e erro por estilo, e o estado do pedido.
@@ -123,11 +136,15 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
         (async () => {
             try {
                 if (isIdml) {
-                    const { styles: scanned } = await scanIdmlStyles(file);
+                    const { styles: scanned, charStyles: chars } = await scanIdmlStyles(file);
                     if (cancelled) return;
                     scanned.sort((a, b) => displayStyleName(a.name).localeCompare(displayStyleName(b.name), 'pt'));
                     setStyles(scanned);
-                    setMapping(Object.fromEntries(scanned.map(s => [s.styleId, { target: s.suggested, centered: s.suggestedCentered }])));
+                    setCharStyles(chars);
+                    setMapping(Object.fromEntries([
+                        ...scanned.map(s => [s.styleId, { target: s.suggested, centered: s.suggestedCentered }]),
+                        ...chars.map(c => [c.styleId, { target: 'auto', char: 'auto' }]),
+                    ]));
                 } else {
                     const scanned = await scanDocxStyles(await file.arrayBuffer());
                     if (cancelled) return;
@@ -148,6 +165,11 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
         setMapping(prev => ({ ...prev, [styleId]: value === CUSTOM
             ? { ...prev[styleId], custom: ai.customs[styleId] }
             : { ...prev[styleId], target: value as DocxStyleTarget, custom: undefined } }));
+    // Estilo de carácter: CUSTOM cria o estilo novo c-… com o aspeto do InDesign; os outros destinos tiram-no.
+    const setCharTarget = (c: DocxStyleInfo, value: string) =>
+        setMapping(prev => ({ ...prev, [c.styleId]: value === CUSTOM
+            ? { target: 'auto', char: 'auto', custom: customCharStyle(c.styleId, c.css ?? {}) ?? undefined }
+            : { target: 'auto', char: value as CharStyleTarget } }));
     const setCentered = (styleId: string, centered: boolean) =>
         setMapping(prev => ({ ...prev, [styleId]: { ...prev[styleId], centered } }));
     const setTop = (styleId: string, top: boolean) =>
@@ -317,6 +339,37 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                         </div>
                                     ))}
                                 </div>
+                                {charStyles.length > 0 && !onlyDoubts && (
+                                    <>
+                                    <h3 className="mt-3 text-sm font-bold text-text-main">Estilos de caractere</h3>
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {charStyles.map(c => {
+                                            const entry = mapping[c.styleId];
+                                            const novo = customCharStyle(c.styleId, c.css ?? {});
+                                            return (
+                                                <div key={c.styleId} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-slate-50/50">
+                                                    <div className="flex-1 min-w-0">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-sm font-medium text-text-main truncate">{displayStyleName(c.name)}</span>
+                                                            <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{c.count}</span>
+                                                        </div>
+                                                        {c.sample && <p className="text-xs text-text-muted truncate">{c.sample}</p>}
+                                                        {entry?.custom && <p className="text-xs text-emerald-700 truncate" title={entry.custom.body}>.{entry.custom.cls} {'{'} {entry.custom.body} {'}'}</p>}
+                                                    </div>
+                                                    <select
+                                                        value={entry?.custom ? CUSTOM : entry?.char ?? 'auto'}
+                                                        onChange={e => setCharTarget(c, e.target.value)}
+                                                        className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
+                                                    >
+                                                        {CHAR_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                                        {novo && <option value={CUSTOM}>✚ novo: {novo.cls}</option>}
+                                                    </select>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                    </>
+                                )}
                                 </>
                             )}
                         </div>
