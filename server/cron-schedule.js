@@ -63,3 +63,17 @@ export function nextRun(expr, from = new Date()) {
   }
   throw new Error('sem próxima ocorrência dentro de 1 ano — cron expression inválida?');
 }
+
+// Acima disto (~24,8 dias) o setTimeout dispara em 1 ms: um horário mensal corria sem parar.
+const MAX_DELAY = 2 ** 31 - 1;
+
+/** Corre `fn` em `when` (Date), por mais longe que seja. Devolve a função que cancela. */
+export function runAt(when, fn) {
+  let timer;
+  const arm = () => {
+    const left = when.getTime() - Date.now();
+    timer = left > MAX_DELAY ? setTimeout(arm, MAX_DELAY) : setTimeout(fn, Math.max(1000, left));
+  };
+  arm();
+  return () => clearTimeout(timer);
+}

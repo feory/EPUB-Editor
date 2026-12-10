@@ -7,6 +7,27 @@ import { DATA_DIR, EPUBCHECK_JAR, TEMP_DIR } from '../config.js';
 const TOOL_TIMEOUT_MS = 5 * 60_000;
 const timedOut = (proc, tool) => proc.signalCode && new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
 
+// Ferramenta ausente: o livro NÃO foi verificado, por isso nunca sai "válido".
+const notRun = (req, message, summary) => jsonResponse({
+  valid: false, errors: [{ message }], warnings: [], summary, timestamp: new Date().toISOString(),
+}, req, corsHeaders);
+
+/** Saída do EPUBCheck → erros e avisos. Falhar sem nenhum erro legível (Java sem memória, jar estragado) é exceção, não um livro válido. */
+export function parseEpubcheck(exitCode, text) {
+  const errors = [], warnings = [];
+  for (const l of text.split('\n')) {
+    const line = l.trim();
+    if (line.startsWith('ERROR') || line.includes('ERROR('))
+      errors.push({ message: line.replace(/^ERROR[:\s]*/, '').trim() });
+    else if (line.startsWith('WARNING') || line.includes('WARNING('))
+      warnings.push({ message: line.replace(/^WARNING[:\s]*/, '').trim() });
+    else if (line.includes('FATAL'))
+      errors.push({ message: line.replace(/^FATAL[:\s]*/, '').trim() });
+  }
+  if (exitCode !== 0 && errors.length === 0) throw new Error(`EPUBCheck falhou (código ${exitCode}): ${text.trim().slice(0, 300)}`);
+  return { errors, warnings };
+}
+
 export async function validate(req) {
   const formData = await req.formData();
   const epubFile = formData.get('epub');
@@ -17,12 +38,7 @@ export async function validate(req) {
   try {
     if (!existsSync(EPUBCHECK_JAR)) {
       console.error('[EPUBCheck] JAR não encontrado em:', EPUBCHECK_JAR);
-      return jsonResponse({
-        valid: true, errors: [],
-        warnings: [{ message: "EPUBCheck não encontrado. Validação ignorada." }],
-        summary: "Validação ignorada (ferramenta ausente).",
-        timestamp: new Date().toISOString(),
-      }, req, corsHeaders);
+      return notRun(req, "EPUBCheck não encontrado. Validação ignorada.", "Validação ignorada (ferramenta ausente).");
     }
 
     await Bun.write(tempPath, epubFile);
@@ -40,16 +56,7 @@ export async function validate(req) {
     const text = stdout + stderr;
     console.log('[EPUBCheck] Output:', text.substring(0, 500));
 
-    const errors = [], warnings = [];
-    text.split('\n').forEach(l => {
-      const line = l.trim();
-      if (line.startsWith('ERROR') || line.includes('ERROR('))
-        errors.push({ message: line.replace(/^ERROR[:\s]*/, '').trim() });
-      else if (line.startsWith('WARNING') || line.includes('WARNING('))
-        warnings.push({ message: line.replace(/^WARNING[:\s]*/, '').trim() });
-      else if (line.includes('FATAL'))
-        errors.push({ message: line.replace(/^FATAL[:\s]*/, '').trim() });
-    });
+    const { errors, warnings } = parseEpubcheck(proc.exitCode, text);
 
     const isValid = errors.length === 0;
     console.log(`[EPUBCheck] ${isValid ? 'VÁLIDO' : 'INVÁLIDO'} - ${errors.length} erros, ${warnings.length} avisos`);
@@ -62,12 +69,7 @@ export async function validate(req) {
   } catch (err) {
     console.error('[EPUBCheck] Erro durante validação:', err);
     if (err.message.includes("Executable not found") || err.message.includes("ENOENT")) {
-      return jsonResponse({
-        valid: true, errors: [],
-        warnings: [{ message: "Java não encontrado. Instale Java para validação EPUB." }],
-        summary: "Validação ignorada (Java ausente).",
-        timestamp: new Date().toISOString(),
-      }, req, corsHeaders);
+      return notRun(req, "Java não encontrado. Instale Java para validação EPUB.", "Validação ignorada (Java ausente).");
     }
     return Response.json({ error: "EpubCheck failed", details: err.message }, { status: 500, headers: corsHeaders });
   } finally {
@@ -176,12 +178,7 @@ export async function validateAccessibility(req, isbn = null) {
   } catch (err) {
     console.error('[Ace] Erro durante validação:', err);
     if (err.message.includes("Executable not found") || err.message.includes("ENOENT")) {
-      return jsonResponse({
-        valid: true, errors: [],
-        warnings: [{ message: "Ace não encontrado. Instale @daisy/ace para validação de acessibilidade." }],
-        summary: "Validação de acessibilidade ignorada (ferramenta ausente).",
-        timestamp: new Date().toISOString(),
-      }, req, corsHeaders);
+      return notRun(req, "Ace não encontrado. Instale @daisy/ace para validação de acessibilidade.", "Validação de acessibilidade ignorada (ferramenta ausente).");
     }
     return Response.json({ error: "Ace failed", details: err.message }, { status: 500, headers: corsHeaders });
   } finally {

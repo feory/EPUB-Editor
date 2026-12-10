@@ -160,7 +160,7 @@ const clean: Tool = {
 
 /** O resultado de uma validação do servidor, como o modelo o lê; "ignorada" (ferramenta ausente) conta como não corrida. */
 function digest(r: ValidationResult) {
-    if (/ignorada/i.test(r.summary ?? '')) return { ok: false, naoCorreu: r.warnings.map((w) => w.message).join('; ') || r.summary };
+    if (/ignorada/i.test(r.summary ?? '')) return { ok: false, naoCorreu: [...r.errors, ...r.warnings].map((w) => w.message).join('; ') || r.summary };
     const line = (i: ValidationResult['errors'][number]) => [i.rule, i.message].filter(Boolean).join(': ').slice(0, 300);
     return { ok: r.valid, erros: r.errors.length, avisos: r.warnings.length, exemplos: [...r.errors, ...r.warnings].slice(0, 15).map(line) };
 }

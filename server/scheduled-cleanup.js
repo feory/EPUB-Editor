@@ -6,7 +6,7 @@ import { readdir, unlink, stat } from 'fs/promises';
 import { join, basename } from 'path';
 import { stmt, purgeOldTrash } from './database.js';
 import { DATA_DIR } from './config.js';
-import { nextRun } from './cron-schedule.js';
+import { nextRun, runAt } from './cron-schedule.js';
 import { readLabels, dropMissingLabels } from './history-labels.js';
 import { filesInUseSince, dropMissingFiles } from './ai-changes.js';
 import { isAiVersionLabel } from '../shared/ai-contract.js';
@@ -107,9 +107,9 @@ async function performTrashPurge() {
 // Mesma forma do scheduler do backup (server/backup.js), generalizada: usada aqui por
 // history-cleanup e trash-purge, cada um com a sua settings key + default + tarefa.
 function createScheduler(settingsKey, defaultCron, label, taskFn) {
-  let timer = null;
+  let cancel = () => {};
   function schedule() {
-    if (timer) clearTimeout(timer);
+    cancel();
     const row = stmt.getSetting.get(settingsKey);
     const expr = row?.value?.trim() || defaultCron;
     let when;
@@ -120,13 +120,12 @@ function createScheduler(settingsKey, defaultCron, label, taskFn) {
       when = nextRun(defaultCron);
     }
     console.log(`${label} próxima corrida agendada: ${when.toLocaleString('pt-PT')}`);
-    const delay = Math.max(1000, when.getTime() - Date.now());
-    timer = setTimeout(async () => {
+    cancel = runAt(when, async () => {
       await taskFn();
       schedule(); // reagenda a seguir
-    }, delay);
+    });
   }
-  return { start: schedule, reschedule: schedule, stop: () => { if (timer) clearTimeout(timer); } };
+  return { start: schedule, reschedule: schedule, stop: () => cancel() };
 }
 
 const cleanupScheduler = createScheduler('cleanup_schedule', CLEANUP_SCHEDULE_DEFAULT, '🧹 [Limpeza automática]', performHistoryCleanup);

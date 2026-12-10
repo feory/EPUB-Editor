@@ -20,9 +20,9 @@ export interface Paragraph {
 }
 
 export function paragraphsOf(html: string): Paragraph[] {
-    const div = document.createElement('div');
-    div.innerHTML = html;
-    return getNonEmptyBlocks(div).map(el => {
+    // DOMParser e não innerHTML: no documento da página, um <img onerror> gravado no livro corria.
+    const body = new DOMParser().parseFromString(html, 'text/html').body;
+    return getNonEmptyBlocks(body).map(el => {
         const classes = Array.from(el.classList).sort().join('.');
         const style = el.getAttribute('style')?.trim();
         return {
