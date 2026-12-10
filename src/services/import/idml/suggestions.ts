@@ -15,6 +15,22 @@ export interface SuggestionResult {
     why: Record<string, string>;
 }
 
+/** Tamanhos do texto que o editor já usa (corpo, p-small/p-quote/legendas, h3, h2, h1), em em. */
+const EDITOR_SIZES = [0.85, 1, 1.17, 1.5, 1.8];
+
+/** O `font-size` de um estilo novo passa ao tamanho do editor mais próximo; 1em (o corpo) e unidades absolutas saem do estilo. */
+export function snapFontSize(props: Record<string, string>): Record<string, string> {
+    const v = props['font-size'];
+    if (v === undefined) return props;
+    const rest = { ...props };
+    delete rest['font-size'];
+    const m = /^\s*(\d*\.?\d+)\s*(em|rem|%)\s*$/.exec(v);
+    if (!m) return rest;
+    const em = m[2] === '%' ? Number(m[1]) / 100 : Number(m[1]);
+    const near = EDITOR_SIZES.reduce((a, b) => Math.abs(b - em) < Math.abs(a - em) ? b : a);
+    return near === 1 ? rest : { 'font-size': `${near}em`, ...rest };
+}
+
 /** `css`: o CSS com que o livro fica ao importar (o do editor), para os nomes novos não colidirem com nada. */
 export function applyIdmlSuggestions(mapping: DocxStyleMapping, suggestions: Record<string, IdmlStyleSuggestion>, css: string): SuggestionResult {
     const out: SuggestionResult = { mapping: { ...mapping }, customs: {}, errors: {}, why: {} };
@@ -22,8 +38,9 @@ export function applyIdmlSuggestions(mapping: DocxStyleMapping, suggestions: Rec
         if (!(id in mapping)) continue;
         if (s.why) out.why[id] = s.why;
         const flags = { centered: s.centered ?? false, top: s.top ?? false };
-        if (s.new) {
-            const { planned, errors } = planStyles([{ name: s.new.name, props: s.new.props }], css);
+        const props = s.new && snapFontSize(s.new.props);
+        if (s.new && props && Object.keys(props).length) {
+            const { planned, errors } = planStyles([{ name: s.new.name, props }], css);
             const p = planned[0];
             const res = p && createCustomStyle(css, p.cls, p.body);
             if (p && res && 'css' in res) {

@@ -136,6 +136,12 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <FileUp size={20} />
                         Opções de Importação
+                        <span className="relative group shrink-0" tabIndex={0} aria-label={`Importar ${fileName} substituirá o conteúdo atual.`}>
+                            <Info size={16} className="text-text-muted hover:text-primary transition-colors" />
+                            <span className="absolute left-0 top-full mt-2 w-64 p-2.5 rounded-lg bg-slate-900 text-white text-xs font-normal leading-relaxed opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
+                                Importar <span className="font-bold">{fileName}</span> substituirá o conteúdo atual.
+                            </span>
+                        </span>
                     </h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>
@@ -158,9 +164,21 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                 )}
 
                 <div className="p-6 flex flex-col gap-4">
-                    <p className="text-sm text-text-muted">
-                        Importar <span className="font-bold text-text-main">{fileName}</span> substituirá o conteúdo atual.
-                    </p>
+                    {isIdml && isbn && isMapping && tab === 'mapping' && !scanning && styles.length > 0 && (
+                        <div className="flex items-center justify-end gap-3">
+                            <button onClick={() => void suggest()} disabled={ai.busy}
+                                className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-60">
+                                {ai.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                                {ai.busy ? 'A analisar os estilos…' : 'Sugerir com IA'}
+                            </button>
+                            <span className="relative group shrink-0">
+                                <Info size={16} className="text-text-muted hover:text-primary transition-colors" />
+                                <span className="absolute right-0 bottom-full mb-2 w-64 p-2.5 rounded-lg bg-slate-900 text-white text-xs leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
+                                    A IA escolhe um estilo do editor para cada estilo do InDesign, ou propõe um estilo novo. Revê antes de importar.
+                                </span>
+                            </span>
+                        </div>
+                    )}
 
                     {isEpub && (
                         <p className="text-sm text-text-muted">
@@ -178,21 +196,6 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                 <p className="text-sm text-text-muted py-2">Nenhum estilo de parágrafo detetado.</p>
                             ) : (
                                 <>
-                                {isIdml && isbn && (
-                                    <div className="flex items-center gap-3">
-                                        <button onClick={() => void suggest()} disabled={ai.busy}
-                                            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-60">
-                                            {ai.busy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                                            {ai.busy ? 'A analisar os estilos…' : 'Sugerir com IA'}
-                                        </button>
-                                        <span className="relative group shrink-0">
-                                            <Info size={16} className="text-text-muted hover:text-primary transition-colors" />
-                                            <span className="absolute left-0 bottom-full mb-2 w-64 p-2.5 rounded-lg bg-slate-900 text-white text-xs leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
-                                                A IA escolhe um estilo do editor para cada estilo do InDesign, ou propõe um estilo novo. Revê antes de importar.
-                                            </span>
-                                        </span>
-                                    </div>
-                                )}
                                 {ai.error && <p className="text-sm text-rose-600">{ai.error}</p>}
                                 <div className="grid grid-cols-2 gap-2">
                                     {styles.map(s => (

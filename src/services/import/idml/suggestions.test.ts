@@ -30,3 +30,19 @@ test('importar grava os estilos novos no CSS do livro (uma vez cada)', () => {
     expect(css).toContain('margin-left: 1.18em;');
     expect(withCustomStyles(DEFAULT_CSS, undefined)).toBe(DEFAULT_CSS);
 });
+
+test('estilos novos: o tamanho do texto arredonda aos tamanhos do editor; 1em (o corpo) sai do estilo', () => {
+    const m = { A: { target: 'auto' as const }, B: { target: 'auto' as const }, C: { target: 'auto' as const }, D: { target: 'auto' as const }, E: { target: 'auto' as const } };
+    const r = applyIdmlSuggestions(m, {
+        A: { target: 'p', new: { name: 'nota', props: { 'font-size': '0.8em', 'font-style': 'italic' } }, why: '' },
+        B: { target: 'p', new: { name: 'destaque', props: { 'font-size': '1.06em', color: '#555' } }, why: '' },
+        C: { target: 'p', new: { name: 'grande', props: { 'font-size': '140%', 'font-weight': 'bold' } }, why: '' },
+        D: { target: 'p', new: { name: 'estranho', props: { 'font-size': '9pt', 'text-indent': '0' } }, why: '' },
+        E: { target: 'p-small', new: { name: 'so-tamanho', props: { 'font-size': '0.98em' } }, why: '' },
+    }, DEFAULT_CSS);
+    expect(r.mapping.A.custom?.body).toBe('font-size: 0.85em; font-style: italic;');
+    expect(r.mapping.B.custom?.body).toBe('color: #555;');
+    expect(r.mapping.C.custom?.body).toBe('font-size: 1.5em; font-weight: bold;');
+    expect(r.mapping.D.custom?.body).toBe('text-indent: 0;'); // unidade absoluta: sem tamanho
+    expect(r.mapping.E).toEqual({ target: 'p-small', centered: false, top: false }); // só tinha o tamanho: fica o destino
+});
