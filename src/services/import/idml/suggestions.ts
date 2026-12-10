@@ -65,3 +65,27 @@ export function applyIdmlSuggestions(mapping: DocxStyleMapping, suggestions: Rec
     }
     return out;
 }
+
+export interface StyleContext { samples: string[]; before: string[]; after: string[] }
+
+/**
+ * Contexto de cada estilo para a IA, a partir dos parágrafos de cada story por ordem: até 3 exemplos diferentes (40 car.)
+ * e os 2 estilos que mais vezes vêm antes e depois (o próprio estilo não conta; a fronteira entre stories também não).
+ */
+export function styleContext(stories: { name: string; text: string }[][]): Map<string, StyleContext> {
+    const acc = new Map<string, { samples: string[]; before: Map<string, number>; after: Map<string, number> }>();
+    const get = (name: string) => acc.get(name) ?? acc.set(name, { samples: [], before: new Map(), after: new Map() }).get(name)!;
+    const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+    for (const story of stories) {
+        story.forEach(({ name, text }, i) => {
+            const e = get(name);
+            const t = text.trim().replace(/\s+/g, ' ').slice(0, 40);
+            if (t && e.samples.length < 3 && !e.samples.includes(t)) e.samples.push(t);
+            const prev = story[i - 1]?.name, next = story[i + 1]?.name;
+            if (prev && prev !== name) bump(e.before, prev);
+            if (next && next !== name) bump(e.after, next);
+        });
+    }
+    const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k);
+    return new Map([...acc].map(([name, e]) => [name, { samples: e.samples, before: top(e.before), after: top(e.after) }]));
+}

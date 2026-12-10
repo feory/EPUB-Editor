@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { applyIdmlSuggestions } from './suggestions';
+import { applyIdmlSuggestions, styleContext } from './suggestions';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
 import { withCustomStyles } from '../../../pages/work/hooks/useEbookImport';
 
@@ -56,4 +56,17 @@ test('estilos novos com o mesmo nome dado pela IA partilham uma só classe; nome
     expect(r.customs.B).toEqual(r.customs.A);
     expect(r.errors).toEqual({});
     expect(r.mapping.C.custom?.cls).toBe('outro');
+});
+
+test('styleContext: até 3 exemplos diferentes por estilo e os 2 estilos mais frequentes antes e depois (por story)', () => {
+    const p = (name: string, text: string) => ({ name, text });
+    const ctx = styleContext([
+        [p('Cap', 'Capítulo 1'), p('Titulo', 'Introdução'), p('Corpo', 'Era uma vez'), p('Corpo', 'E depois'), p('Sub', 'Parte A'), p('Corpo', 'Mais')],
+        [p('Cap', 'Capítulo 2'), p('Titulo', 'Meio'), p('Corpo', '   '), p('Corpo', 'Era uma vez'), p('Corpo', 'Outro'), p('Corpo', 'Quarto')],
+        [p('Titulo', 'Fim')], // story nova: sem estilo antes
+    ]);
+    expect(ctx.get('Titulo')).toEqual({ samples: ['Introdução', 'Meio', 'Fim'], before: ['Cap'], after: ['Corpo'] });
+    expect(ctx.get('Corpo')?.samples).toEqual(['Era uma vez', 'E depois', 'Mais']); // repetidos e vazios não contam
+    expect(ctx.get('Corpo')?.before).toEqual(['Titulo', 'Sub']); // o próprio estilo não conta
+    expect(ctx.get('Sub')).toEqual({ samples: ['Parte A'], before: ['Corpo'], after: ['Corpo'] });
 });

@@ -289,7 +289,7 @@ export function makeAlt(backendOrResolver, loadImage = loadImageForModel) {
 
 const MAX_IDML_STYLES = 200;
 const IDML_STYLES_SYSTEM = `Adaptas os estilos de parágrafo de um livro paginado em InDesign (IDML) aos estilos de um editor de EPUB.
-Recebes, por estilo do IDML: o nome, quantos parágrafos o usam, o início do 1.º parágrafo e o aspeto em CSS ("css", em em relativos ao corpo do texto; o que é igual ao corpo não aparece).
+Recebes, por estilo do IDML: o nome, quantos parágrafos o usam, o início de até 3 parágrafos ("samples"), os estilos que mais vezes vêm imediatamente antes ("before") e depois ("after") e o aspeto em CSS ("css", em em relativos ao corpo do texto; o que é igual ao corpo não aparece). Usa a vizinhança para distinguir: ex. o que vem logo a seguir a um título de capítulo é subtítulo ou autor, não corpo.
 
 Estilos do editor (o destino) e o seu aspeto:
 - "auto": a importação decide sozinha (corpo de texto, números de capítulo/parte, que se juntam ao título). Usa-o para o corpo do texto e quando não tens a certeza.
@@ -335,8 +335,11 @@ export function makeIdmlStyles(backendOrResolver) {
     try { body = await req.json(); } catch { return fail('JSON inválido', 400); }
     const styles = body?.styles;
     if (!Array.isArray(styles) || styles.length === 0 || styles.length > MAX_IDML_STYLES || !styles.every((s) => typeof s?.name === 'string' && s.name)) return fail('styles inválidos', 400);
+    const strings = (v, n) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).slice(0, n).map((x) => clip(x, 80)) : []);
     const list = styles.map((s) => ({
-      name: clip(s.name, 80), count: Number(s.count) || 0, sample: clip(s.sample, 80),
+      name: clip(s.name, 80), count: Number(s.count) || 0,
+      samples: strings(s.samples, 3).length ? strings(s.samples, 3) : strings([s.sample], 1),
+      before: strings(s.before, 2), after: strings(s.after, 2),
       css: Object.fromEntries(Object.entries(s.css ?? {}).filter(([k, v]) => STYLE_PROPS.includes(k) && typeof v === 'string').map(([k, v]) => [k, clip(v, 40)])),
     }));
     try {

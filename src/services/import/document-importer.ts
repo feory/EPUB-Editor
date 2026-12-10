@@ -37,6 +37,8 @@ export interface DocxStyleInfo {
     suggestedCentered: boolean; // estilo de título com jc=center na definição
     /** Só IDML: o aspeto do estilo em CSS (propriedades de STYLE_PROPS, em em relativos ao corpo) — o que a IA lê para sugerir. */
     css?: Record<string, string>;
+    /** Só IDML, para a IA: até 3 exemplos e os estilos que mais vezes vêm antes e depois. */
+    context?: { samples: string[]; before: string[]; after: string[] };
 }
 
 // `centered` adiciona a classe p-center ao alvo (título h1-h6 OU parágrafo p/p-indent/…).

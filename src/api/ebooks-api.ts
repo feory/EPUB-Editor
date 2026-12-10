@@ -257,7 +257,7 @@ export const ebooksApi = {
             `/ebooks/${isbn}/ai-alt`, { images, language }, { timeout: 180_000 }),
 
     // Importação IDML: a IA sugere, por estilo de parágrafo, um destino do editor ou um estilo novo (uma só chamada ao modelo)
-    aiIdmlStyles: (isbn: string, styles: { name: string; count: number; sample: string; css: Record<string, string> }[]) =>
+    aiIdmlStyles: (isbn: string, styles: { name: string; count: number; sample: string; css: Record<string, string>; samples?: string[]; before?: string[]; after?: string[] }[]) =>
         apiClient.post<{ styles: Record<string, IdmlStyleSuggestion> }>(`/ebooks/${isbn}/ai-idml-styles`, { styles }, { timeout: 180_000 }),
 
     // Relatório do assistente como página HTML (devolve o endereço)

@@ -81,7 +81,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
         if (!isbn || ai.busy) return;
         setAi(prev => ({ ...prev, busy: true, error: '' }));
         try {
-            const res = await ebooksApi.aiIdmlStyles(isbn, styles.map(s => ({ name: s.styleId, count: s.count, sample: s.sample, css: s.css ?? {} })));
+            const res = await ebooksApi.aiIdmlStyles(isbn, styles.map(s => ({ name: s.styleId, count: s.count, sample: s.sample, css: s.css ?? {}, ...s.context })));
             const r = applyIdmlSuggestions(mapping, res.data.styles, DEFAULT_CSS);
             setMapping(r.mapping);
             setAi({ busy: false, error: '', customs: r.customs, why: r.why, errors: r.errors });

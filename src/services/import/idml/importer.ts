@@ -11,6 +11,7 @@ import { buildFigures, floatingFigureLabel, placeFigures, toRasterName, type Fig
 import type { ExtractedDocument, DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../document-importer';
 import { readIdmlStyles, readParaLooks, paraLookToCss, type ParaLook, type IdmlStyles } from './styles';
 import { unboxWhite, BOXED_H1_OPEN } from './boxed';
+import { styleContext } from './suggestions';
 import {
     renderPsr, renderStory, adoptTableNoteRefs, isHeuristicTitle, accumulateSpacing, hasUserMappedStyle, styleName,
     type RenderContext, type NoteCounter, type SpacingStyleInfo,
@@ -637,6 +638,7 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
         const used = new Map<string, { count: number; sample: string }>();
         const spacingAcc = new Map<string, SpacingStyleInfo>();
         const looks = new Map<string, { look: ParaLook; styles: IdmlStyles }>(); // 1.º IDML que define o estilo
+        const sequences: { name: string; text: string }[][] = []; // parágrafos por story, para o contexto da IA
         for (const idmlZip of idmlZips) {
             const { ordered, frameCount } = await readingOrder(idmlZip);
             const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing: false };
@@ -649,6 +651,8 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
                 const story = new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('Story')[0];
                 if (!story) continue;
                 accumulateSpacing(rc, story, spacingAcc);
+                const seq: { name: string; text: string }[] = [];
+                sequences.push(seq);
                 for (const psr of Array.from(story.children)) {
                     if (psr.tagName !== 'ParagraphStyleRange') continue;
                     const name = styleName(psr.getAttribute('AppliedParagraphStyle'));
@@ -657,18 +661,21 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
                     if (!e) { e = { count: 0, sample: '' }; used.set(name, e); }
                     e.count++;
                     if (!e.sample) e.sample = (psr.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+                    seq.push({ name, text: psr.textContent || '' });
                 }
             }
         }
         const sorted = [...used].sort((a, b) => b[1].count - a[1].count);
         // Corpo = o estilo mais usado: o tamanho dos outros sai em em relativos a ele.
         const bodyPt = (sorted[0] && looks.get(sorted[0][0])?.look.pointSize) || 12;
+        const context = styleContext(sequences);
         const styles = sorted.map(([name, { count, sample }]) => {
             const l = looks.get(name);
             return {
                 styleId: name, name, count, sample,
                 suggested: IDML_SUGGEST[name] ?? 'auto', suggestedCentered: false,
                 css: l ? paraLookToCss(l.look, bodyPt, l.styles) : {},
+                context: context.get(name),
             };
         });
         const spacing = [...spacingAcc.values()].sort((a, b) => b.count - a.count);
