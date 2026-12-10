@@ -1,5 +1,6 @@
 // Atributos de um bloco de texto (p, h1-h6, li…): vêm do style inline do bloco ("Este bloco")
 // ou da regra CSS do livro ("Estilo"). '' / null = sem valor próprio (herda).
+import { readRule } from '../../../utils/css-rule';
 
 export type TextAlign = '' | 'left' | 'center' | 'right' | 'justify';
 
@@ -71,4 +72,20 @@ export interface TextDom { setStyle(el: HTMLElement, name: string, value: string
 
 export function applyTextProps(dom: TextDom, el: HTMLElement, patch: Partial<TextProps>): void {
     textPatchToDecls(patch).forEach(([name, value]) => dom.setStyle(el, name, value));
+}
+
+// Tamanho por omissão dos títulos no navegador (quando o CSS do livro não define font-size).
+const HEADING_EM: Record<string, number> = { h1: 2, h2: 1.5, h3: 1.17, h4: 1, h5: 0.83, h6: 0.67 };
+const em = (n: number): Len => ({ n, u: 'em' });
+
+/** Valores herdados mostrados como sugestão: regra da tag/body no livro, padrão do navegador nos títulos. Sem valor em nenhum: 0. */
+export function textDefaults(css: string, tag: string): Partial<TextProps> {
+    const tagRule = textPropsFrom(readRule(css, tag));
+    const bodyRule = textPropsFrom(readRule(css, 'body'));
+    return {
+        indent: tagRule.indent ?? em(0), marginLeft: tagRule.marginLeft ?? em(0),
+        fontSize: tagRule.fontSize ?? (HEADING_EM[tag] ? em(HEADING_EM[tag]) : bodyRule.fontSize) ?? em(0),
+        lineHeight: tagRule.lineHeight ?? bodyRule.lineHeight ?? em(0),
+        marginTop: tagRule.marginTop ?? em(0), marginBottom: tagRule.marginBottom ?? em(0),
+    };
 }

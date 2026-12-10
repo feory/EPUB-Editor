@@ -99,11 +99,11 @@ export const StyleMenu: React.FC<{ label: string; onClone: () => void; onEdit: (
             className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left hover:bg-slate-50 ${danger ? 'text-rose-600' : 'text-text-main'}`}>{icon}{text}</button>
     );
     return (
-        <span ref={ref} className="h-full flex">
+        <span ref={ref} className="relative h-full flex">
             <button type="button" title="Mais opções" aria-label={`Mais opções de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
                 className={`h-full pr-2.5 pl-0.5 rounded-r-full ${light ? 'opacity-80' : 'opacity-50'} hover:opacity-100`}><MoreHorizontal size={14} /></button>
             {open && (
-                <div role="menu" className="absolute left-0 top-9 z-20 w-36 rounded-lg border border-border bg-white shadow-md py-1 text-text-main">
+                <div role="menu" className="absolute right-0 top-full mt-1 z-20 w-36 rounded-lg border border-border bg-white shadow-md py-1 text-text-main">
                     {item('Clonar', <Copy size={12} />, onClone)}
                     {item('Editar', <Pencil size={12} />, onEdit)}
                     {item('Apagar', <Trash2 size={12} />, onDelete, true)}

@@ -28,6 +28,9 @@ import { GrammarSidebar } from './work/components/GrammarSidebar';
 import { CommentSidebar } from './work/components/CommentSidebar';
 import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
+import { ParagraphStylesSidebar } from './work/components/ParagraphStylesSidebar';
+import { StylesRail } from './work/components/StylesRail';
+import { PanelResizeHandle } from './work/components/PanelResizeHandle';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
 import { AiLauncher } from './work/components/AiLauncher';
 import { useAiAssistant } from './work/ai/useAiAssistant';
@@ -217,13 +220,12 @@ export function WorkPage() {
     }
   }, [work.validationResults, work.footnoteValidation, work.linkValidation, openPanel, closeAllPanels]);
 
-  // Com um painel de edição aberto, o que se seleciona escolhe qual: texto selecionado → painel do texto; só o cursor/bloco → painel do bloco.
-  const editPanel = sidebars.activePanel === 'box' || sidebars.activePanel === 'text' ? sidebars.activePanel : null;
+  // Com o painel do bloco aberto, selecionar texto passa ao painel do texto. O contrário não: o painel do texto (Estilos de
+  // Caracteres, aberto pela barra de estilos) também serve sem seleção — gere a lista de estilos.
+  const blockPanelOpen = sidebars.activePanel === 'box';
   useEffect(() => {
-    if (!editPanel) return;
-    const want = blockInfo.selection ? 'text' : blockInfo.box || blockInfo.text || blockInfo.image || blockInfo.grid ? 'box' : null;
-    if (want && want !== editPanel) openPanel(want);
-  }, [editPanel, blockInfo, openPanel]);
+    if (blockPanelOpen && blockInfo.selection) openPanel('text');
+  }, [blockPanelOpen, blockInfo, openPanel]);
 
   // Marcas de gramática no texto: o módulo do editor só redesenha quando a lista ou o capítulo mudam (ver grammarHighlights.ts).
   useEffect(() => {
@@ -515,7 +517,7 @@ export function WorkPage() {
           onLinkIndiceEntries={() => setShowIndiceLinks(true)}
           onFormatIndex={handleFormatIndex}
           onEditToc={() => setShowToc(true)}
-          editorRightInset={panels.reserveSpace ? panels.width + 20 : undefined}
+          editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
           readOnly={work.readOnly}
         />
       )}
@@ -539,7 +541,7 @@ export function WorkPage() {
             ? `py-8 max-w-none ml-0 ${sidebars.isSidebarOpen ? 'px-12' : 'pl-4 pr-12'}` // sem Estrutura: o editor ganha o espaço da esquerda
             : (sidebars.isSidebarOpen ? 'py-8 max-w-[1800px] mx-auto px-6' : 'py-8 max-w-[1800px] mx-auto pl-3 pr-6')
         }`}
-        style={!isFocusMode && (anySidebarOpen || panels.reserveSpace) ? { paddingRight: panels.width + 20 } : undefined}
+        style={!isFocusMode && panels.rightPad !== undefined ? { paddingRight: panels.rightPad } : undefined}
       >
         {showPreview && currentFile ? (
           <MarginPreview
@@ -561,6 +563,7 @@ export function WorkPage() {
             />
 
             <div className="min-w-0 flex-1 relative">
+              {!isFocusMode && panels.editorHandle && <PanelResizeHandle side="right" armDelay={500} {...panels.editorHandle} />}
               {work.isImporting && <BusyOverlay message={work.importStep ?? 'A importar e processar o documento…'} />}
               {work.isLoadingChapter && (
                 <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center rounded-2xl">
@@ -609,6 +612,7 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={panels.toggle} />}
           </div>
         )}
       </main>
@@ -655,6 +659,18 @@ export function WorkPage() {
           info={blockInfo}
           css={getCurrentCss()}
           onEdit={(edit) => editorRef.current?.editBlock(edit)}
+          styles={styles}
+          onClose={panels.close}
+          {...panels.frame}
+        />
+      )}
+
+      {sidebars.showParagraphSidebar && (
+        <ParagraphStylesSidebar
+          info={blockInfo}
+          css={getCurrentCss()}
+          html={work.fullHtmlContent}
+          onEdit={(edit) => editorRef.current?.editBlock(edit)}
           onTextStyle={handleTextStyle}
           styles={styles}
           onClose={panels.close}
@@ -674,6 +690,7 @@ export function WorkPage() {
         <TextSidebar
           info={blockInfo}
           css={getCurrentCss()}
+          html={work.fullHtmlContent}
           onEdit={(edit) => editorRef.current?.editBlock(edit)}
           styles={styles}
           onClose={panels.close}

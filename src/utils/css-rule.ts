@@ -90,3 +90,20 @@ export function classEffects(css: string): ClassEffects {
     for (const [cls, effects] of state) for (const [effect, on] of effects) if (on) out[effect].add(cls);
     return out;
 }
+
+// Painéis de estilos — só o que se lê num nome: tamanhos, margens e recuos ficariam enormes/tortos numa lista.
+const PREVIEW_PROPS: Array<[string, string]> = [
+    ['font-weight', 'fontWeight'], ['font-style', 'fontStyle'], ['font-variant', 'fontVariant'],
+    ['text-transform', 'textTransform'], ['color', 'color'], ['font-family', 'fontFamily'], ['text-decoration', 'textDecoration'],
+];
+
+/** Aspeto do nome de um estilo a partir da regra `selector` do CSS do livro. */
+export function previewStyle(css: string, selector: string): Record<string, string> {
+    const get = readRule(css, selector);
+    const out: Record<string, string> = {};
+    for (const [prop, key] of PREVIEW_PROPS) {
+        const v = get(prop).replace(/\s*!important\s*$/, '');
+        if (v) out[key] = v;
+    }
+    return out;
+}
