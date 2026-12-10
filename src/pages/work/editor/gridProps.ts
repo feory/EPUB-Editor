@@ -61,7 +61,13 @@ export function applyGridToCells(dom: GridDom, grid: HTMLElement): void {
     }
 }
 
-export type GridCellKind = 'col' | 'text' | 'image';
+/** Grelha nova com `cols` colunas vazias (o "+" do editor). 2 colunas = proporção do CSS do livro, sem inline. */
+export function gridHtml(cols: 2 | 3 | 4): string {
+    const style = cols === 2 ? '' : ` style="grid-template-columns: ${Array(cols).fill('1fr').join(' ')};"`;
+    return `<div class="grid"${style}>${'<div class="col"><p><br data-mce-bogus="1"></p></div>'.repeat(cols)}</div>`;
+}
+
+export type GridCellKind = 'col' | 'text' | 'image' | 'row' | 'box';
 
 /** A célula (filho direto da grelha) que contém o nó, se estiver dentro da grelha. */
 export function cellOf(grid: Element, node: Node): Element | null {
@@ -75,7 +81,8 @@ export const isGridEmpty = (grid: Element): boolean => Array.from(grid.children)
 
 /**
  * Acrescenta uma célula depois de `after` (ou no fim) e devolve o parágrafo onde pôr o cursor.
- * 'image' é um parágrafo vazio: quem chama abre o diálogo de imagem a seguir.
+ * 'image' é um parágrafo vazio: quem chama abre o diálogo de imagem a seguir. 'row' é um parágrafo a toda a largura
+ * (inline: o CSS base da grelha só entra em livros que ainda não têm `.grid`).
  */
 export function addGridCell(grid: Element, kind: GridCellKind, after: Element | null): Element {
     grid.querySelectorAll(':scope > br').forEach((br) => br.remove());
@@ -83,7 +90,29 @@ export function addGridCell(grid: Element, kind: GridCellKind, after: Element | 
     const p = doc.createElement('p');
     p.innerHTML = '<br data-mce-bogus="1">';
     let cell: Element = p;
-    if (kind === 'col') { cell = doc.createElement('div'); cell.className = 'col'; cell.append(p); }
+    if (kind === 'col' || kind === 'box') { cell = doc.createElement('div'); cell.className = kind; cell.append(p); }
+    if (kind === 'row') p.setAttribute('style', 'grid-column: 1 / -1;');
     if (after) after.after(cell); else grid.append(cell);
+    return p;
+}
+
+const isEmptyBlock = (el: Element) => !el.textContent?.trim() && !el.querySelector('img');
+
+/**
+ * Onde entra uma imagem acrescentada pelo "+" da grelha: na célula do cursor. Coluna/caixa → num parágrafo novo a seguir
+ * ao bloco do cursor (ou nesse, se estiver vazio); linha/texto → nesse parágrafo. Fora de célula → célula nova no fim.
+ * Quem chama põe o cursor no fim do parágrafo devolvido e abre o diálogo de imagem.
+ */
+export function imageSlot(grid: Element, node: Node): Element {
+    const cell = cellOf(grid, node);
+    if (!cell) return addGridCell(grid, 'image', null);
+    if (!cell.matches('.col, .box')) return cell; // coluna e caixa têm blocos lá dentro
+    let block: Node | null = node;
+    while (block && block.parentNode !== cell) block = block.parentNode;
+    const at = block && block.nodeType === 1 ? (block as Element) : cell.lastElementChild;
+    if (at && at.nodeName === 'P' && isEmptyBlock(at)) return at;
+    const p = cell.ownerDocument.createElement('p');
+    p.innerHTML = '<br data-mce-bogus="1">';
+    if (at) at.after(p); else cell.append(p);
     return p;
 }

@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { classEffects } from './css-rule';
+import { classEffects, previewStyle } from './css-rule';
 
 const names = (set: Set<string>) => [...set].sort();
 
@@ -47,4 +47,10 @@ test('classEffects: negrito, itálico, centrado, letra pequena e recuo, pelo que
     expect(names(fx.small)).toEqual(['peq', 'peq2']);
     expect(names(fx.indent)).toEqual(['rec']);
     expect(names(fx.top)).toEqual(['p-subtitulo']);
+});
+
+test('previewStyle: só as propriedades que se leem num nome, sem !important', () => {
+    const css = '.p-quote { font-style: italic !important; margin-left: 2em; font-size: 3em; color: #333; }';
+    expect(previewStyle(css, '.p-quote')).toEqual({ fontStyle: 'italic', color: '#333' });
+    expect(previewStyle(css, '.nada')).toEqual({});
 });

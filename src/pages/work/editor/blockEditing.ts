@@ -2,13 +2,14 @@
 // colunas), como o ler (inspect) e como o alterar (apply). O painel lateral só conhece este interface.
 // Os módulos *Props são a implementação: leitura/escrita pura por alvo.
 
-import { readBoxProps, applyBoxProps, type BoxProps } from './boxProps';
+import { readBoxProps, applyBoxProps, boxToCss, type BoxProps } from './boxProps';
 import { textPropsFrom, applyTextProps, type TextProps, type TextBlockInfo } from './textProps';
 import { readImageProps, applyImageProps, type ImageProps } from './imageProps';
 import { readGridProps, applyGridProps, applyGridToCells, type GridProps } from './gridProps';
 import { readSelectionProps, selectionPatchOps, type SelectionProps, type SelectionInfo } from './selectionProps';
 import { BLOCK_STYLE_OPTIONS } from './config';
 import { isBreakClass } from '../../../utils/chapter-filler';
+import { groupInBox, blockOf, ungroup } from './blockMenu';
 
 /** Seletor dos blocos de texto editáveis (parágrafo, títulos, item de lista). */
 export const TEXT_BLOCK_SELECTOR = 'p,h1,h2,h3,h4,h5,h6,li';
@@ -24,6 +25,7 @@ export interface BlockInfo {
 
 export type BlockEdit =
     | { target: 'box'; patch: Partial<BoxProps> }
+    | { target: 'boxWrap'; cls: string }               // põe o bloco do cursor numa caixa nova com este estilo de caixa
     | { target: 'selection'; patch: Partial<SelectionProps> } // span inline à volta da seleção
     | { target: 'inlineFormat'; format: string }               // liga/desliga negrito, itálico… na seleção
     | { target: 'text'; patch: Partial<TextProps> }   // style inline do bloco ("Este bloco")
@@ -31,11 +33,14 @@ export type BlockEdit =
     | { target: 'grid'; patch: Partial<GridProps> }
     | { target: 'gridCells' }                          // copia contorno/fundo da grelha às suas células
     | { target: 'class'; cls: string; on: boolean }   // liga/desliga UM estilo de parágrafo (combinável com outros)
+    | { target: 'format'; classes: string[]; managed: string[]; inline: TextProps } // conta-gotas: estilos (de `managed`) + valores próprios de outro bloco
     | { target: 'style'; format: string };            // troca o estilo (Título 1-3, Padrão, Citação…)
 
 /** O que o module pede ao editor (seam). Adapters: TinyMCE (produção) e um fake em memória (testes). */
 export interface EditorLike {
     selectionNode(): Node;
+    /** Blocos abrangidos pela seleção (vários parágrafos selecionados). */
+    selectedBlocks?(): HTMLElement[];
     /** Caixa ou grelha selecionada pelo clique na sua área (o cursor pode estar fora dela). */
     selectedContainer?(): HTMLElement | null;
     closest(node: Node, selector: string): HTMLElement | null;
@@ -90,7 +95,28 @@ export function applyBlockEdit(ed: EditorLike, edit: BlockEdit): void {
     switch (edit.target) {
         case 'box': {
             const box = containerTarget(ed, node, '.box');
-            if (box) ed.transact(() => applyBoxProps(ed, box, edit.patch));
+            if (!box) return;
+            ed.transact(() => {
+                applyBoxProps(ed, box, edit.patch);
+                // Tirado o último estilo de caixa, sem tipo nem aspeto próprio: a caixa já não dá nada → desagrupa.
+                const after = readBoxProps(box);
+                if ('classes' in edit.patch && !after.classes.length && !after.variant && !boxToCss(after)) ungroup(box);
+            });
+            return;
+        }
+        case 'boxWrap': {
+            // Vários blocos selecionados (o nó da seleção é então o antepassado comum, não um bloco): os irmãos do primeiro
+            // (mesmo pai), do primeiro ao último, numa só caixa. Não <li>: uma caixa dentro da lista seria inválida.
+            const picked = (ed.selectedBlocks?.() ?? []).filter((b) => b.matches('p,h1,h2,h3,h4,h5,h6'));
+            const block = picked[0] ?? (node.nodeName === 'IMG' ? (node as HTMLElement) : ed.closest(node, 'p,h1,h2,h3,h4,h5,h6'));
+            if (!block) return;
+            const start = blockOf(block); // imagem → o parágrafo dela
+            const end = [...picked].reverse().find((b) => b.parentNode === start.parentNode) ?? start;
+            ed.transact(() => {
+                const box = groupInBox(start) as HTMLElement;
+                while (box.nextSibling && box.lastChild !== end) box.append(box.nextSibling);
+                ed.addClass(box, edit.cls);
+            });
             return;
         }
         case 'grid': {
@@ -121,6 +147,17 @@ export function applyBlockEdit(ed: EditorLike, edit: BlockEdit): void {
         case 'class': {
             const el = ed.closest(node, TEXT_BLOCK_SELECTOR);
             if (el) ed.transact(() => (edit.on ? ed.addClass(el, edit.cls) : ed.removeClass(el, edit.cls)));
+            return;
+        }
+        case 'format': {
+            const el = ed.closest(node, TEXT_BLOCK_SELECTOR);
+            if (!el || isBreakClass(el.className)) return;
+            // Só as classes de estilo mudam: marcadores, âncoras e afins (fora de `managed`) ficam.
+            ed.transact(() => {
+                edit.managed.forEach((c) => { if (!edit.classes.includes(c) && el.classList.contains(c)) ed.removeClass(el, c); });
+                edit.classes.forEach((c) => ed.addClass(el, c));
+                applyTextProps({ setStyle: (e, n, v) => ed.setImportantStyle(e, n, v) }, el, edit.inline);
+            });
             return;
         }
         case 'style':

@@ -9,8 +9,10 @@ import { pdfToJpeg, getPdfPageCount } from '../../page-list/pdf-pages';
 import { anchorsFromPages } from '../../page-list/pdf-text';
 import { buildFigures, floatingFigureLabel, placeFigures, toRasterName, type Figure } from './figures';
 import type { ExtractedDocument, DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../document-importer';
-import { readIdmlStyles, readParaLooks, paraLookToCss, type ParaLook, type IdmlStyles } from './styles';
+import { readIdmlStyles, readParaLooks, paraLookToCss, type ParaLook, type IdmlStyles, type CharStyle } from './styles';
 import { unboxWhite, BOXED_H1_OPEN } from './boxed';
+import { styleContext } from './suggestions';
+import { CHAR_KEY, charLookCss } from './char-styles';
 import {
     renderPsr, renderStory, adoptTableNoteRefs, isHeuristicTitle, accumulateSpacing, hasUserMappedStyle, styleName,
     type RenderContext, type NoteCounter, type SpacingStyleInfo,
@@ -474,7 +476,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
     const floatingFigures: Figure[] = [];
     for (const idmlZip of idmlZips) {
         // estilos deste pacote (negrito/itálico/versaletes, recuos, cores de células) + opção de espaçamento
-        const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing };
+        const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing, mapping };
         const { ordered, frameCount, frontImageNames, boxed } = await readingOrder(idmlZip);
         // só interessa antes da 1ª Ficha Técnica encontrada (normalmente tudo no 1º .idml).
         if (!fichaDone) frontImageIds.push(...frontImageNames.map(name => sanitizeImageFilename(toRasterName(name)).imageId));
@@ -628,6 +630,8 @@ const IDML_SUGGEST: Record<string, DocxStyleTarget> = {
  */
 export interface IdmlScanResult {
     styles: DocxStyleInfo[];
+    /** Estilos de carácter usados (styleId = "CharacterStyle/…", a chave no mapeamento), com contagem de runs e exemplo. */
+    charStyles: DocxStyleInfo[];
     spacing: SpacingStyleInfo[]; // breakdown por estilo (vazio = nada detetado)
 }
 
@@ -637,6 +641,8 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
         const used = new Map<string, { count: number; sample: string }>();
         const spacingAcc = new Map<string, SpacingStyleInfo>();
         const looks = new Map<string, { look: ParaLook; styles: IdmlStyles }>(); // 1.º IDML que define o estilo
+        const sequences: { name: string; text: string }[][] = []; // parágrafos por story, para o contexto da IA
+        const charUsed = new Map<string, { count: number; sample: string; def?: CharStyle; styles: IdmlStyles }>();
         for (const idmlZip of idmlZips) {
             const { ordered, frameCount } = await readingOrder(idmlZip);
             const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing: false };
@@ -649,6 +655,8 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
                 const story = new DOMParser().parseFromString(xml, 'application/xml').getElementsByTagName('Story')[0];
                 if (!story) continue;
                 accumulateSpacing(rc, story, spacingAcc);
+                const seq: { name: string; text: string }[] = [];
+                sequences.push(seq);
                 for (const psr of Array.from(story.children)) {
                     if (psr.tagName !== 'ParagraphStyleRange') continue;
                     const name = styleName(psr.getAttribute('AppliedParagraphStyle'));
@@ -657,24 +665,39 @@ export async function scanIdmlStyles(file: File): Promise<IdmlScanResult> {
                     if (!e) { e = { count: 0, sample: '' }; used.set(name, e); }
                     e.count++;
                     if (!e.sample) e.sample = (psr.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+                    seq.push({ name, text: psr.textContent || '' });
+                    for (const csr of Array.from(psr.getElementsByTagName('CharacterStyleRange'))) {
+                        const acs = csr.getAttribute('AppliedCharacterStyle') || '';
+                        if (!acs.startsWith(CHAR_KEY) || acs.endsWith('[No character style]')) continue;
+                        let c = charUsed.get(acs);
+                        if (!c) { c = { count: 0, sample: '', def: rc.styles.charStyles.get(acs), styles: rc.styles }; charUsed.set(acs, c); }
+                        c.count++;
+                        if (!c.sample) c.sample = Array.from(csr.getElementsByTagName('Content')).map(e => e.textContent).join('').trim().replace(/\s+/g, ' ').slice(0, 40);
+                    }
                 }
             }
         }
         const sorted = [...used].sort((a, b) => b[1].count - a[1].count);
         // Corpo = o estilo mais usado: o tamanho dos outros sai em em relativos a ele.
         const bodyPt = (sorted[0] && looks.get(sorted[0][0])?.look.pointSize) || 12;
+        const context = styleContext(sequences);
         const styles = sorted.map(([name, { count, sample }]) => {
             const l = looks.get(name);
             return {
                 styleId: name, name, count, sample,
                 suggested: IDML_SUGGEST[name] ?? 'auto', suggestedCentered: false,
                 css: l ? paraLookToCss(l.look, bodyPt, l.styles) : {},
+                context: context.get(name),
             };
         });
         const spacing = [...spacingAcc.values()].sort((a, b) => b.count - a.count);
-        return { styles, spacing };
+        const charStyles = [...charUsed].sort((a, b) => b[1].count - a[1].count).map(([acs, c]) => ({
+            styleId: acs, name: acs.slice(CHAR_KEY.length), count: c.count, sample: c.sample,
+            suggested: 'auto' as const, suggestedCentered: false, css: c.def ? charLookCss(c.def, bodyPt, c.styles) : {},
+        }));
+        return { styles, spacing, charStyles };
     } catch (err) {
         console.error('scanIdmlStyles falhou', err);
-        return { styles: [], spacing: [] };
+        return { styles: [], spacing: [], charStyles: [] };
     }
 }

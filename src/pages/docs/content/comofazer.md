@@ -87,17 +87,17 @@ Para uma divisória (linha horizontal), podes ainda escrever `---` numa linha va
 
 ## 14. Criar um estilo próprio
 
-1. Clica com o **botão direito** num parágrafo e escolhe **Editar bloco** para abrir o painel **Edição do Bloco**.
-2. No separador **Estilo**, carrega em **Criar estilo…**.
+1. Na barra de ícones à direita do editor, carrega em **¶** para abrir o painel **Estilos de Parágrafo**.
+2. No topo do painel, carrega em **Criar estilo…**.
 3. Dá-lhe um nome e define o aspeto (alinhamento, recuo, margens, tamanho, cor…).
 4. Carrega em **Criar e aplicar**.
 
-O estilo passa a aparecer em **Formats** → **Parágrafos** e vai para o EPUB. Para estilos de palavras ou frases, seleciona o texto, carrega em **Editor de Texto** na barra que aparece junto à seleção e, no painel **Estilos de Caracteres**, usa o chip **Criar estilo…**.
+O estilo passa a aparecer em **Formats** → **Parágrafos** e vai para o EPUB. Para estilos de palavras ou frases, seleciona o texto, carrega em **T** na barra de ícones à direita do editor e, no painel **Estilos de Caracteres**, carrega em **Criar estilo…**.
 
 ## 15. Mudar um estilo que já existe
 
-1. Clica com o **botão direito** num parágrafo e escolhe **Editar bloco**. No painel **Edição do Bloco**, separador **Estilo**, carrega no menu «⋯» do estilo.
-2. Escolhe **Editar**, muda o que quiseres e guarda.
+1. Abre o painel **Estilos de Parágrafo** (**¶** na barra de ícones à direita do editor) e passa o rato pelo estilo: carrega no lápis (ou no menu «⋯» → **Editar**).
+2. Muda o que quiseres: cada alteração fica logo gravada no estilo.
 
 Todos os parágrafos com esse estilo mudam ao mesmo tempo. Também podes pedir ao assistente: *«Muda o fundo do estilo destaque de amarelo para roxo.»*
 

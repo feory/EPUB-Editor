@@ -289,6 +289,28 @@ test('idml-styles: uma chamada com os estilos; só passa o que é válido', asyn
   expect(b.calls[0].messages[0].content).not.toContain('font-family'); // só propriedades permitidas seguem para o modelo
 });
 
+test('idml-styles: exemplos e vizinhos seguem para o modelo (até 3 e 2); sem "samples", vale o "sample"', async () => {
+  const b = altBackend(() => reply(JSON.stringify({ styles: {} })));
+  const styles = [
+    { name: 'Titulo', count: 3, sample: 'A', samples: ['A', 'B', 'C', 'D'], before: ['Cap', 'X', 'Y'], after: ['Corpo'], css: {} },
+    { name: 'Corpo', count: 9, sample: 'Texto', css: {} },
+  ];
+  expect((await makeIdmlStyles(b)(post({ styles }), 'isbn', user())).status).toBe(200);
+  const sent = JSON.parse(b.calls[0].messages[0].content);
+  expect(sent[0]).toEqual({ name: 'Titulo', count: 3, samples: ['A', 'B', 'C'], before: ['Cap', 'X'], after: ['Corpo'], css: {} });
+  expect(sent[1]).toEqual({ name: 'Corpo', count: 9, samples: ['Texto'], before: [], after: [], css: {} });
+});
+
+test('idml-styles: "doubt" da IA segue; a indicação do utilizador vai à parte, depois dos estilos', async () => {
+  const b = altBackend(() => reply(JSON.stringify({ styles: { Titulo: { target: 'h3', doubt: true, why: 'x' }, Corpo: { target: 'p', doubt: 'sim' } } })));
+  const styles = [{ name: 'Titulo', count: 3, sample: 'A', css: {} }, { name: 'Corpo', count: 9, sample: 'B', css: {} }];
+  const res = await makeIdmlStyles(b)(post({ styles, hint: 'é a assinatura do autor' }), 'isbn', user());
+  expect((await res.json()).styles).toEqual({ Titulo: { target: 'h3', why: 'x', doubt: true }, Corpo: { target: 'p', why: '' } });
+  const content = b.calls[0].messages[0].content;
+  expect(content).toContain('Indicação do utilizador: é a assinatura do autor');
+  expect(JSON.parse(content.split('\n\n')[0])).toHaveLength(2);
+});
+
 test('idml-styles: sem IA 503, pedido inválido 400, resposta sem JSON 502', async () => {
   expect((await makeIdmlStyles(null)(post({ styles: [{ name: 'x' }] }), 'isbn', user())).status).toBe(503);
   const b = altBackend(() => reply('não sei'));

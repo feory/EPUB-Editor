@@ -20,6 +20,7 @@ import { useBlockOverlays } from '../editor/useBlockOverlays';
 import { useImageCrop } from './images/useImageCrop';
 import { ImageCropModal } from './images/ImageCropModal';
 import { applyBlockEdit, type BlockEdit, type BlockInfo } from '../editor/blockEditing';
+import { BODY_CLASS } from '../editor/ephemeral';
 import { tinymceEditorLike } from '../editor/blockEditingTinymce';
 import { createEditorSetup, TOGGLE_BUTTONS, type EditorToggles, type ToggleName } from '../editor/setup';
 import { syncCustomStyleFormats } from '../editor/formats';
@@ -62,7 +63,8 @@ import type { IndiceLinkSubtitle } from '../editor/overlays/IndiceLinkPanel';
 import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
 import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
-import { imageSrc, imageIdsOf, bustSrc } from '../../../utils/book-image';
+import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
+import { ImageInsertModal, type ImageChoice } from './ImageInsertModal';
 
 type FilePickerCallback = NonNullable<RawEditorOptions['file_picker_callback']>;
 type BlobInfo = Parameters<NonNullable<RawEditorOptions['images_upload_handler']>>[0];
@@ -157,6 +159,9 @@ export interface WorkEditorRef {
 
     // Edita o que está sob o cursor (painel lateral): caixa, bloco de texto, imagem, colunas, estilo
     editBlock: (edit: BlockEdit) => void;
+    // Conta-gotas: cursor de cópia no editor, `onClick` a cada clique (o cursor já está no bloco clicado) e `onEscape` com Esc
+    // no editor (o iframe não passa as teclas à página). Devolve o "parar".
+    startFormatPainter: (onClick: () => void, onEscape: () => void) => () => void;
 }
 
 // Corte/substituição gravam os bytes SOBRE o mesmo imageId (mesmo src) — o <img> já montado no
@@ -221,6 +226,31 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     }, [ebookLabel]);
     const { getCurrentCss } = useStyles();
     const currentCss = getCurrentCss();
+    // Diálogo próprio de inserir imagem: guarda onde estava o cursor (o foco vai para o diálogo) e insere lá.
+    const [imageInsertOpen, setImageInsertOpen] = useState(false);
+    const insertRngRef = useRef<Range | null>(null);
+    const closeImageInsert = useCallback(() => setImageInsertOpen(false), []);
+    const insertImage = async (choice: ImageChoice) => {
+        const editor = editorRef.current;
+        if (!editor || !isbn) return;
+        let html: string;
+        if (choice.kind === 'url') html = editor.dom.createHTML('img', { src: choice.src, alt: choice.alt, style: 'max-width: 100%; height: auto;' });
+        else {
+            let id = choice.kind === 'gallery' ? choice.id : '';
+            if (choice.kind === 'file') {
+                const { filename, imageId } = sanitizeImageFilename(choice.file.name);
+                const formData = new FormData();
+                formData.append('images', choice.file, filename);
+                await ebooksApi.uploadImages(isbn, formData);
+                live.current.onImageUploaded?.();
+                id = imageId;
+            }
+            html = imageTag(isbn, id, choice.alt ? editor.dom.encode(choice.alt) : undefined);
+        }
+        editor.focus();
+        if (insertRngRef.current) editor.selection.setRng(insertRngRef.current);
+        editor.insertContent(html);
+    };
     const imageCrop = useImageCrop(isbn ?? '', (imageId) => refreshImageInEditor(editorRef.current, imageId));
 
 
@@ -485,6 +515,17 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
 
         editBlock: (edit) => {
             if (editorRef.current) applyBlockEdit(tinymceEditorLike(editorRef.current), edit);
+        },
+
+        startFormatPainter: (onClick, onEscape) => {
+            const editor = editorRef.current;
+            if (!editor) return () => {};
+            const body = editor.getBody();
+            const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onEscape(); };
+            body.classList.add(BODY_CLASS.formatPainter);
+            editor.on('click', onClick);
+            editor.on('keydown', esc);
+            return () => { body.classList.remove(BODY_CLASS.formatPainter); editor.off('click', onClick); editor.off('keydown', esc); };
         },
 
         applyConversions: (options: ImportOptions) => {
@@ -874,6 +915,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                             onCropImage: imageCrop.handleOpenCrop,
                             onAddComment,
                             openPanel: (panel, tab) => live.current.onOpenPanel?.(panel, tab),
+                            openImageInsert: () => { insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null; setImageInsertOpen(true); },
                         }),
                         automatic_uploads: true,
                         paste_data_images: true,
@@ -935,6 +977,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 {overlays.render}
                 <div data-editor-ui className="contents">{indiceLinkPanel.element}</div>
             </div>
+            {imageInsertOpen && isbn && <ImageInsertModal isbn={isbn} onInsert={insertImage} onClose={closeImageInsert} />}
             {imageCrop.cropImage && (
                 <ImageCropModal
                     imageId={imageCrop.cropImage.id}

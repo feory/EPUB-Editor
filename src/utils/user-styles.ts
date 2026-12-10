@@ -83,3 +83,12 @@ export const paragraphStyles = kind({
 
 export const USER_STYLES = { paragraph: paragraphStyles, char: charStyles, box: boxStyles } as const;
 export type UserStyleKindName = keyof typeof USER_STYLES;
+
+/** Quantos elementos do HTML têm cada classe (uma passagem pelos atributos `class`), para os painéis de estilos. */
+export function countClassUses(html: string): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const m of html.matchAll(/\sclass="([^"]*)"/g)) {
+        for (const cls of new Set(m[1].split(/\s+/))) if (cls) counts.set(cls, (counts.get(cls) ?? 0) + 1);
+    }
+    return counts;
+}

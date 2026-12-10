@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { X, Check, RotateCcw, Plus, Bold, Italic, Underline, Strikethrough, Superscript, Subscript } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { X, Check, Eraser, Plus, Bold, Italic, Underline, Strikethrough, Superscript, Subscript } from 'lucide-react';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { Row, Select, Section, Color, LenInput } from './panelFields';
 import { useUserStyleActions } from './userStyleActions';
 import { FONT_FAMILIES, INLINE_FORMATS, EMPTY_SELECTION, UNDERLINE_STYLES, TRANSFORMS, WEIGHTS, selectionToCss, cssToSelection, type SelectionProps, type SelectionInfo } from '../editor/selectionProps';
 import { readCustomStyle } from '../../../utils/book-css';
 import { useStyleDraft, type StyleCodec } from './useStyleDraft';
-import { charStyles } from '../../../utils/user-styles';
+import { charStyles, countClassUses } from '../../../utils/user-styles';
+import { StyleList } from './StyleList';
+import { previewStyle } from '../../../utils/css-rule';
 import type { StyleCatalogue } from '../hooks/useStyleCatalogue';
 import { useEditorFrame } from '../hooks/useEditorFrame';
 import type { BlockInfo, BlockEdit } from '../editor/blockEditing';
@@ -14,6 +16,7 @@ import type { BlockInfo, BlockEdit } from '../editor/blockEditing';
 interface TextSidebarProps {
     info: BlockInfo;                                  // só interessa o texto selecionado
     css: string;                                      // CSS atual do livro (estilos de caracteres existentes)
+    html: string;                                     // livro inteiro: nº de usos de cada estilo
     onEdit: (edit: BlockEdit) => void;
     styles: StyleCatalogue;                                      // criar / guardar / apagar estilos (usa `styles.char`)
     onClose: () => void;
@@ -28,7 +31,7 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 // Os controlos de formato e aspeto: servem a seleção do texto (escrevem no editor) e o editor de um estilo (escrevem num rascunho).
-const TABS = [['formato', 'Formato'], ['aspeto', 'Aspeto'], ['sublinhado', 'Sublinhado'], ['caixa', 'Caixa']] as const;
+const TABS = [['formato', 'Formato'], ['aspeto', 'Aspeto'], ['sublinhado', 'Sublinhado'], ['caixa', 'Bordas']] as const;
 
 const FormatFields: React.FC<{ value: SelectionInfo; onToggle: (format: string) => void; onChange: (patch: Partial<SelectionProps>) => void }> = ({ value, onToggle, onChange }) => {
     const [tab, setTab] = useState<(typeof TABS)[number][0]>('formato');
@@ -132,29 +135,29 @@ const StyleEditor: React.FC<{
 };
 
 // Estilos de caracteres: classes `.c-nome` na secção de estilos do livro; aplicam-se à seleção como <span class>. Criar um
-// estilo guarda o que a seleção tem agora (formatos + aspeto) e aplica-o à seleção.
+// estilo guarda o que a seleção tem agora (formatos + aspeto) e aplica-o à seleção. Sem seleção a lista só gere os estilos.
 const CharStyles: React.FC<{
-    selection: SelectionInfo; css: string; onEdit: (edit: BlockEdit) => void; onStartEdit: (cls: string) => void; onNew: () => void;
+    selection: SelectionInfo | null; overridden: boolean; css: string; html: string; onEdit: (edit: BlockEdit) => void; onStartEdit: (cls: string) => void; onNew: () => void;
     onCreate: (cls: string, body: string) => string | null; onDelete: (cls: string) => void;
-}> = ({ selection, css, onEdit, onStartEdit, onNew, onCreate, onDelete }) => {
+}> = ({ selection, overridden, css, html, onEdit, onStartEdit, onNew, onCreate, onDelete }) => {
     const actions = useUserStyleActions(charStyles, css, { create: onCreate, remove: onDelete });
+    const counts = useMemo(() => countClassUses(html), [html]);
+    const rows = charStyles.list(css).map((cls) => {
+        const on = !!selection?.formats.includes(cls);
+        return {
+            key: cls, label: charStyles.label(cls), on, plus: on && overridden, count: counts.get(cls) ?? 0, preview: previewStyle(css, `.${cls}`),
+            onClick: selection ? () => onEdit({ target: 'inlineFormat', format: cls }) : undefined,
+            onEdit: () => onStartEdit(cls), menu: actions.menu(cls, false, () => onStartEdit(cls)),
+        };
+    });
     return (
         <Section>
-            <div className="flex flex-wrap items-center gap-1.5">
-                {charStyles.list(css).map((cls) => {
-                    const on = selection.formats.includes(cls);
-                    return (
-                        <span key={cls} className={`relative inline-flex items-center h-8 rounded-full border text-xs transition-colors ${on ? 'bg-slate-700 border-slate-700 text-white' : 'border-border text-text-main hover:bg-slate-50'}`}>
-                            <button type="button" aria-pressed={on} onClick={() => onEdit({ target: 'inlineFormat', format: cls })} className="h-full pl-3 pr-2 rounded-l-full">{charStyles.label(cls)}</button>
-                            {actions.menu(cls, on, () => onStartEdit(cls))}
-                        </span>
-                    );
-                })}
+            <StyleList groups={[{ title: 'Do livro', rows }]} toolbar={
                 <button type="button" onClick={onNew}
                     className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full border border-dashed border-border text-xs text-text-muted hover:text-slate-700 hover:bg-slate-50">
                     <Plus size={12} /> Criar estilo…
                 </button>
-            </div>
+            } />
             <div className="flex flex-wrap">{actions.notices}</div>
         </Section>
     );
@@ -175,34 +178,42 @@ function withStyleValues(sel: SelectionInfo | null, css: string): SelectionInfo 
     return out as unknown as SelectionInfo;
 }
 
+// A seleção tem valores próprios (não vindos de um estilo de caracteres)? É o "+" da lista.
+const hasOwnValues = (sel: SelectionInfo | null) => !!sel && (Object.keys(EMPTY_SELECTION) as (keyof SelectionProps)[]).some((k) => sel[k] !== '' && sel[k] !== null);
+
+const EMPTY_DRAFT: SelectionInfo = { ...EMPTY_SELECTION, formats: [] };
+
 // Painel "Editor de Texto": só os caracteres selecionados — formato (negrito, itálico…), cor, fundo, tamanho, espaço entre
 // letras, tipo de letra e estilos de caracteres. O parágrafo é do Mini-menu e do painel do bloco.
-export const TextSidebar: React.FC<TextSidebarProps> = ({ info, css, onEdit, styles, onClose, width, onResize }) => {
+
+export const TextSidebar: React.FC<TextSidebarProps> = ({ info, css, html, onEdit, styles, onClose, width, onResize }) => {
     const { create: onCreateStyle, save: onUpdateStyle, remove: onDeleteStyle } = styles.char;
     const frame = useEditorFrame();
     const selection = withStyleValues(info.selection, css);
     const [editingCls, setEditingCls] = useState<string | null>(null);
     const [newName, setNewName] = useState<string | null>(null); // a criar um estilo: nome em curso (null = não está a criar)
     const [newError, setNewError] = useState('');
+    // Sem seleção, o estilo novo define-se num rascunho (os mesmos campos); com seleção guarda o que ela tem agora.
+    const [newDraft, setNewDraft] = useState<SelectionInfo>(EMPTY_DRAFT);
     const create = () => {
         const cls = charStyles.classOf(newName ?? '');
         if (!cls) return setNewError('Dá um nome ao estilo.');
-        const body = selection ? selectionToCss(selection) : '';
-        if (!body) return setNewError('A seleção não tem formato nem aspeto para guardar.');
+        const body = selectionToCss(selection ?? newDraft);
+        if (!body) return setNewError(selection ? 'A seleção não tem formato nem aspeto para guardar.' : 'Define pelo menos um formato ou aspeto.');
         const err = onCreateStyle(cls, body);
         if (err) return setNewError(err);
-        onEdit({ target: 'inlineFormat', format: cls }); // aplica já à seleção
-        setNewName(null); setNewError('');
+        if (selection) onEdit({ target: 'inlineFormat', format: cls }); // aplica já à seleção
+        setNewName(null); setNewError(''); setNewDraft(EMPTY_DRAFT);
     };
-    const cancelCreate = () => { setNewName(null); setNewError(''); };
+    const cancelCreate = () => { setNewName(null); setNewError(''); setNewDraft(EMPTY_DRAFT); };
     return (
         <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
             <PanelResizeHandle width={width} onResize={onResize} />
             {!editingCls && (
                 <PanelHeader>
                     {newName !== null && <button onClick={create} title="Criar estilo" aria-label="Criar estilo" className={`${HEADER_ICON} hover:text-emerald-600`}><Check size={16} /></button>}
-                    {selection && newName === null && (
-                        <button onClick={() => onEdit({ target: 'selection', patch: EMPTY_SELECTION })} title="Repor" aria-label="Repor" className={`${HEADER_ICON} hover:text-text-main`}><RotateCcw size={16} /></button>
+                    {hasOwnValues(info.selection) && newName === null && (
+                        <button onClick={() => onEdit({ target: 'selection', patch: EMPTY_SELECTION })} title="Limpar alterações locais da seleção" aria-label="Limpar alterações locais da seleção" className={`${HEADER_ICON} hover:text-text-main`}><Eraser size={16} /></button>
                     )}
                     <button onClick={newName !== null ? cancelCreate : onClose} title={newName !== null ? 'Cancelar' : undefined} className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
                 </PanelHeader>
@@ -211,14 +222,10 @@ export const TextSidebar: React.FC<TextSidebarProps> = ({ info, css, onEdit, sty
                 <StyleEditor key={editingCls} cls={editingCls} css={css}
                     onSave={(body, newCls) => { const err = onUpdateStyle(editingCls, body, newCls); if (!err) setEditingCls(null); return err; }}
                     onCancel={() => setEditingCls(null)} />
-            ) : !selection ? (
-                <div className="flex-1 flex items-center justify-center px-10 text-center text-sm text-text-muted">
-                    Seleciona texto num parágrafo ou título para editar o formato, a cor, o fundo, o tamanho e o espaço entre letras.
-                </div>
             ) : (
                 <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
                     {newName === null ? (
-                        <CharStyles selection={selection} css={css} onEdit={onEdit} onStartEdit={setEditingCls} onNew={() => setNewName('')} onCreate={onCreateStyle} onDelete={onDeleteStyle} />
+                        <CharStyles selection={selection} overridden={hasOwnValues(info.selection)} css={css} html={html} onEdit={onEdit} onStartEdit={setEditingCls} onNew={() => setNewName('')} onCreate={onCreateStyle} onDelete={onDeleteStyle} />
                     ) : (
                         <Section title="Novo estilo">
                             <input autoFocus placeholder="Nome (ex.: Destaque)" value={newName} aria-label="Nome do estilo" onChange={(e) => { setNewName(e.target.value); setNewError(''); }}
@@ -227,7 +234,12 @@ export const TextSidebar: React.FC<TextSidebarProps> = ({ info, css, onEdit, sty
                             {newError && <div className="text-xs text-rose-600">{newError}</div>}
                         </Section>
                     )}
-                    <FormatFields value={selection} onToggle={(format) => onEdit({ target: 'inlineFormat', format })} onChange={(patch) => onEdit({ target: 'selection', patch })} />
+                    {selection ? (
+                        <FormatFields value={selection} onToggle={(format) => onEdit({ target: 'inlineFormat', format })} onChange={(patch) => onEdit({ target: 'selection', patch })} />
+                    ) : newName !== null && (
+                        <FormatFields value={newDraft} onChange={(patch) => { setNewDraft({ ...newDraft, ...patch }); setNewError(''); }}
+                            onToggle={(f) => setNewDraft({ ...newDraft, formats: newDraft.formats.includes(f) ? newDraft.formats.filter((x) => x !== f) : [...newDraft.formats, f] })} />
+                    )}
                 </div>
             )}
         </aside>

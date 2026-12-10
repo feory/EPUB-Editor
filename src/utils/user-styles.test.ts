@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { USER_STYLES, charStyles, boxStyles, paragraphStyles } from './user-styles';
+import { USER_STYLES, charStyles, boxStyles, paragraphStyles, countClassUses } from './user-styles';
 import { createCustomStyle } from './book-css';
 import '../services/indesign/happy-dom';
 
@@ -66,4 +66,12 @@ test('renameInHtml: troca só essa classe; sem uso devolve o mesmo html', () => 
         expect(kind.removeFromHtml(plain, 'c-x')).toBe(plain);
         expect(kind.renameInHtml(plain, 'c-x', 'c-z')).toBe(plain);
     }
+});
+
+test('countClassUses: conta elementos por classe, uma vez por elemento', () => {
+    const counts = countClassUses('<p class="p-quote p-top">a</p><p class="p-quote  p-quote">b <span class="c-nota">c</span></p><p>d</p>');
+    expect(counts.get('p-quote')).toBe(2);
+    expect(counts.get('p-top')).toBe(1);
+    expect(counts.get('c-nota')).toBe(1);
+    expect(counts.has('')).toBe(false);
 });

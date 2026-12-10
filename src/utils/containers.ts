@@ -4,6 +4,9 @@
 // "Grelha" é um elemento independente (não é uma caixa): nasce vazia, o "+" interno acrescenta células.
 export const GRID_HTML = '<div class="grid"></div>';
 
+// Caixa nova (menu "+"): com um parágrafo vazio para escrever logo.
+export const BOX_HTML = '<div class="box"><p><br data-mce-bogus="1"></p></div>';
+
 export const CONTAINER_SELECTOR = '.grid, .box';
 
 /** Único parágrafo de uma coluna: não pode ser apagado por estar vazio (o limpador mantém-no). */

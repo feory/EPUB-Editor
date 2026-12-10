@@ -12,6 +12,8 @@ import type { useVersionDiff } from './useVersionDiff';
  * outros AQUI, sem efeitos a reconciliar estados; a página usa só `open`/`toggle`/`close`/`closeAll`/`compare*`.
  * Também é dono da largura (partilhada por todos, arrastável, guardada no browser): cada painel recebe `{...panels.frame}`.
  */
+const EDITOR_MIN_GAP = 48; // o mesmo que o px-12 do <main>
+
 export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     sidebars: ReturnType<typeof useWorkPageSidebars>;
     diff: ReturnType<typeof useDiffComparison>;
@@ -40,6 +42,13 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
         return () => window.removeEventListener('resize', onResize);
     }, []);
 
+    // Sem painel aberto, o espaço reservado à direita encolhe-se arrastando o limite direito do editor (gravado p'ra persistir).
+    const [editorGap, setEditorGap] = useState(() => Number(localStorage.getItem('wp-editor-gap')) || Infinity);
+    const resizeEditor = useCallback((gap: number) => {
+        setEditorGap(gap);
+        localStorage.setItem('wp-editor-gap', String(gap));
+    }, []);
+
     const closeComparisons = useCallback(() => { closeDiffSidebar(); closeVersions(); }, [closeDiffSidebar, closeVersions]);
 
     const open = useCallback((panel: Panel) => { closeComparisons(); openPanel(panel); }, [closeComparisons, openPanel]);
@@ -60,6 +69,10 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
         void compareDraft(draft, fullHtml);
     }, [closeDiffSidebar, closeAllPanels, compareDraft, fullHtml]);
 
+    const reserveSpace = windowWidth >= 1600 + width + 20 + 96;
+    const anyOpen = !!activePanel || diff.showDiffSidebar || versionDiff.open;
+    const panelPad = width + 20;
+
     return {
         open, toggle, closeAll, compareFile, compareHistory, compareWithDraft,
         /** Fecha o painel aberto (o X de cada painel). */
@@ -67,7 +80,11 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
         width,
         /** O que cada painel recebe: a largura partilhada e o arrastar. */
         frame: { width, onResize: resize },
-        reserveSpace: windowWidth >= 1600 + width + 20 + 96,
-        anyOpen: !!activePanel || diff.showDiffSidebar || versionDiff.open,
+        reserveSpace,
+        anyOpen,
+        /** Padding direito do <main> (px), ou undefined sem painel nem reserva: com painel, o espaço dele; senão o que o arrasto deixou. */
+        rightPad: anyOpen ? panelPad : reserveSpace ? Math.min(editorGap, panelPad) : undefined,
+        /** Pega no limite direito do editor: só existe sem painel aberto, com o espaço reservado. */
+        editorHandle: !anyOpen && reserveSpace ? { width: Math.min(editorGap, panelPad), onResize: resizeEditor, min: EDITOR_MIN_GAP, max: panelPad } : null,
     };
 }

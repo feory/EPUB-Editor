@@ -12,6 +12,7 @@ export function tinymceEditorLike(editor: TinyMCEEditor): EditorLike {
     const readInline = (css: string): string => readInlineStyle(editor.selection.getRng(), (el) => editor.dom.isBlock(el), css);
     return {
         selectionNode: () => editor.selection.getNode(),
+        selectedBlocks: () => editor.selection.getSelectedBlocks() as HTMLElement[],
         // marcado por useBlockOverlays (data-mce-psbox) ao clicar na área da caixa/grelha
         selectedContainer: () => editor.getBody().querySelector(`[${MARK.box}]`) as HTMLElement | null,
         closest: (node, selector) => editor.dom.getParent(node, selector) as HTMLElement | null,

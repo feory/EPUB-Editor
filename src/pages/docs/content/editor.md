@@ -112,7 +112,8 @@ Negrito, itálico, sublinhado, desfazer/refazer, alinhamento (esquerda, centro, 
 ### Painéis de edição fina
 
 - **Edição do Bloco** (botão direito no parágrafo → **Editar bloco**): alinhamento, recuo, margens, tamanho, entrelinha, cor, fundo, contornos e caixa do parágrafo selecionado, com **Repor** para voltar ao original.
-- **Estilos de Caracteres** (seleciona o texto e carrega em **Editor de Texto** na barra junto à seleção): negrito, itálico, sublinhado, riscado, sobrescrito, subscrito, cor, fundo, tamanho, tipo de letra, maiúsculas, espaço entre letras e caixa.
+- **Estilos de Parágrafo** (**¶** na barra de ícones à direita do editor): lista dos estilos do livro, como no InDesign. Os estilos do parágrafo onde está o cursor aparecem com ✓ e com **+** se o parágrafo tiver alterações próprias por cima (a borracha limpa-as). Cada estilo mostra quantas vezes é usado no livro. Clicar liga ou desliga o estilo; o lápis edita-o para todo o livro; há pesquisa e **Criar estilo…** no topo.
+- **Estilos de Caracteres** (**T** na barra de ícones, ou **Editor de Texto** na barra junto à seleção): a mesma lista para os estilos de caracteres, mais negrito, itálico, sublinhado, riscado, sobrescrito, subscrito, cor, fundo, tamanho, tipo de letra, maiúsculas, espaço entre letras e caixa.
 - **Imagem**: texto alternativo, tamanho e posição. Com o painel Edição do Bloco aberto, clica na imagem para ver estas opções.
 
 ---
@@ -139,7 +140,7 @@ O Documento Completo permite ver o livro todo seguido.
 Além dos estilos que já vêm com a aplicação, podes criar os teus, para usares sempre o mesmo aspeto:
 
 - **De parágrafo** (alinhamento, recuo, margens, tamanho, cor…);
-- **De caracteres** (para palavras ou frases, com separadores Formato, Aspeto, Sublinhado e Caixa);
+- **De caracteres** (para palavras ou frases, com separadores Formato, Aspeto, Sublinhado e Bordas);
 - **De caixa** (contorno, cantos, espaço interior e fundo).
 
 Cada estilo pode ser **criado, clonado, editado, renomeado e apagado** (menu «⋯»). Aparecem no menu de formatos e **vão para o EPUB**. Alterar um estilo muda todos os sítios onde ele é usado.

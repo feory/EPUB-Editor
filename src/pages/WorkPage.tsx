@@ -1,6 +1,9 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ebooksApi } from '../api/ebooks-api';
+import { ebooksApi, type Ebook } from '../api/ebooks-api';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { MetadataModal } from './work/modals/MetadataModal';
+import { useCoverEditor } from './home/useCoverEditor';
 import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
@@ -28,6 +31,10 @@ import { GrammarSidebar } from './work/components/GrammarSidebar';
 import { CommentSidebar } from './work/components/CommentSidebar';
 import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
+import { ParagraphStylesSidebar } from './work/components/ParagraphStylesSidebar';
+import { StylesRail } from './work/components/StylesRail';
+import { useFormatPainter } from './work/hooks/useFormatPainter';
+import { PanelResizeHandle } from './work/components/PanelResizeHandle';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
 import { AiLauncher } from './work/components/AiLauncher';
 import { useAiAssistant } from './work/ai/useAiAssistant';
@@ -217,13 +224,14 @@ export function WorkPage() {
     }
   }, [work.validationResults, work.footnoteValidation, work.linkValidation, openPanel, closeAllPanels]);
 
-  // Com um painel de edição aberto, o que se seleciona escolhe qual: texto selecionado → painel do texto; só o cursor/bloco → painel do bloco.
-  const editPanel = sidebars.activePanel === 'box' || sidebars.activePanel === 'text' ? sidebars.activePanel : null;
+  // Com o painel do bloco aberto, selecionar texto passa ao painel do texto. O contrário não: o painel do texto (Estilos de
+  // Caracteres, aberto pela barra de estilos) também serve sem seleção — gere a lista de estilos.
+  // Aberto no separador Caixa (botão Caixa / barra da caixa) fica: a seleção serve para pôr o bloco numa caixa.
+  const [blockTab, setBlockTab] = useState<{ tab: 'caixa'; n: number } | null>(null);
+  const blockPanelOpen = sidebars.activePanel === 'box' && blockTab?.tab !== 'caixa';
   useEffect(() => {
-    if (!editPanel) return;
-    const want = blockInfo.selection ? 'text' : blockInfo.box || blockInfo.text || blockInfo.image || blockInfo.grid ? 'box' : null;
-    if (want && want !== editPanel) openPanel(want);
-  }, [editPanel, blockInfo, openPanel]);
+    if (blockPanelOpen && blockInfo.selection) openPanel('text');
+  }, [blockPanelOpen, blockInfo, openPanel]);
 
   // Marcas de gramática no texto: o módulo do editor só redesenha quando a lista ou o capítulo mudam (ver grammarHighlights.ts).
   useEffect(() => {
@@ -328,7 +336,6 @@ export function WorkPage() {
   const [freeMode, setFreeMode] = useState(() => { try { return localStorage.getItem('pdf-free-mode') === '1'; } catch { return false; } });
   const toggleFreeMode = () => setFreeMode((on) => { const next = !on; try { localStorage.setItem('pdf-free-mode', next ? '1' : '0'); } catch { /* sem localStorage: só vale nesta sessão */ } return next; });
   // Separador pedido ao abrir o painel do bloco (o lápis da caixa pede o da Caixa); `n` muda a cada pedido e remonta o painel nesse separador.
-  const [blockTab, setBlockTab] = useState<{ tab: 'caixa'; n: number } | null>(null);
   const [pdfJump, setPdfJump] = useState<(PdfTarget & { n: number }) | null>(null);
   const handleGoToAiPdfPage = (page: PdfTarget) => {
     if (!sidebars.showPrintPdfSidebar) panels.open('printPdf');
@@ -341,10 +348,19 @@ export function WorkPage() {
   const handleGenerateAltFromAi = () => { setAiOpen(false); openGallery('alt'); setAltAsk(true); };
   const openCompare = () => { setShowCompare(true); work.refetchHistory(); };
   // Botões com um caminho da app nas respostas do assistente (shared/app-places.js): abre o mesmo que o menu abriria.
+  // Informação do livro e capa, editadas a partir do assistente (as mesmas janelas da Home).
+  const queryClient = useQueryClient();
+  const [showMetadata, setShowMetadata] = useState(false);
+  const cover = useCoverEditor();
+  const updateMetadata = useMutation({
+    mutationFn: (data: Partial<Ebook>) => ebooksApi.updateMetadata(isbn ?? '', data),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['ebook', isbn] }); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); setShowMetadata(false); showNotification('success', 'Metadados atualizados!'); },
+    onError: () => showNotification('error', 'Erro ao atualizar metadados.'),
+  });
   const handleGoToAiPlace = (place: AppPlace) => {
     if (work.readOnly && !APP_PLACES[place].inReadOnly) { showNotification('info', 'Modo leitura — outro utilizador está a editar.'); return; }
     const open: Record<AppPlace, () => void> = {
-      metadata: () => { window.open('/', '_blank'); }, // noutro separador, para não sair do livro aberto
+      metadata: () => setShowMetadata(true), // a janela da Home, aqui mesmo (sem sair do livro)
       pdfPanel: () => panels.open('printPdf'),
       preview: () => { void work.handlePreview(); },
       export: () => { void work.handleExportEpub(); },
@@ -447,6 +463,8 @@ export function WorkPage() {
   const ai = useAiAssistant({ isbn, userId: user?.id, workspace, selected: selectedBlock });
 
   const anySidebarOpen = panels.anyOpen;
+  const startFormatPainter = useCallback((onClick: () => void, onEscape: () => void) => editorRef.current?.startFormatPainter(onClick, onEscape) ?? (() => {}), []);
+  const formatPainter = useFormatPainter(blockInfo.text, getCurrentCss(), (edit) => editorRef.current?.editBlock(edit), startFormatPainter);
 
   const presence = work.presence;
   const presenceBanner = work.readOnly
@@ -515,7 +533,7 @@ export function WorkPage() {
           onLinkIndiceEntries={() => setShowIndiceLinks(true)}
           onFormatIndex={handleFormatIndex}
           onEditToc={() => setShowToc(true)}
-          editorRightInset={panels.reserveSpace ? panels.width + 20 : undefined}
+          editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
           readOnly={work.readOnly}
         />
       )}
@@ -539,7 +557,7 @@ export function WorkPage() {
             ? `py-8 max-w-none ml-0 ${sidebars.isSidebarOpen ? 'px-12' : 'pl-4 pr-12'}` // sem Estrutura: o editor ganha o espaço da esquerda
             : (sidebars.isSidebarOpen ? 'py-8 max-w-[1800px] mx-auto px-6' : 'py-8 max-w-[1800px] mx-auto pl-3 pr-6')
         }`}
-        style={!isFocusMode && (anySidebarOpen || panels.reserveSpace) ? { paddingRight: panels.width + 20 } : undefined}
+        style={!isFocusMode && panels.rightPad !== undefined ? { paddingRight: panels.rightPad } : undefined}
       >
         {showPreview && currentFile ? (
           <MarginPreview
@@ -561,6 +579,7 @@ export function WorkPage() {
             />
 
             <div className="min-w-0 flex-1 relative">
+              {!isFocusMode && panels.editorHandle && <PanelResizeHandle side="right" armDelay={500} {...panels.editorHandle} />}
               {work.isImporting && <BusyOverlay message={work.importStep ?? 'A importar e processar o documento…'} />}
               {work.isLoadingChapter && (
                 <div className="absolute inset-0 bg-white/80 backdrop-blur-sm z-50 flex items-center justify-center rounded-2xl">
@@ -583,7 +602,7 @@ export function WorkPage() {
                 onLinkIndiceEntry={work.handleLinkIndiceEntryManual}
                 getIndiceSubtitles={work.getIndiceSubtitles}
                 onAddComment={(anchorId) => { commentSync.startDraft(anchorId); panels.open('comments'); }}
-                onOpenPanel={(panel, tab) => { panels.open(panel); if (tab) setBlockTab((t) => ({ tab, n: (t?.n ?? 0) + 1 })); }}
+                onOpenPanel={(panel, tab) => { panels.open(panel); if (panel === 'box') setBlockTab((t) => (tab ? { tab, n: (t?.n ?? 0) + 1 } : null)); }}
                 textPanelOpen={sidebars.showTextSidebar}
                 onBlockChange={setBlockInfo}
                 onSelectedBlock={setSelectedBlock}
@@ -609,6 +628,13 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={(panel) => {
+              if (panel === 'box') setBlockTab((t) => ({ tab: 'caixa', n: (t?.n ?? 0) + 1 })); // abre no separador Caixa (fora de uma caixa mostra o bloco)
+              panels.toggle(panel);
+            }} painter={{
+              on: !!formatPainter.painter, canLoad: formatPainter.canLoad, onToggle: formatPainter.toggle,
+              label: formatPainter.label,
+            }} />}
           </div>
         )}
       </main>
@@ -655,6 +681,18 @@ export function WorkPage() {
           info={blockInfo}
           css={getCurrentCss()}
           onEdit={(edit) => editorRef.current?.editBlock(edit)}
+          styles={styles}
+          onClose={panels.close}
+          {...panels.frame}
+        />
+      )}
+
+      {sidebars.showParagraphSidebar && (
+        <ParagraphStylesSidebar
+          info={blockInfo}
+          css={getCurrentCss()}
+          html={work.fullHtmlContent}
+          onEdit={(edit) => editorRef.current?.editBlock(edit)}
           onTextStyle={handleTextStyle}
           styles={styles}
           onClose={panels.close}
@@ -663,7 +701,7 @@ export function WorkPage() {
       )}
 
       {aiOpen && (
-        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
+        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} onEditCover={() => { if (work.ebook) void cover.open(work.ebook); }} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
         // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
@@ -674,6 +712,7 @@ export function WorkPage() {
         <TextSidebar
           info={blockInfo}
           css={getCurrentCss()}
+          html={work.fullHtmlContent}
           onEdit={(edit) => editorRef.current?.editBlock(edit)}
           styles={styles}
           onClose={panels.close}
@@ -732,6 +771,8 @@ export function WorkPage() {
         </Suspense></ErrorBoundary>
       )}
 
+      {showMetadata && work.ebook && <MetadataModal ebook={work.ebook} onClose={() => setShowMetadata(false)} onSave={(data) => updateMetadata.mutate(data)} />}
+      {cover.element}
       {showShortcuts && (
         <ErrorBoundary><Suspense fallback={<ModalLoadingFallback />}>
           <ShortcutsModal onClose={() => setShowShortcuts(false)} />

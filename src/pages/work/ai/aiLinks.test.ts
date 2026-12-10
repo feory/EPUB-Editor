@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import '../../../services/indesign/happy-dom'; // DOMParser no bun
-import { splitLinks } from './aiLinks';
+import { splitLinks, chapterLabel } from './aiLinks';
 import { buildChecklist } from './publicationChecklist';
 
 test('splitLinks: texto e ligações por ordem, com ou sem bloco', () => {
@@ -34,4 +34,12 @@ test('os caminhos que a lista de verificação indica são todos reconhecidos', 
     const facts = { metadata: { title: '', author: '', ebook_isbn: '' }, hasCover: false, images: { total: 1, withoutAlt: 1 }, indice: { exists: true, linked: 0, linkable: 1 }, pageMarkers: 0 };
     const validations = (['footnotes', 'links', 'epub', 'accessibility'] as const).map((kind) => ({ kind, digest: null }));
     for (const { resolver } of buildChecklist(facts, validations)) if (resolver) expect(splitLinks(resolver).some((p) => typeof p !== 'string' && 'place' in p)).toBe(true);
+});
+
+test('chapterLabel: título curto inteiro; longo cortado numa palavra com reticências; sem o marcador [hidden]', () => {
+    expect(chapterLabel('Reflexão')).toBe('Reflexão');
+    expect(chapterLabel('Compreender a Complexidade do Caso')).toBe('Compreender a Complexidade…');
+    expect(chapterLabel('3. DA EVIDÊNCIA À PRÁTICA CLÍNICA')).toBe('3. DA EVIDÊNCIA À PRÁTICA…');
+    expect(chapterLabel('[hidden]Ficha Técnica')).toBe('Ficha Técnica');
+    expect(chapterLabel('Supercalifragilisticexpialidocious-palavra')).toBe('Supercalifragilisticexpiali…'); // sem espaço: corta mesmo (27 + …)
 });

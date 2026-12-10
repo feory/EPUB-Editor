@@ -9,7 +9,7 @@ import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
 import { recallStep, recalled } from '../ai/promptHistory';
-import { splitLinks, type AppPlace } from '../ai/aiLinks';
+import { splitLinks, chapterLabel, type AppPlace } from '../ai/aiLinks';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { reportToHtml } from '../ai/bookReportHtml';
 
@@ -28,8 +28,8 @@ const inline = (text: string, go?: (chapter: number, block?: number) => void, ti
         : 'place' in piece
             ? [<button key={`l${k}`} onClick={() => goPlace?.(piece.place)} className={LINK_BTN}>{piece.label} ▸</button>]
         : 'chapter' in piece
-            ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter] ?? undefined} className={LINK_BTN}>
-                Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${titles[piece.chapter].replace(/^\[hidden\]/, '').slice(0, 24)}` : ''} ▸</button>]
+            ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter]?.replace(/^\[hidden\]/, '') || undefined} className={LINK_BTN}>
+                Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${chapterLabel(titles[piece.chapter])}` : ''} ▸</button>]
             : [<button key={`l${k}`} onClick={() => goPdf?.(piece)} title="Abrir o PDF nesta página" className={LINK_BTN}>p. {'pdf' in piece ? piece.pdf : piece.folio} ▸</button>]);
 
 const STATE_ICON = { ok: '✔', falta: '✘', aviso: '⚠', info: 'ℹ' } as const;
@@ -39,19 +39,27 @@ const OK = <span className="text-emerald-600 w-4 shrink-0 text-center font-bold"
 const BAD = <span className="text-rose-600 w-4 shrink-0 text-center font-bold" aria-label="problemas">✘</span>;
 
 /** O resultado de uma ferramenta desenhado pelo editor (o modelo só escreve a frase em cima): uma linha por item, com o sítio onde se resolve. */
-const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode; onGenerateAlt: () => void; disabled: boolean }> = ({ card, render, onGenerateAlt, disabled }) => (
+const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode; onGenerateAlt: () => void; onEditInfo: () => void; onEditCover: () => void; disabled: boolean }> = ({ card, render, onGenerateAlt, onEditInfo, onEditCover, disabled }) => (
     <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2 text-xs">
-        {card.kind === 'checklist' && card.items.map((i) => (
+        {card.kind === 'checklist' && card.items.map((it) => {
+            // Cartões guardados antes dos botões (sem `acao`): Capa e Metadados ganham-nos; a Capa deixa o caminho da Home
+            // (a ligação abria a janela da informação, não a da capa).
+            const capa = it.item === 'Capa';
+            const i = { ...it, acao: it.acao ?? (capa ? 'editar_capa' as const : it.item === 'Metadados' ? 'editar_info' as const : undefined), resolver: capa ? undefined : it.resolver };
+            return (
             <li key={i.item} className="flex gap-2">
                 <span className={`${STATE_TONE[i.estado]} w-4 shrink-0 text-center font-bold`} aria-label={i.estado}>{STATE_ICON[i.estado]}</span>
                 <span className="min-w-0">
                     <span className="font-semibold">{i.item}</span>
                     {i.detalhe && <span className="text-slate-600"> — {i.detalhe}</span>}
                     {i.resolver && <span className="block text-slate-500">{render(i.resolver)}</span>}
-                    {i.acao === 'gerar_alt' && <button onClick={onGenerateAlt} disabled={disabled} className={`${LINK_BTN} ml-0 mt-1 disabled:opacity-50`}>Gerar texto alternativo ▸</button>}
+                    {i.acao === 'gerar_alt' && <span className="block mt-1.5"><button onClick={onGenerateAlt} disabled={disabled} className={`${LINK_BTN} ml-0 disabled:opacity-50`}>Gerar texto alternativo ▸</button></span>}
+                    {i.acao === 'editar_info' && <span className="block mt-1.5"><button onClick={onEditInfo} className={`${LINK_BTN} ml-0`}>Editor de Informação ▸</button></span>}
+                    {i.acao === 'editar_capa' && <span className="block mt-1.5"><button onClick={onEditCover} className={`${LINK_BTN} ml-0`}>Editor de Capa ▸</button></span>}
                 </span>
             </li>
-        ))}
+            );
+        })}
         {card.kind === 'validations' && card.results.map((r) => (
             <li key={r.name} className="flex gap-2">
                 {r.ok ? OK : BAD}
@@ -114,7 +122,7 @@ async function openReport(text: string, isbn: string) {
 
 const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
 
-export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; onGenerateAlt: () => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, onGenerateAlt, isbn, readOnly, onClearScope, onClose }) => {
+export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; onGenerateAlt: () => void; onEditCover: () => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, onGenerateAlt, onEditCover, isbn, readOnly, onClearScope, onClose }) => {
     const [text, setText] = useState('');
     // ↑/↓ recuperam os pedidos anteriores; `recall` = quantos para trás (null = o rascunho, guardado em `draft`).
     const [recall, setRecall] = useState<number | null>(null);
@@ -179,7 +187,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                     <p className="text-text-muted">O que posso ajudar?</p>
                 )}
                 {ai.lines.map((l, i) => (
-                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} onGenerateAlt={onGenerateAlt} disabled={readOnly || ai.busy} />}</>}</div>
+                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} onGenerateAlt={onGenerateAlt} onEditInfo={() => onGoToPlace('metadata')} onEditCover={onEditCover} disabled={readOnly || ai.busy} />}</>}</div>
                 ))}
                 {ai.busy && streaming && <div className="self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap">{inline(streaming, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>}
                 {ai.lastApplied && !ai.busy && (

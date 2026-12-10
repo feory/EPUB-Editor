@@ -1,11 +1,12 @@
 import {
     Pilcrow, Heading1, Heading2, Heading3, Quote, Type,
-    StickyNote, Image as ImageIcon, Copy, Trash2, Minus, BookMarked, Columns2, LayoutGrid, Plus, Square,
+    StickyNote, Image as ImageIcon, Copy, Trash2, Minus, BookMarked, Columns2, Rows2, LayoutGrid, Plus, Square,
     MoreVertical, ChevronDown, Anchor, BookOpen, SlidersHorizontal, Scissors, CopyPlus, ArrowUpToLine, ArrowDownToLine, Paintbrush, ClipboardPaste, Group, Ungroup, Pencil,
 } from 'lucide-react';
 import { openUpIfClipped, miniMenuTop } from './popupDismiss';
 import { MORE_STYLES_PARA, MORE_STYLES_HEAD } from '../config';
 import { BOX_VARIANTS, type BoxVariant } from '../boxProps';
+import type { GridCellKind } from '../gridProps';
 import { useStyles } from '../../../../context/StyleContext';
 import { paragraphStyles } from '../../../../utils/user-styles';
 
@@ -35,7 +36,7 @@ export interface BlockOverlaysProps {
     gridMenu: (Pos & { up: boolean }) | null;
     openGridMenu: (rect: DOMRect) => void;
     closeGridMenu: () => void;
-    gridAction: (kind: 'col' | 'text' | 'image') => void;
+    gridAction: (kind: GridCellKind) => void;
     openElementMenu: (rect: DOMRect) => void;
     closeElementMenu: () => void;
     elementAction: (action: ElementAction) => void;
@@ -81,7 +82,7 @@ export function BlockOverlays({
                             {([
                                 ['p', 'Parágrafo', Pilcrow], ['h1', 'Título 1', Heading1], ['h2', 'Título 2', Heading2], ['h3', 'Título 3', Heading3],
                                 ['p-quote', 'Citação', Quote], ['p-small', 'Texto pequeno', Type], ['footnote', 'Nota de rodapé', StickyNote], ['image', 'Imagem', ImageIcon],
-                                ['hr', 'Divisória', Minus], ['grid', 'Grelha', LayoutGrid], ['chapterbreak', 'Capítulo sem Título', BookMarked],
+                                ['hr', 'Divisória', Minus], ['box', 'Caixa', Square], ['chapterbreak', 'Capítulo sem Título', BookMarked],
                             ] as const).map(([type, label, Icon]) => (
                                 <button
                                     key={type}
@@ -94,6 +95,19 @@ export function BlockOverlays({
                                     <span className="truncate">{label}</span>
                                 </button>
                             ))}
+                            <div className="col-span-2 flex items-center gap-2 px-2 py-1">
+                                <LayoutGrid size={15} className="shrink-0 text-slate-400" />
+                                <span className="flex-1">Grelha</span>
+                                {([2, 3, 4] as const).map((n) => (
+                                    <button
+                                        key={n} type="button" title={`Grelha com ${n} colunas`} aria-label={`Grelha com ${n} colunas`}
+                                        onMouseDown={(ev) => ev.preventDefault()} onClick={() => plusAction(`grid-${n}`)}
+                                        className="w-7 h-7 rounded-lg border border-slate-200 text-xs font-medium hover:bg-slate-100 active:bg-slate-200 transition-colors"
+                                    >
+                                        {n}
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 </>
@@ -275,7 +289,7 @@ export function BlockOverlays({
                         className="w-44 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
                         <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Adicionar à grelha</div>
-                        {([['col', 'Coluna', Columns2], ['text', 'Texto', Type], ['image', 'Imagem', ImageIcon]] as const).map(([kind, label, Icon]) => (
+                        {([['col', 'Coluna', Columns2], ['text', 'Texto', Type], ['image', 'Imagem', ImageIcon], ['row', 'Linha', Rows2], ['box', 'Caixa', Square]] as const).map(([kind, label, Icon]) => (
                             <button
                                 key={kind} type="button"
                                 onMouseDown={(ev) => ev.preventDefault()} onClick={() => gridAction(kind)}
@@ -301,10 +315,11 @@ export function BlockOverlays({
                                 ['before', 'Inserir antes', ArrowUpToLine], ['after', 'Inserir depois', ArrowDownToLine]],
                             [['copyStyles', 'Copiar estilos', Paintbrush], ...(elMenu.hasStyles ? [['pasteStyles', 'Colar estilos', ClipboardPaste]] : [])],
                             [elMenu.boxed ? ['ungroup', 'Desagrupar da caixa', Ungroup] : ['group', 'Agrupar numa caixa', Group]],
-                            ...(elMenu.container ? [[
-                                ['selectContainer', `Selecionar ${elMenu.container === 'grid' ? 'grelha' : 'caixa'}`, elMenu.container === 'grid' ? LayoutGrid : Square],
-                                ['duplicateContainer', `Duplicar ${elMenu.container === 'grid' ? 'grelha' : 'caixa'}`, CopyPlus],
-                                ['deleteContainer', `Eliminar ${elMenu.container === 'grid' ? 'grelha' : 'caixa'}`, Trash2],
+                            // Só na caixa: dentro de uma grelha, a grelha trata-se selecionando-a (pega "selecionar a grelha").
+                            ...(elMenu.container === 'box' ? [[
+                                ['selectContainer', 'Selecionar caixa', Square],
+                                ['duplicateContainer', 'Duplicar caixa', CopyPlus],
+                                ['deleteContainer', 'Eliminar caixa', Trash2],
                             ]] : []),
                             [['delete', 'Eliminar', Trash2]],
                         ] as unknown as Array<Array<[ElementAction, string, typeof Copy]>>).map((group, gi) => (

@@ -26,6 +26,9 @@ const RULES: BaselineRule[] = [
 .p-indice-sub { margin: 0 0 0 2.4em !important; text-indent: -1.2em !important; text-align: left !important; }` },
     { guard: '.img-inline', css: 'img.img-inline { display: inline-block; float: none; max-width: none; height: 1.2em; width: auto; margin: 0 0.2em; vertical-align: middle; }', targets: ['editor', 'export'] },
     { guard: '.grid', css: GRID_CSS, targets: ['editor', 'export'] },
+    // Imagem numa linha da grelha (célula a toda a largura): Esquerda/Direita alinham na linha, sem flutuar (a célula ficava sem altura).
+    { guard: '.grid > [style*="grid-column"] img', targets: ['editor', 'export'], css: `.grid > [style*="grid-column"] img.img-left { float: none; margin-left: 0; margin-right: auto; }
+.grid > [style*="grid-column"] img.img-right { float: none; margin-left: auto; margin-right: 0; }` },
     // Livros antigos sem regra de `hr`: o default do e-reader é ~100% de largura e a divisória "Pequena"
     // (sem classe) exportava como larga.
     { guard: '.divider-full', css: 'hr { border: none; height: 1px; background: #ccc; width: 40%; margin: 1.5em auto; }\nhr.divider-full { width: 100%; }', targets: ['export'] },

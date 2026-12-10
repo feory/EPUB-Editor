@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { BLOCK_STYLES, BLOCK_CLASS_STYLES } from './blockStyles';
+import { BLOCK_STYLES, BLOCK_CLASS_STYLES, paragraphStyleVocabulary } from './blockStyles';
+import { createCustomStyle } from '../../../utils/book-css';
 import { STYLE_FORMATS, BLOCK_STYLE_OPTIONS, MORE_STYLES_PARA, MORE_STYLES_HEAD, PARAGRAPH_QUICK_STYLES } from './config';
 
 const EXTRA = ['p-bottom', 'p-center', 'p-non-indent']; // só formato + chip do painel (group 'extra')
@@ -25,4 +26,13 @@ test('"Mais estilos" e painel do bloco derivam do mesmo registo', () => {
     expect(BLOCK_STYLE_OPTIONS.map(([f]) => f)).not.toContain('box'); // wrapper, não estilo do bloco
     expect(PARAGRAPH_QUICK_STYLES.map(([, l]) => l)).toContain('Legenda');
     expect(new Set(BLOCK_STYLES.map((s) => s.format)).size).toBe(BLOCK_STYLES.length);
+});
+
+test('paragraphStyleVocabulary: Base + do livro numa lista; nome Base ou a própria classe', () => {
+    const { css } = createCustomStyle('/* x */', 'p-epigrafe', 'color: red;') as { css: string };
+    const vocab = paragraphStyleVocabulary(css);
+    expect(vocab.book).toEqual(['p-epigrafe']);
+    expect(vocab.all).toEqual([...BLOCK_CLASS_STYLES.map((s) => s.format), 'p-epigrafe']);
+    expect(vocab.label('p-quote')).toBe('Citação');
+    expect(vocab.label('p-epigrafe')).toBe('p-epigrafe');
 });
