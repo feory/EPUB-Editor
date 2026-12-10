@@ -57,6 +57,7 @@ interface SetupDeps {
     onCropImage: (imageId: string) => void;
     onAddComment?: (anchorId: string) => void;
     openPanel: (panel: 'box' | 'text', tab?: 'caixa') => void;   // painel lateral de edição: 'box' = bloco, 'text' = texto selecionado
+    openImageInsert: () => void; // diálogo próprio de inserir imagem (endereço, upload, galeria)
     // Props que mudam a cada render, lidas por ref: setup() só corre 1x no mount, uma prop direta ficava presa à
     // closure desse 1.º render (livro ainda vazio nessa altura) e nunca via as edições seguintes.
     live: React.MutableRefObject<SetupLive>;
@@ -69,9 +70,16 @@ interface SetupDeps {
 /** Constrói o `setup(editor)` do TinyMCE: botões, formatos, marcadores de UI, menus e wiring dos overlays. */
 export function createEditorSetup(deps: SetupDeps) {
     const { onGrammarClick, onSave, onExport, startHtmlEdit, openStyleMenu, openIndiceLinkPanel,
-        live, wireOverlays, onCropImage, onAddComment, openPanel } = deps;
+        live, wireOverlays, onCropImage, onAddComment, openPanel, openImageInsert } = deps;
 
     return (editor: Editor) => {
+        // Inserir imagem (barra, "+", grelha, "/" — todos passam por mceImage) abre o nosso diálogo, com a Galeria;
+        // com uma imagem selecionada fica o do TinyMCE (editar a imagem que já existe).
+        editor.on('BeforeExecCommand', (e) => {
+            if (e.command !== 'mceImage' || editor.selection.getNode().nodeName === 'IMG') return;
+            e.preventDefault();
+            openImageInsert();
+        });
         // Ação de menu/atalho como edição de bloco (blockEdit.ts): passo de undo + change + nodeChanged.
         const undoable = (fn: () => void) => () => editBlocks(editor, fn);
         /** Envolve em `<div class="cls">` os BLOCOS DE TOPO da seleção (nunca vai para dentro de um p/h2: seria HTML inválido, o título perdia-se ao

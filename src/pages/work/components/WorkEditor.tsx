@@ -63,7 +63,8 @@ import type { IndiceLinkSubtitle } from '../editor/overlays/IndiceLinkPanel';
 import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
 import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
-import { imageSrc, imageIdsOf, bustSrc } from '../../../utils/book-image';
+import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
+import { ImageInsertModal, type ImageChoice } from './ImageInsertModal';
 
 type FilePickerCallback = NonNullable<RawEditorOptions['file_picker_callback']>;
 type BlobInfo = Parameters<NonNullable<RawEditorOptions['images_upload_handler']>>[0];
@@ -225,6 +226,31 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     }, [ebookLabel]);
     const { getCurrentCss } = useStyles();
     const currentCss = getCurrentCss();
+    // Diálogo próprio de inserir imagem: guarda onde estava o cursor (o foco vai para o diálogo) e insere lá.
+    const [imageInsertOpen, setImageInsertOpen] = useState(false);
+    const insertRngRef = useRef<Range | null>(null);
+    const closeImageInsert = useCallback(() => setImageInsertOpen(false), []);
+    const insertImage = async (choice: ImageChoice) => {
+        const editor = editorRef.current;
+        if (!editor || !isbn) return;
+        let html: string;
+        if (choice.kind === 'url') html = editor.dom.createHTML('img', { src: choice.src, alt: choice.alt, style: 'max-width: 100%; height: auto;' });
+        else {
+            let id = choice.kind === 'gallery' ? choice.id : '';
+            if (choice.kind === 'file') {
+                const { filename, imageId } = sanitizeImageFilename(choice.file.name);
+                const formData = new FormData();
+                formData.append('images', choice.file, filename);
+                await ebooksApi.uploadImages(isbn, formData);
+                live.current.onImageUploaded?.();
+                id = imageId;
+            }
+            html = imageTag(isbn, id, choice.alt ? editor.dom.encode(choice.alt) : undefined);
+        }
+        editor.focus();
+        if (insertRngRef.current) editor.selection.setRng(insertRngRef.current);
+        editor.insertContent(html);
+    };
     const imageCrop = useImageCrop(isbn ?? '', (imageId) => refreshImageInEditor(editorRef.current, imageId));
 
 
@@ -889,6 +915,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                             onCropImage: imageCrop.handleOpenCrop,
                             onAddComment,
                             openPanel: (panel, tab) => live.current.onOpenPanel?.(panel, tab),
+                            openImageInsert: () => { insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null; setImageInsertOpen(true); },
                         }),
                         automatic_uploads: true,
                         paste_data_images: true,
@@ -950,6 +977,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 {overlays.render}
                 <div data-editor-ui className="contents">{indiceLinkPanel.element}</div>
             </div>
+            {imageInsertOpen && isbn && <ImageInsertModal isbn={isbn} onInsert={insertImage} onClose={closeImageInsert} />}
             {imageCrop.cropImage && (
                 <ImageCropModal
                     imageId={imageCrop.cropImage.id}
