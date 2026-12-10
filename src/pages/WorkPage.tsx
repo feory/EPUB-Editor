@@ -1,6 +1,9 @@
 import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ebooksApi } from '../api/ebooks-api';
+import { ebooksApi, type Ebook } from '../api/ebooks-api';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { MetadataModal } from './work/modals/MetadataModal';
+import { useCoverEditor } from './home/useCoverEditor';
 import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
@@ -345,10 +348,19 @@ export function WorkPage() {
   const handleGenerateAltFromAi = () => { setAiOpen(false); openGallery('alt'); setAltAsk(true); };
   const openCompare = () => { setShowCompare(true); work.refetchHistory(); };
   // Botões com um caminho da app nas respostas do assistente (shared/app-places.js): abre o mesmo que o menu abriria.
+  // Informação do livro e capa, editadas a partir do assistente (as mesmas janelas da Home).
+  const queryClient = useQueryClient();
+  const [showMetadata, setShowMetadata] = useState(false);
+  const cover = useCoverEditor();
+  const updateMetadata = useMutation({
+    mutationFn: (data: Partial<Ebook>) => ebooksApi.updateMetadata(isbn ?? '', data),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['ebook', isbn] }); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); setShowMetadata(false); showNotification('success', 'Metadados atualizados!'); },
+    onError: () => showNotification('error', 'Erro ao atualizar metadados.'),
+  });
   const handleGoToAiPlace = (place: AppPlace) => {
     if (work.readOnly && !APP_PLACES[place].inReadOnly) { showNotification('info', 'Modo leitura — outro utilizador está a editar.'); return; }
     const open: Record<AppPlace, () => void> = {
-      metadata: () => { window.open('/', '_blank'); }, // noutro separador, para não sair do livro aberto
+      metadata: () => setShowMetadata(true), // a janela da Home, aqui mesmo (sem sair do livro)
       pdfPanel: () => panels.open('printPdf'),
       preview: () => { void work.handlePreview(); },
       export: () => { void work.handleExportEpub(); },
@@ -689,7 +701,7 @@ export function WorkPage() {
       )}
 
       {aiOpen && (
-        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
+        <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} onEditCover={() => { if (work.ebook) void cover.open(work.ebook); }} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
       {!aiOpen && (
         // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
@@ -759,6 +771,8 @@ export function WorkPage() {
         </Suspense></ErrorBoundary>
       )}
 
+      {showMetadata && work.ebook && <MetadataModal ebook={work.ebook} onClose={() => setShowMetadata(false)} onSave={(data) => updateMetadata.mutate(data)} />}
+      {cover.element}
       {showShortcuts && (
         <ErrorBoundary><Suspense fallback={<ModalLoadingFallback />}>
           <ShortcutsModal onClose={() => setShowShortcuts(false)} />
