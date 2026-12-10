@@ -9,7 +9,7 @@ import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
 import { recallStep, recalled } from '../ai/promptHistory';
-import { splitLinks, type AppPlace } from '../ai/aiLinks';
+import { splitLinks, chapterLabel, type AppPlace } from '../ai/aiLinks';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { reportToHtml } from '../ai/bookReportHtml';
 
@@ -28,8 +28,8 @@ const inline = (text: string, go?: (chapter: number, block?: number) => void, ti
         : 'place' in piece
             ? [<button key={`l${k}`} onClick={() => goPlace?.(piece.place)} className={LINK_BTN}>{piece.label} ▸</button>]
         : 'chapter' in piece
-            ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter] ?? undefined} className={LINK_BTN}>
-                Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${titles[piece.chapter].replace(/^\[hidden\]/, '').slice(0, 24)}` : ''} ▸</button>]
+            ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter]?.replace(/^\[hidden\]/, '') || undefined} className={LINK_BTN}>
+                Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${chapterLabel(titles[piece.chapter])}` : ''} ▸</button>]
             : [<button key={`l${k}`} onClick={() => goPdf?.(piece)} title="Abrir o PDF nesta página" className={LINK_BTN}>p. {'pdf' in piece ? piece.pdf : piece.folio} ▸</button>]);
 
 const STATE_ICON = { ok: '✔', falta: '✘', aviso: '⚠', info: 'ℹ' } as const;

@@ -51,3 +51,13 @@ export function splitLinks(text: string): AiPiece[] {
     if (last < text.length) out.push(...splitPlaces(text.slice(last)));
     return out;
 }
+
+const CHAPTER_LABEL_MAX = 28;
+/** Título de capítulo no botão de uma ligação: inteiro se couber, senão cortado na última palavra inteira, com "…". */
+export function chapterLabel(title: string): string {
+    const t = title.replace(/^\[hidden\]/, '').trim();
+    if (t.length <= CHAPTER_LABEL_MAX) return t;
+    const cut = t.slice(0, CHAPTER_LABEL_MAX - 1);
+    const space = cut.lastIndexOf(' ');
+    return `${(space > 8 ? cut.slice(0, space) : cut).replace(/[\s,;:.·–-]+$/, '')}…`;
+}
