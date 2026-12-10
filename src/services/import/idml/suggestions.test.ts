@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { applyIdmlSuggestions, styleContext, changedBySuggestion } from './suggestions';
+import { applyIdmlSuggestions, styleContext, changedBySuggestion, importEstimate } from './suggestions';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
 import { withCustomStyles } from '../../../pages/work/hooks/useEbookImport';
 
@@ -79,4 +79,24 @@ test('changedBySuggestion: estilos cujo destino, opções ou estilo novo mudaram
         C: { target: 'auto' as const, centered: false, top: false, custom: { cls: 'x', body: 'color: #555;' } },
     };
     expect(changedBySuggestion(before, after)).toEqual(new Set(['A', 'C'])); // B: só passou a ter os falsos explícitos
+});
+
+test('importEstimate: parágrafos por nível de título, estilos novos e os estilos de título suspeitos (≥ MANY_CHAPTERS)', () => {
+    const styles = [{ styleId: 'Cap', count: 12 }, { styleId: 'Sub', count: 30 }, { styleId: 'Corpo', count: 600 }, { styleId: 'Bib', count: 18 }, { styleId: 'Aut', count: 12 }];
+    const custom = { cls: 'bib', body: 'margin-left: 1em;' };
+    const est = importEstimate(styles, {
+        Cap: { target: 'h1' }, Sub: { target: 'h2' }, Corpo: { target: 'h2' }, Bib: { target: 'p', custom }, Aut: { target: 'p', custom },
+    });
+    expect(est).toEqual({ h1: 12, h2: 630, h3: 0, news: 1, suspicious: ['Corpo'] });
+});
+
+test('applyIdmlSuggestions: dúvida da IA passa para `doubts`; estilo novo com o nome de uma classe já criada reaproveita-a', () => {
+    const existing = { cls: 'bibliografia', body: 'margin-left: 1.18em;' };
+    const r = applyIdmlSuggestions({ A: { target: 'auto' }, B: { target: 'auto' } }, {
+        A: { target: 'p', new: { name: 'Bibliografia', props: { color: '#555' } }, why: '' },
+        B: { target: 'h3', doubt: true, why: 'pode ser corpo' },
+    }, DEFAULT_CSS, [existing]);
+    expect(r.mapping.A.custom).toEqual(existing);
+    expect(r.errors).toEqual({});
+    expect(r.doubts).toEqual(new Set(['B']));
 });

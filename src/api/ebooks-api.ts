@@ -9,6 +9,8 @@ export interface IdmlStyleSuggestion {
     top?: boolean;
     new?: { name: string; props: Record<string, string> };
     why: string;
+    /** A IA não tem a certeza: a rever. */
+    doubt?: boolean;
 }
 
 export interface AiChange {
@@ -257,8 +259,8 @@ export const ebooksApi = {
             `/ebooks/${isbn}/ai-alt`, { images, language }, { timeout: 180_000 }),
 
     // Importação IDML: a IA sugere, por estilo de parágrafo, um destino do editor ou um estilo novo (uma só chamada ao modelo)
-    aiIdmlStyles: (isbn: string, styles: { name: string; count: number; sample: string; css: Record<string, string>; samples?: string[]; before?: string[]; after?: string[] }[]) =>
-        apiClient.post<{ styles: Record<string, IdmlStyleSuggestion> }>(`/ebooks/${isbn}/ai-idml-styles`, { styles }, { timeout: 180_000 }),
+    aiIdmlStyles: (isbn: string, styles: { name: string; count: number; sample: string; css: Record<string, string>; samples?: string[]; before?: string[]; after?: string[] }[], hint?: string) =>
+        apiClient.post<{ styles: Record<string, IdmlStyleSuggestion> }>(`/ebooks/${isbn}/ai-idml-styles`, { styles, hint }, { timeout: 180_000 }),
 
     // Relatório do assistente como página HTML (devolve o endereço)
     saveReport: (isbn: string, html: string) =>

@@ -301,6 +301,16 @@ test('idml-styles: exemplos e vizinhos seguem para o modelo (até 3 e 2); sem "s
   expect(sent[1]).toEqual({ name: 'Corpo', count: 9, samples: ['Texto'], before: [], after: [], css: {} });
 });
 
+test('idml-styles: "doubt" da IA segue; a indicação do utilizador vai à parte, depois dos estilos', async () => {
+  const b = altBackend(() => reply(JSON.stringify({ styles: { Titulo: { target: 'h3', doubt: true, why: 'x' }, Corpo: { target: 'p', doubt: 'sim' } } })));
+  const styles = [{ name: 'Titulo', count: 3, sample: 'A', css: {} }, { name: 'Corpo', count: 9, sample: 'B', css: {} }];
+  const res = await makeIdmlStyles(b)(post({ styles, hint: 'é a assinatura do autor' }), 'isbn', user());
+  expect((await res.json()).styles).toEqual({ Titulo: { target: 'h3', why: 'x', doubt: true }, Corpo: { target: 'p', why: '' } });
+  const content = b.calls[0].messages[0].content;
+  expect(content).toContain('Indicação do utilizador: é a assinatura do autor');
+  expect(JSON.parse(content.split('\n\n')[0])).toHaveLength(2);
+});
+
 test('idml-styles: sem IA 503, pedido inválido 400, resposta sem JSON 502', async () => {
   expect((await makeIdmlStyles(null)(post({ styles: [{ name: 'x' }] }), 'isbn', user())).status).toBe(503);
   const b = altBackend(() => reply('não sei'));
