@@ -20,6 +20,7 @@ import { useBlockOverlays } from '../editor/useBlockOverlays';
 import { useImageCrop } from './images/useImageCrop';
 import { ImageCropModal } from './images/ImageCropModal';
 import { applyBlockEdit, type BlockEdit, type BlockInfo } from '../editor/blockEditing';
+import { BODY_CLASS } from '../editor/ephemeral';
 import { tinymceEditorLike } from '../editor/blockEditingTinymce';
 import { createEditorSetup, TOGGLE_BUTTONS, type EditorToggles, type ToggleName } from '../editor/setup';
 import { syncCustomStyleFormats } from '../editor/formats';
@@ -157,6 +158,9 @@ export interface WorkEditorRef {
 
     // Edita o que está sob o cursor (painel lateral): caixa, bloco de texto, imagem, colunas, estilo
     editBlock: (edit: BlockEdit) => void;
+    // Conta-gotas: cursor de cópia no editor, `onClick` a cada clique (o cursor já está no bloco clicado) e `onEscape` com Esc
+    // no editor (o iframe não passa as teclas à página). Devolve o "parar".
+    startFormatPainter: (onClick: () => void, onEscape: () => void) => () => void;
 }
 
 // Corte/substituição gravam os bytes SOBRE o mesmo imageId (mesmo src) — o <img> já montado no
@@ -485,6 +489,17 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
 
         editBlock: (edit) => {
             if (editorRef.current) applyBlockEdit(tinymceEditorLike(editorRef.current), edit);
+        },
+
+        startFormatPainter: (onClick, onEscape) => {
+            const editor = editorRef.current;
+            if (!editor) return () => {};
+            const body = editor.getBody();
+            const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onEscape(); };
+            body.classList.add(BODY_CLASS.formatPainter);
+            editor.on('click', onClick);
+            editor.on('keydown', esc);
+            return () => { body.classList.remove(BODY_CLASS.formatPainter); editor.off('click', onClick); editor.off('keydown', esc); };
         },
 
         applyConversions: (options: ImportOptions) => {

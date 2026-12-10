@@ -31,6 +31,7 @@ export type BlockEdit =
     | { target: 'grid'; patch: Partial<GridProps> }
     | { target: 'gridCells' }                          // copia contorno/fundo da grelha às suas células
     | { target: 'class'; cls: string; on: boolean }   // liga/desliga UM estilo de parágrafo (combinável com outros)
+    | { target: 'format'; classes: string[]; managed: string[]; inline: TextProps } // conta-gotas: estilos (de `managed`) + valores próprios de outro bloco
     | { target: 'style'; format: string };            // troca o estilo (Título 1-3, Padrão, Citação…)
 
 /** O que o module pede ao editor (seam). Adapters: TinyMCE (produção) e um fake em memória (testes). */
@@ -121,6 +122,17 @@ export function applyBlockEdit(ed: EditorLike, edit: BlockEdit): void {
         case 'class': {
             const el = ed.closest(node, TEXT_BLOCK_SELECTOR);
             if (el) ed.transact(() => (edit.on ? ed.addClass(el, edit.cls) : ed.removeClass(el, edit.cls)));
+            return;
+        }
+        case 'format': {
+            const el = ed.closest(node, TEXT_BLOCK_SELECTOR);
+            if (!el || isBreakClass(el.className)) return;
+            // Só as classes de estilo mudam: marcadores, âncoras e afins (fora de `managed`) ficam.
+            ed.transact(() => {
+                edit.managed.forEach((c) => { if (!edit.classes.includes(c) && el.classList.contains(c)) ed.removeClass(el, c); });
+                edit.classes.forEach((c) => ed.addClass(el, c));
+                applyTextProps({ setStyle: (e, n, v) => ed.setImportantStyle(e, n, v) }, el, edit.inline);
+            });
             return;
         }
         case 'style':

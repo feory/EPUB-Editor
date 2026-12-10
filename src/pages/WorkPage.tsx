@@ -30,6 +30,7 @@ import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
 import { ParagraphStylesSidebar } from './work/components/ParagraphStylesSidebar';
 import { StylesRail } from './work/components/StylesRail';
+import { useFormatPainter } from './work/hooks/useFormatPainter';
 import { PanelResizeHandle } from './work/components/PanelResizeHandle';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
 import { AiLauncher } from './work/components/AiLauncher';
@@ -449,6 +450,8 @@ export function WorkPage() {
   const ai = useAiAssistant({ isbn, userId: user?.id, workspace, selected: selectedBlock });
 
   const anySidebarOpen = panels.anyOpen;
+  const startFormatPainter = useCallback((onClick: () => void, onEscape: () => void) => editorRef.current?.startFormatPainter(onClick, onEscape) ?? (() => {}), []);
+  const formatPainter = useFormatPainter(blockInfo.text, getCurrentCss(), (edit) => editorRef.current?.editBlock(edit), startFormatPainter);
 
   const presence = work.presence;
   const presenceBanner = work.readOnly
@@ -612,7 +615,10 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
-            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={panels.toggle} />}
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={panels.toggle} painter={{
+              on: !!formatPainter.painter, canLoad: formatPainter.canLoad, onToggle: formatPainter.toggle,
+              label: formatPainter.label,
+            }} />}
           </div>
         )}
       </main>

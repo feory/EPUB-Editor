@@ -26,6 +26,7 @@ ${gridActiveCss()}
 /* Caixa selecionada (clique na área da caixa): anel à volta dela; o do parágrafo esconde-se. */
 [${MARK.box}] { border-radius: 2px !important; box-shadow: 0 0 0 3px #fff, 0 0 0 4px #dbe2ea !important; }
 body.${BODY_CLASS.boxSelected} [${MARK.active}] { box-shadow: none !important; }
+body.${BODY_CLASS.formatPainter}, body.${BODY_CLASS.formatPainter} * { cursor: copy !important; }
 /* Pega de mover (::before do bloco ativo), também em blockGeometry.ts. */
 ${gripCss()}
 [${MARK.empty}]::before { content: 'Escreve algo…'; color: #94a3b8; pointer-events: none; }

@@ -19,6 +19,7 @@ export const BODY_CLASS = {
     gripNear: 'ps-grip-near',         // rato perto da linha da pega
     gripMenu: 'ps-grip-menu',         // menu da pega / do elemento aberto
     boxSelected: 'ps-box-selected',   // caixa selecionada: esconde o anel do parágrafo
+    formatPainter: 'ps-format-painter', // conta-gotas carregado: cursor de cópia
 } as const;
 
 interface EditorLike {

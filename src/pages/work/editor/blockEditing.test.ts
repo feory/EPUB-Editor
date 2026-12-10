@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { Window } from 'happy-dom';
 import { EMPTY_GRID } from './gridProps';
+import { EMPTY_TEXT } from './textProps';
 import { inspectBlock, applyBlockEdit, createBlockWatcher, type EditorLike } from './blockEditing';
 
 // Adapter em memória do seam EditorLike (o de produção é o TinyMCE).
@@ -129,4 +130,14 @@ test('seleção numa célula de tabela com o texto direto (sem <p>): os caracter
     const info = inspectBlock(ed);
     expect(info.selection).toMatchObject({ color: '#ff0000' });
     expect(info.text).toBeNull();
+});
+
+test('apply format (conta-gotas): troca só os estilos geridos e substitui os valores próprios, num passo de undo', () => {
+    const ed = fakeEditor('<p class="p-top chapter-anchor" id="a" style="color: red !important; text-align: right !important">x</p>', (r) => r.querySelector('p')!);
+    applyBlockEdit(ed, { target: 'format', classes: ['p-quote'], managed: ['p-top', 'p-quote', 'p-bold'], inline: { ...EMPTY_TEXT, align: 'center' } });
+    const p = ed.root.querySelector('p')!;
+    expect([...p.classList].sort()).toEqual(['chapter-anchor', 'p-quote']);
+    expect(p.style.getPropertyValue('text-align')).toBe('center');
+    expect(p.style.getPropertyValue('color')).toBe('');
+    expect(ed.transactions()).toBe(1);
 });
