@@ -1,17 +1,11 @@
 import apiClient, { getAccessToken, clientId } from './client';
 import type { GrammarMatch } from '../pages/work/hooks/useEbookGrammar';
+import type { IdmlStyleSuggestion, idmlStyleRequest } from '../../shared/idml-styles-contract.js';
 
 /** Uma alteração da IA registada no livro; `htmlFile`/`cssFile` = o estado ANTERIOR guardado no histórico. */
 /** Sugestão da IA para um estilo do IDML (server/routes/ai.js parseIdmlStyles). Com `new`, `target` é ignorado. */
-export interface IdmlStyleSuggestion {
-    target: string;
-    centered?: boolean;
-    top?: boolean;
-    new?: { name: string; props: Record<string, string> };
-    why: string;
-    /** A IA não tem a certeza: a rever. */
-    doubt?: boolean;
-}
+// Sugestão da IA para um estilo do IDML: o tipo vem do contrato partilhado com o servidor.
+export type { IdmlStyleSuggestion } from '../../shared/idml-styles-contract.js';
 
 export interface AiChange {
     id: string;
@@ -259,8 +253,8 @@ export const ebooksApi = {
             `/ebooks/${isbn}/ai-alt`, { images, language }, { timeout: 180_000 }),
 
     // Importação IDML: a IA sugere, por estilo de parágrafo, um destino do editor ou um estilo novo (uma só chamada ao modelo)
-    aiIdmlStyles: (isbn: string, styles: { name: string; count: number; sample: string; css: Record<string, string>; samples?: string[]; before?: string[]; after?: string[] }[], hint?: string) =>
-        apiClient.post<{ styles: Record<string, IdmlStyleSuggestion> }>(`/ebooks/${isbn}/ai-idml-styles`, { styles, hint }, { timeout: 180_000 }),
+    aiIdmlStyles: (isbn: string, body: ReturnType<typeof idmlStyleRequest>) =>
+        apiClient.post<{ styles: Record<string, IdmlStyleSuggestion> }>(`/ebooks/${isbn}/ai-idml-styles`, body, { timeout: 180_000 }),
 
     // Relatório do assistente como página HTML (devolve o endereço)
     saveReport: (isbn: string, html: string) =>

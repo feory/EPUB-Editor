@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useReducer, useState } from 'react';
 import { FileUp, Info, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import type { ImportOptions } from '../../../utils/html-cleaner';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
@@ -8,8 +8,10 @@ import { scanDocxStyles } from '../../../services/import/document-importer';
 import { scanIdmlStyles } from '../../../services/import/idml/importer';
 import type { DocxStyleInfo, DocxStyleTarget, DocxStyleMapping, CharStyleTarget } from '../../../services/import/document-importer';
 import { customCharStyle } from '../../../services/import/idml/char-styles';
-import { applyIdmlSuggestions, changedBySuggestion, importEstimate } from '../../../services/import/idml/suggestions';
+import { importEstimate } from '../../../services/import/idml/suggestions';
+import { startSession, sessionReducer, changedIn } from '../../../services/import/idml/suggestion-session';
 import { ebooksApi } from '../../../api/ebooks-api';
+import { idmlStyleRequest } from '../../../../shared/idml-styles-contract.js';
 import { aiErrorMessage } from '../ai/aiError';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
 
@@ -84,49 +86,34 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const [scanning, setScanning] = useState(isMapping);
     const [styles, setStyles] = useState<DocxStyleInfo[]>([]);
     const [charStyles, setCharStyles] = useState<DocxStyleInfo[]>([]); // só IDML; o mapeamento vai no mesmo `mapping`
-    const [mapping, setMapping] = useState<DocxStyleMapping>({});
-    const [tab, setTab] = useState<'mapping' | 'conversions'>(isMapping ? 'mapping' : 'conversions');
-    // Sugestão da IA (só IDML): estilos novos propostos, motivo e erro por estilo, e o estado do pedido.
-    // `before`: o mapeamento antes da sugestão (para assinalar o que mudou e para "Repor"). `busy`: o pedido em curso
-    // (true = todos os estilos; o id de um estilo = sugestão só dessa linha). `doubts`: onde a IA disse ter dúvidas.
-    const NO_AI = { busy: false as boolean | string, error: '', customs: {} as Record<string, { cls: string; body: string }>, why: {} as Record<string, string>, errors: {} as Record<string, string>, doubts: [] as string[], before: null as DocxStyleMapping | null };
-    const [ai, setAi] = useState(NO_AI);
+    const [tab, setTab] = useState<'mapping' | 'chars' | 'conversions'>(isMapping ? 'mapping' : 'conversions');
+    // Mapeamento e sugestão da IA (só IDML): a sessão (suggestion-session.ts) é dona do mapeamento, do "antes" para Repor,
+    // das dúvidas, motivos, erros e estilos novos. Aqui só o estado do pedido: `busy` = true (todos) ou o id de uma linha.
+    const [session, dispatch] = useReducer(sessionReducer, undefined, () => startSession({}, DEFAULT_CSS));
+    const mapping = session.mapping;
+    const [req, setReq] = useState<{ busy: boolean | string; error: string }>({ busy: false, error: '' });
     const [onlyDoubts, setOnlyDoubts] = useState(false);
     const [hint, setHint] = useState<{ id: string; text: string } | null>(null); // linha com o campo de indicação aberto
-    const changed = ai.before ? changedBySuggestion(ai.before, mapping) : new Set<string>();
+    const changed = changedIn(session);
     const estimate = importEstimate(styles, mapping);
     const resetSuggestion = () => {
-        if (ai.before) setMapping(ai.before);
-        setAi(NO_AI);
+        dispatch({ type: 'reset' });
+        setReq({ busy: false, error: '' });
         setOnlyDoubts(false);
     };
 
     /** Sem `only`: sugere todos os estilos. Com `only`: só esse (com a indicação do utilizador), mantendo o resto da sugestão. */
     const suggest = async (only?: { id: string; text: string }) => {
-        if (!isbn || ai.busy) return;
-        setAi(prev => ({ ...prev, busy: only ? only.id : true, error: '' }));
+        if (!isbn || req.busy) return;
+        setReq({ busy: only ? only.id : true, error: '' });
         try {
             const sent = only ? styles.filter(s => s.styleId === only.id) : styles;
-            const res = await ebooksApi.aiIdmlStyles(isbn, sent.map(s => ({ name: s.styleId, count: s.count, sample: s.sample, css: s.css ?? {}, ...s.context })), only?.text);
-            const before = ai.before ?? mapping; // segunda sugestão: "Repor" volta ao de antes da primeira
-            if (!only) {
-                const r = applyIdmlSuggestions(mapping, res.data.styles, DEFAULT_CSS);
-                setMapping(r.mapping);
-                setAi({ busy: false, error: '', customs: r.customs, why: r.why, errors: r.errors, doubts: [...r.doubts], before });
-                return;
-            }
-            const r = applyIdmlSuggestions(mapping, res.data.styles, DEFAULT_CSS, Object.values(ai.customs));
-            const errors = { ...ai.errors };
-            delete errors[only.id];
-            setMapping(r.mapping);
-            setAi({
-                busy: false, error: '', before,
-                customs: { ...ai.customs, ...r.customs }, why: { ...ai.why, ...r.why }, errors: { ...errors, ...r.errors },
-                doubts: [...ai.doubts.filter(d => d !== only.id), ...r.doubts],
-            });
-            setHint(null);
+            const res = await ebooksApi.aiIdmlStyles(isbn, idmlStyleRequest(sent, only?.text));
+            dispatch({ type: 'suggested', suggestions: res.data.styles, only: only?.id });
+            setReq({ busy: false, error: '' });
+            if (only) setHint(null);
         } catch (e) {
-            setAi(prev => ({ ...prev, busy: false, error: aiErrorMessage(e) }));
+            setReq({ busy: false, error: aiErrorMessage(e) });
         }
     };
 
@@ -141,16 +128,16 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                     scanned.sort((a, b) => displayStyleName(a.name).localeCompare(displayStyleName(b.name), 'pt'));
                     setStyles(scanned);
                     setCharStyles(chars);
-                    setMapping(Object.fromEntries([
+                    dispatch({ type: 'start', mapping: Object.fromEntries([
                         ...scanned.map(s => [s.styleId, { target: s.suggested, centered: s.suggestedCentered }]),
                         ...chars.map(c => [c.styleId, { target: 'auto', char: 'auto' }]),
-                    ]));
+                    ]) });
                 } else {
                     const scanned = await scanDocxStyles(await file.arrayBuffer());
                     if (cancelled) return;
                     scanned.sort((a, b) => displayStyleName(a.name).localeCompare(displayStyleName(b.name), 'pt'));
                     setStyles(scanned);
-                    setMapping(Object.fromEntries(scanned.map(s => [s.styleId, { target: s.suggested, centered: s.suggestedCentered }])));
+                    dispatch({ type: 'start', mapping: Object.fromEntries(scanned.map(s => [s.styleId, { target: s.suggested, centered: s.suggestedCentered }])) });
                 }
             } finally {
                 if (!cancelled) setScanning(false);
@@ -162,18 +149,16 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const toggle = (key: keyof ImportOptions) => setOptions(prev => ({ ...prev, [key]: !prev[key] }));
     // CUSTOM volta a pôr o estilo novo sugerido; qualquer outro destino tira-o.
     const setTarget = (styleId: string, value: string) =>
-        setMapping(prev => ({ ...prev, [styleId]: value === CUSTOM
-            ? { ...prev[styleId], custom: ai.customs[styleId] }
-            : { ...prev[styleId], target: value as DocxStyleTarget, custom: undefined } }));
+        dispatch({ type: 'edit', id: styleId, patch: value === CUSTOM ? { custom: session.customs[styleId] } : { target: value as DocxStyleTarget, custom: undefined } });
     // Estilo de carácter: CUSTOM cria o estilo novo c-… com o aspeto do InDesign; os outros destinos tiram-no.
     const setCharTarget = (c: DocxStyleInfo, value: string) =>
-        setMapping(prev => ({ ...prev, [c.styleId]: value === CUSTOM
+        dispatch({ type: 'edit', id: c.styleId, patch: value === CUSTOM
             ? { target: 'auto', char: 'auto', custom: customCharStyle(c.styleId, c.css ?? {}) ?? undefined }
-            : { target: 'auto', char: value as CharStyleTarget } }));
+            : { target: 'auto', char: value as CharStyleTarget, custom: undefined } });
     const setCentered = (styleId: string, centered: boolean) =>
-        setMapping(prev => ({ ...prev, [styleId]: { ...prev[styleId], centered } }));
+        dispatch({ type: 'edit', id: styleId, patch: { centered } });
     const setTop = (styleId: string, top: boolean) =>
-        setMapping(prev => ({ ...prev, [styleId]: { ...prev[styleId], top } }));
+        dispatch({ type: 'edit', id: styleId, patch: { top } });
 
     const optionList = CONVERSION_OPTIONS;
 
@@ -194,6 +179,18 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                     </h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>
+
+                {isIdml && charStyles.length > 0 && (
+                    // Só com estilos de carácter: um separador para cada tipo; sem eles, a lista de parágrafos fica como estava.
+                    <div className="px-6 pt-4 flex gap-1 border-b border-border">
+                        {([['mapping', 'Estilos de Parágrafo'], ['chars', 'Estilos de Caractere']] as const).map(([id, label]) => (
+                            <button key={id} onClick={() => setTab(id)}
+                                className={`px-4 py-2 text-sm font-bold rounded-t-lg transition-colors ${tab === id ? 'bg-slate-100 text-text-main border-b-2 border-primary' : 'text-text-muted hover:text-text-main'}`}>
+                                {label}
+                            </button>
+                        ))}
+                    </div>
+                )}
 
                 {isDocx && (
                     <div className="px-6 pt-4 flex gap-1 border-b border-border">
@@ -221,12 +218,12 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                             </p>
                             {isIdml && isbn && (
                                 <div className="shrink-0 flex items-center gap-3">
-                                <button onClick={() => void suggest()} disabled={!!ai.busy}
+                                <button onClick={() => void suggest()} disabled={!!req.busy}
                                     className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-60">
-                                    {ai.busy === true ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                                    {ai.busy === true ? 'A analisar os estilos…' : 'Sugerir com IA'}
+                                    {req.busy === true ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                                    {req.busy === true ? 'A analisar os estilos…' : 'Sugerir com IA'}
                                 </button>
-                                {ai.before && !ai.busy && (
+                                {session.before && !req.busy && (
                                     <button onClick={resetSuggestion} title="Voltar ao mapeamento de antes da sugestão da IA"
                                         className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg border border-border bg-white hover:bg-slate-50 text-text-main text-xs font-bold">
                                         <RotateCcw size={14} /> Repor
@@ -259,11 +256,11 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                 <p className="text-sm text-text-muted py-2">Nenhum estilo de parágrafo detetado.</p>
                             ) : (
                                 <>
-                                {ai.error && <p className="text-sm text-rose-600">{ai.error}</p>}
-                                {ai.doubts.length > 0 && (
+                                {req.error && <p className="text-sm text-rose-600">{req.error}</p>}
+                                {session.doubts.length > 0 && (
                                     <label className="self-end flex items-center gap-1.5 text-xs text-text-muted cursor-pointer">
                                         <input type="checkbox" checked={onlyDoubts} onChange={e => setOnlyDoubts(e.target.checked)} className="accent-primary" />
-                                        Só por rever ({ai.doubts.length})
+                                        Só por rever ({session.doubts.length})
                                     </label>
                                 )}
                                 {estimate.suspicious.length > 0 && (
@@ -272,26 +269,26 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                     </p>
                                 )}
                                 <div className="grid grid-cols-2 gap-2">
-                                    {styles.filter(s => !onlyDoubts || ai.doubts.includes(s.styleId)).map(s => (
+                                    {styles.filter(s => !onlyDoubts || session.doubts.includes(s.styleId)).map(s => (
                                         <div key={s.styleId} className={`flex items-center gap-3 p-2.5 rounded-xl border ${changed.has(s.styleId) ? 'border-slate-400 bg-white' : 'border-border bg-slate-50/50'}`}>
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2">
                                                     <span className="text-sm font-medium text-text-main truncate">{displayStyleName(s.name)}</span>
                                                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{s.count}</span>
                                                     {changed.has(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-700 text-white" title="Mudado pela sugestão da IA">IA</span>}
-                                                    {ai.doubts.includes(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
+                                                    {session.doubts.includes(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
                                                 </div>
                                                 {s.sample && <p className="text-xs text-text-muted truncate">{s.sample}</p>}
                                                 {mapping[s.styleId]?.custom && <p className="text-xs text-emerald-700 truncate" title={mapping[s.styleId]!.custom!.body}>.{mapping[s.styleId]!.custom!.cls} {'{'} {mapping[s.styleId]!.custom!.body} {'}'}</p>}
-                                                {ai.why[s.styleId] && <p className="text-xs text-text-muted italic truncate" title={ai.why[s.styleId]}>IA: {ai.why[s.styleId]}</p>}
-                                                {ai.errors[s.styleId] && <p className="text-xs text-rose-600 truncate" title={ai.errors[s.styleId]}>Estilo novo recusado: {ai.errors[s.styleId]}</p>}
+                                                {session.why[s.styleId] && <p className="text-xs text-text-muted italic truncate" title={session.why[s.styleId]}>IA: {session.why[s.styleId]}</p>}
+                                                {session.errors[s.styleId] && <p className="text-xs text-rose-600 truncate" title={session.errors[s.styleId]}>Estilo novo recusado: {session.errors[s.styleId]}</p>}
                                                 {hint?.id === s.styleId && (
                                                     <form className="mt-1.5 flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void suggest(hint); }}>
                                                         <input autoFocus value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
                                                             placeholder="Indicação para a IA (opcional), ex.: é a assinatura do autor"
                                                             className="flex-1 min-w-0 text-xs rounded-md border border-border bg-white px-2 py-1" />
-                                                        <button type="submit" disabled={!!ai.busy} className="shrink-0 text-xs font-bold px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-60">
-                                                            {ai.busy === s.styleId ? <Loader2 size={12} className="animate-spin" /> : 'Pedir'}
+                                                        <button type="submit" disabled={!!req.busy} className="shrink-0 text-xs font-bold px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-60">
+                                                            {req.busy === s.styleId ? <Loader2 size={12} className="animate-spin" /> : 'Pedir'}
                                                         </button>
                                                         <button type="button" onClick={() => setHint(null)} className="shrink-0 text-xs px-1.5 py-1 text-text-muted hover:text-text-main">Cancelar</button>
                                                     </form>
@@ -320,7 +317,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                                 </label>
                                             )}
                                             {isIdml && isbn && (
-                                                <button type="button" onClick={() => setHint(hint?.id === s.styleId ? null : { id: s.styleId, text: '' })} disabled={!!ai.busy}
+                                                <button type="button" onClick={() => setHint(hint?.id === s.styleId ? null : { id: s.styleId, text: '' })} disabled={!!req.busy}
                                                     title="Pedir à IA uma sugestão só para este estilo" aria-label="Pedir à IA uma sugestão só para este estilo"
                                                     className="shrink-0 p-1 rounded-md text-text-muted hover:text-text-main hover:bg-slate-200 disabled:opacity-50">
                                                     <Sparkles size={14} />
@@ -331,7 +328,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                                 onChange={e => setTarget(s.styleId, e.target.value)}
                                                 className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
                                             >
-                                                {ai.customs[s.styleId] && <option value={CUSTOM}>✚ novo: {ai.customs[s.styleId].cls}</option>}
+                                                {session.customs[s.styleId] && <option value={CUSTOM}>✚ novo: {session.customs[s.styleId].cls}</option>}
                                                 {TARGET_OPTIONS.map(o => (
                                                     <option key={o.value} value={o.value}>{o.label}</option>
                                                 ))}
@@ -339,39 +336,37 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                         </div>
                                     ))}
                                 </div>
-                                {charStyles.length > 0 && !onlyDoubts && (
-                                    <>
-                                    <h3 className="mt-3 text-sm font-bold text-text-main">Estilos de caractere</h3>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        {charStyles.map(c => {
-                                            const entry = mapping[c.styleId];
-                                            const novo = customCharStyle(c.styleId, c.css ?? {});
-                                            return (
-                                                <div key={c.styleId} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-slate-50/50">
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="text-sm font-medium text-text-main truncate">{displayStyleName(c.name)}</span>
-                                                            <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{c.count}</span>
-                                                        </div>
-                                                        {c.sample && <p className="text-xs text-text-muted truncate">{c.sample}</p>}
-                                                        {entry?.custom && <p className="text-xs text-emerald-700 truncate" title={entry.custom.body}>.{entry.custom.cls} {'{'} {entry.custom.body} {'}'}</p>}
-                                                    </div>
-                                                    <select
-                                                        value={entry?.custom ? CUSTOM : entry?.char ?? 'auto'}
-                                                        onChange={e => setCharTarget(c, e.target.value)}
-                                                        className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
-                                                    >
-                                                        {CHAR_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                                                        {novo && <option value={CUSTOM}>✚ novo: {novo.cls}</option>}
-                                                    </select>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                    </>
-                                )}
                                 </>
                             )}
+                        </div>
+                    )}
+
+                    {isIdml && tab === 'chars' && (
+                        <div className="grid grid-cols-2 gap-2">
+                            {charStyles.map(c => {
+                                const entry = mapping[c.styleId];
+                                const novo = customCharStyle(c.styleId, c.css ?? {});
+                                return (
+                                    <div key={c.styleId} className="flex items-center gap-3 p-2.5 rounded-xl border border-border bg-slate-50/50">
+                                        <div className="flex-1 min-w-0">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-sm font-medium text-text-main truncate">{displayStyleName(c.name)}</span>
+                                                <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{c.count}</span>
+                                            </div>
+                                            {c.sample && <p className="text-xs text-text-muted truncate">{c.sample}</p>}
+                                            {entry?.custom && <p className="text-xs text-emerald-700 truncate" title={entry.custom.body}>.{entry.custom.cls} {'{'} {entry.custom.body} {'}'}</p>}
+                                        </div>
+                                        <select
+                                            value={entry?.custom ? CUSTOM : entry?.char ?? 'auto'}
+                                            onChange={e => setCharTarget(c, e.target.value)}
+                                            className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
+                                        >
+                                            {CHAR_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                                            {novo && <option value={CUSTOM}>✚ novo: {novo.cls}</option>}
+                                        </select>
+                                    </div>
+                                );
+                            })}
                         </div>
                     )}
 
