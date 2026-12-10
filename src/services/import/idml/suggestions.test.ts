@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { applyIdmlSuggestions, styleContext } from './suggestions';
+import { applyIdmlSuggestions, styleContext, changedBySuggestion } from './suggestions';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
 import { withCustomStyles } from '../../../pages/work/hooks/useEbookImport';
 
@@ -69,4 +69,14 @@ test('styleContext: até 3 exemplos diferentes por estilo e os 2 estilos mais fr
     expect(ctx.get('Corpo')?.samples).toEqual(['Era uma vez', 'E depois', 'Mais']); // repetidos e vazios não contam
     expect(ctx.get('Corpo')?.before).toEqual(['Titulo', 'Sub']); // o próprio estilo não conta
     expect(ctx.get('Sub')).toEqual({ samples: ['Parte A'], before: ['Corpo'], after: ['Corpo'] });
+});
+
+test('changedBySuggestion: estilos cujo destino, opções ou estilo novo mudaram', () => {
+    const before = { A: { target: 'auto' as const }, B: { target: 'p' as const, centered: false, top: false }, C: { target: 'auto' as const } };
+    const after = {
+        A: { target: 'h2' as const, centered: false, top: false },
+        B: { target: 'p' as const, centered: false, top: false },
+        C: { target: 'auto' as const, centered: false, top: false, custom: { cls: 'x', body: 'color: #555;' } },
+    };
+    expect(changedBySuggestion(before, after)).toEqual(new Set(['A', 'C'])); // B: só passou a ter os falsos explícitos
 });

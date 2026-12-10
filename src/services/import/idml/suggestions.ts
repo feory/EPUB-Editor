@@ -89,3 +89,9 @@ export function styleContext(stories: { name: string; text: string }[][]): Map<s
     const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k]) => k);
     return new Map([...acc].map(([name, e]) => [name, { samples: e.samples, before: top(e.before), after: top(e.after) }]));
 }
+
+/** Estilos do IDML que a sugestão mudou (destino, centrado, topo ou estilo novo); falso e ausente contam como iguais. */
+export function changedBySuggestion(before: DocxStyleMapping, after: DocxStyleMapping): Set<string> {
+    const key = (e: DocxStyleMapping[string] | undefined) => JSON.stringify([e?.target, !!e?.centered, !!e?.top, e?.custom?.cls ?? '', e?.custom?.body ?? '']);
+    return new Set(Object.keys(after).filter((id) => key(before[id]) !== key(after[id])));
+}
