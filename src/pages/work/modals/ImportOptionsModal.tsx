@@ -1,5 +1,5 @@
 import React, { useEffect, useReducer, useState } from 'react';
-import { FileUp, Info, Loader2, RotateCcw, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileUp, Info, Loader2, RotateCcw, Sparkles } from 'lucide-react';
 import type { ImportOptions } from '../../../utils/html-cleaner';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
@@ -93,6 +93,14 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const mapping = session.mapping;
     const [req, setReq] = useState<{ busy: boolean | string; error: string }>({ busy: false, error: '' });
     const [onlyDoubts, setOnlyDoubts] = useState(false);
+    // Lista compacta: cada estilo numa linha (nome + destino); ▸ abre os pormenores dessa linha.
+    const [compact, setCompact] = useState(false);
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+    const toggleExpanded = (id: string) => setExpanded(prev => {
+        const next = new Set(prev);
+        if (!next.delete(id)) next.add(id);
+        return next;
+    });
     const [hint, setHint] = useState<{ id: string; text: string } | null>(null); // linha com o campo de indicação aberto
     const changed = changedIn(session);
     const estimate = importEstimate(styles, mapping);
@@ -257,84 +265,112 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                             ) : (
                                 <>
                                 {req.error && <p className="text-sm text-rose-600">{req.error}</p>}
-                                {session.doubts.length > 0 && (
-                                    <label className="self-end flex items-center gap-1.5 text-xs text-text-muted cursor-pointer">
-                                        <input type="checkbox" checked={onlyDoubts} onChange={e => setOnlyDoubts(e.target.checked)} className="accent-primary" />
-                                        Só por rever ({session.doubts.length})
+                                <div className="self-end flex items-center gap-4">
+                                    {session.doubts.length > 0 && (
+                                        <label className="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer">
+                                            <input type="checkbox" checked={onlyDoubts} onChange={e => setOnlyDoubts(e.target.checked)} className="accent-primary" />
+                                            Só por rever ({session.doubts.length})
+                                        </label>
+                                    )}
+                                    <label className="flex items-center gap-1.5 text-xs text-text-muted cursor-pointer">
+                                        <input type="checkbox" checked={compact} onChange={e => setCompact(e.target.checked)} className="accent-primary" />
+                                        Compacto
                                     </label>
-                                )}
+                                </div>
                                 {estimate.suspicious.length > 0 && (
                                     <p className="text-xs text-rose-600">
                                         {estimate.suspicious.map(id => `${displayStyleName(styles.find(s => s.styleId === id)?.name ?? id)} (${styles.find(s => s.styleId === id)?.count})`).join(', ')}: {estimate.suspicious.length === 1 ? 'é título' : 'são títulos'} em muitos parágrafos. São mesmo capítulos ou subtítulos?
                                     </p>
                                 )}
                                 <div className="grid grid-cols-2 gap-2">
-                                    {styles.filter(s => !onlyDoubts || session.doubts.includes(s.styleId)).map(s => (
-                                        <div key={s.styleId} className={`flex items-center gap-3 p-2.5 rounded-xl border ${changed.has(s.styleId) ? 'border-slate-400 bg-white' : 'border-border bg-slate-50/50'}`}>
-                                            <div className="flex-1 min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="text-sm font-medium text-text-main truncate">{displayStyleName(s.name)}</span>
+                                    {styles.filter(s => !onlyDoubts || session.doubts.includes(s.styleId)).map(s => {
+                                        const open = !compact || expanded.has(s.styleId) || hint?.id === s.styleId;
+                                        return (
+                                        <div key={s.styleId} className={`flex flex-wrap items-stretch gap-3 p-2.5 rounded-xl border ${changed.has(s.styleId) ? 'border-slate-400 bg-white' : 'border-border bg-slate-50/50'}`}>
+                                            <div className="flex-1 min-w-0 self-center">
+                                                {/* Nome inteiro: sem espaço, as etiquetas passam para a linha seguinte em vez de cortar o nome. */}
+                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                    {compact && (
+                                                        <button type="button" onClick={() => toggleExpanded(s.styleId)} aria-expanded={open}
+                                                            aria-label={open ? 'Esconder pormenores' : 'Mostrar pormenores'}
+                                                            className="-ml-1 p-0.5 rounded text-text-muted hover:text-text-main hover:bg-slate-200">
+                                                            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                        </button>
+                                                    )}
+                                                    <span className="text-sm font-medium text-text-main break-words">{displayStyleName(s.name)}</span>
                                                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{s.count}</span>
                                                     {changed.has(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-700 text-white" title="Mudado pela sugestão da IA">IA</span>}
                                                     {session.doubts.includes(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
                                                 </div>
+                                                {open && <>
                                                 {s.sample && <p className="text-xs text-text-muted truncate">{s.sample}</p>}
                                                 {mapping[s.styleId]?.custom && <p className="text-xs text-emerald-700 truncate" title={mapping[s.styleId]!.custom!.body}>.{mapping[s.styleId]!.custom!.cls} {'{'} {mapping[s.styleId]!.custom!.body} {'}'}</p>}
                                                 {session.why[s.styleId] && <p className="text-xs text-text-muted italic truncate" title={session.why[s.styleId]}>IA: {session.why[s.styleId]}</p>}
                                                 {session.errors[s.styleId] && <p className="text-xs text-rose-600 truncate" title={session.errors[s.styleId]}>Estilo novo recusado: {session.errors[s.styleId]}</p>}
-                                                {hint?.id === s.styleId && (
-                                                    <form className="mt-1.5 flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void suggest(hint); }}>
-                                                        <input autoFocus value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
-                                                            placeholder="Indicação para a IA (opcional), ex.: é a assinatura do autor"
-                                                            className="flex-1 min-w-0 text-xs rounded-md border border-border bg-white px-2 py-1" />
-                                                        <button type="submit" disabled={!!req.busy} className="shrink-0 text-xs font-bold px-2 py-1 rounded-md bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-60">
-                                                            {req.busy === s.styleId ? <Loader2 size={12} className="animate-spin" /> : 'Pedir'}
-                                                        </button>
-                                                        <button type="button" onClick={() => setHint(null)} className="shrink-0 text-xs px-1.5 py-1 text-text-muted hover:text-text-main">Cancelar</button>
-                                                    </form>
-                                                )}
+                                                </>}
                                             </div>
-                                            {mapping[s.styleId]?.target !== 'p-center' && (
-                                                <label className="shrink-0 flex items-center gap-1.5 text-xs text-text-muted cursor-pointer" title="Centrar o parágrafo/título">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={mapping[s.styleId]?.centered ?? false}
-                                                        onChange={e => setCentered(s.styleId, e.target.checked)}
-                                                        className="accent-primary"
-                                                    />
-                                                    Centrado
-                                                </label>
+                                            {/* Duas zonas: à direita uma coluna fixa com o destino e as opções, alinhada em todas as linhas. */}
+                                            <div className="w-48 shrink-0 flex flex-col justify-center gap-1.5 pl-3 border-l border-border">
+                                                    <select
+                                                        value={mapping[s.styleId]?.custom ? CUSTOM : mapping[s.styleId]?.target ?? 'auto'}
+                                                        onChange={e => setTarget(s.styleId, e.target.value)}
+                                                        className="w-full text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
+                                                    >
+                                                        {session.customs[s.styleId] && <option value={CUSTOM}>✚ novo: {session.customs[s.styleId].cls}</option>}
+                                                        {TARGET_OPTIONS.map(o => (
+                                                            <option key={o.value} value={o.value}>{o.label}</option>
+                                                        ))}
+                                                    </select>
+                                                {open && <div className="flex items-center gap-3">
+                                                    {mapping[s.styleId]?.target !== 'p-center' && (
+                                                        <label className="shrink-0 flex items-center gap-1.5 text-xs text-text-muted cursor-pointer" title="Centrar o parágrafo/título">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={mapping[s.styleId]?.centered ?? false}
+                                                                onChange={e => setCentered(s.styleId, e.target.checked)}
+                                                                className="accent-primary"
+                                                            />
+                                                            Centrado
+                                                        </label>
+                                                    )}
+                                                    {isIdml && (
+                                                        <label className="shrink-0 flex items-center gap-1.5 text-xs text-text-muted cursor-pointer" title="Espaço acima do parágrafo/título (p-top)">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={mapping[s.styleId]?.top ?? false}
+                                                                onChange={e => setTop(s.styleId, e.target.checked)}
+                                                                className="accent-primary"
+                                                            />
+                                                            Topo
+                                                        </label>
+                                                    )}
+                                                    {isIdml && isbn && (
+                                                        <button type="button" onClick={() => setHint(hint?.id === s.styleId ? null : { id: s.styleId, text: '' })} disabled={!!req.busy}
+                                                            title="Pedir à IA uma sugestão só para este estilo" aria-label="Pedir à IA uma sugestão só para este estilo"
+                                                            className="ml-auto shrink-0 p-1 rounded-md text-text-muted hover:text-text-main hover:bg-slate-200 disabled:opacity-50">
+                                                            <Sparkles size={14} />
+                                                        </button>
+                                                    )}
+                                                </div>}
+                                            </div>
+                                            {/* Indicação para a IA: largura toda da linha, por baixo do destino. */}
+                                            {hint?.id === s.styleId && (
+                                                <form className="basis-full flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void suggest(hint); }}>
+                                                    <textarea autoFocus rows={1} value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
+                                                        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void suggest(hint); } }}
+                                                        placeholder="Indicação para a IA (opcional), ex.: é a assinatura do autor"
+                                                        className="flex-1 min-w-0 text-sm rounded-md border border-border bg-white px-2 py-1.5 resize-none" />
+                                                    <div className="shrink-0 flex items-center gap-1">
+                                                        <button type="submit" disabled={!!req.busy} className="text-xs font-bold px-3 py-1.5 rounded-md bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-60">
+                                                            {req.busy === s.styleId ? <Loader2 size={12} className="animate-spin mx-auto" /> : 'Pedir'}
+                                                        </button>
+                                                        <button type="button" onClick={() => setHint(null)} className="text-xs px-1.5 py-1 text-text-muted hover:text-text-main">Cancelar</button>
+                                                    </div>
+                                                </form>
                                             )}
-                                            {isIdml && (
-                                                <label className="shrink-0 flex items-center gap-1.5 text-xs text-text-muted cursor-pointer" title="Espaço acima do parágrafo/título (p-top)">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={mapping[s.styleId]?.top ?? false}
-                                                        onChange={e => setTop(s.styleId, e.target.checked)}
-                                                        className="accent-primary"
-                                                    />
-                                                    Topo
-                                                </label>
-                                            )}
-                                            {isIdml && isbn && (
-                                                <button type="button" onClick={() => setHint(hint?.id === s.styleId ? null : { id: s.styleId, text: '' })} disabled={!!req.busy}
-                                                    title="Pedir à IA uma sugestão só para este estilo" aria-label="Pedir à IA uma sugestão só para este estilo"
-                                                    className="shrink-0 p-1 rounded-md text-text-muted hover:text-text-main hover:bg-slate-200 disabled:opacity-50">
-                                                    <Sparkles size={14} />
-                                                </button>
-                                            )}
-                                            <select
-                                                value={mapping[s.styleId]?.custom ? CUSTOM : mapping[s.styleId]?.target ?? 'auto'}
-                                                onChange={e => setTarget(s.styleId, e.target.value)}
-                                                className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
-                                            >
-                                                {session.customs[s.styleId] && <option value={CUSTOM}>✚ novo: {session.customs[s.styleId].cls}</option>}
-                                                {TARGET_OPTIONS.map(o => (
-                                                    <option key={o.value} value={o.value}>{o.label}</option>
-                                                ))}
-                                            </select>
                                         </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                                 </>
                             )}
