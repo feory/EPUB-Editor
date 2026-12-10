@@ -24,6 +24,6 @@ test('idempotente e respeita regras já presentes', () => {
     }
     const has = `.p-italic { font-style: italic; }\n.grid { display: flex; }`;
     const out = ensureBaselineCss(has, 'export');
-    expect(out.match(/\.grid/g)!.length).toBe(1);
+    expect(out.match(/\.grid \{/g)!.length).toBe(1); // a regra da grelha não se repete (a da imagem na linha é outra)
     expect(out.match(/\.p-italic/g)!.length).toBe(1);
 });

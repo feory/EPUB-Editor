@@ -5,9 +5,9 @@ import { useHtmlEdit } from './overlays/HtmlEdit';
 import { attachMiniMenu, type MiniMenu } from './miniMenu';
 import { editBlocks } from './blockEdit';
 import { layoutMenuButton, layoutBoxBar, layoutGridPlus, layoutParentHandle } from './menuButton';
-import { addGridCell, cellOf, isGridEmpty, type GridCellKind } from './gridProps';
+import { addGridCell, cellOf, isGridEmpty, gridHtml, imageSlot, type GridCellKind } from './gridProps';
 import { applyBoxProps, readBoxProps, type BoxVariant } from './boxProps';
-import { GRID_HTML, removeElement } from '../../../utils/containers';
+import { BOX_HTML, removeElement } from '../../../utils/containers';
 import * as bm from './blockMenu';
 import type { ActiveBlock } from './activeBlock';
 import { plusCenterY, PLUS_SIZE } from './blockGeometry';
@@ -185,8 +185,16 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         menus.close('grid');
         if (!editor || !grid?.isConnected) return;
         clearBoxRef.current();
-        const after = cellOf(grid, editor.selection.getNode()); // depois da célula onde está o cursor, senão no fim
+        const node = editor.selection.getNode();
+        const after = cellOf(grid, node); // depois da célula onde está o cursor, senão no fim
         editBlocks(editor, () => {
+            if (kind === 'image') { // imagem: dentro da célula do cursor (coluna ou linha), no fim do parágrafo
+                const p = imageSlot(grid, node);
+                editor.focus();
+                editor.selection.select(p, true);
+                editor.selection.collapse(false);
+                return;
+            }
             const p = addGridCell(grid, kind, after);
             editor.focus();
             editor.selection.setCursorLocation(p, 0);
@@ -314,17 +322,29 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             });
             return;
         }
-        if (type === 'grid') { // caixa com grelha vazia: fica selecionada, o "+" interno acrescenta células
+        if (type === 'box') { // caixa com um parágrafo vazio: cursor lá dentro
             const parent = block.parentNode;
-            let box: HTMLElement | null = null;
             editBlocks(editor, () => {
                 const wrap = editor.dom.create('div', {}, '');
-                wrap.innerHTML = GRID_HTML;
-                box = wrap.firstElementChild as HTMLElement;
+                wrap.innerHTML = BOX_HTML;
+                const box = wrap.firstElementChild as HTMLElement;
                 parent.insertBefore(box, block.nextSibling);
                 editor.focus();
+                editor.selection.setCursorLocation(box.querySelector('p')!, 0);
             });
-            if (box) selectBoxRef.current(box);
+            return;
+        }
+        const gridCols = /^grid-([234])$/.exec(type);
+        if (gridCols) { // grelha com N colunas vazias: cursor na 1.ª
+            const parent = block.parentNode;
+            editBlocks(editor, () => {
+                const wrap = editor.dom.create('div', {}, '');
+                wrap.innerHTML = gridHtml(Number(gridCols[1]) as 2 | 3 | 4);
+                const grid = wrap.firstElementChild as HTMLElement;
+                parent.insertBefore(grid, block.nextSibling);
+                editor.focus();
+                editor.selection.setCursorLocation(grid.querySelector('p')!, 0);
+            });
             return;
         }
         if (type === 'chapterbreak') { // marcador+conteúdo próprios, ver comando mceChapterBreak
@@ -631,14 +651,16 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         const closeMenuIfOpen = () => { menus.close(); if (hrRef.current) { hrRef.current = null; setHrCtl(null); } };
         const onScroll = () => { closeMenuIfOpen(); updateGrip(); updateOverlays(); if (htmlEdit.isOpen()) htmlEdit.reposition(); };
         const evalOverlays = onScroll;
+        // Só scrolls que movem o editor: o capture também apanha o de um menu com scroll próprio (⋮ da grelha), que o fechava.
+        const onOuterScroll = (e: Event) => { if (!(e.target instanceof Node) || e.target.contains(editor.getContainer())) onScroll(); };
         editor.on('init', () => {
             editor.getWin().addEventListener('scroll', onScroll, { passive: true });
-            window.addEventListener('scroll', onScroll, true);
+            window.addEventListener('scroll', onOuterScroll, true);
             window.addEventListener('resize', evalOverlays);
         });
         editor.on('remove', () => {
             editor.getWin()?.removeEventListener('scroll', onScroll);
-            window.removeEventListener('scroll', onScroll, true);
+            window.removeEventListener('scroll', onOuterScroll, true);
             window.removeEventListener('resize', evalOverlays);
         });
     };

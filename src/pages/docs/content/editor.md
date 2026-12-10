@@ -140,7 +140,7 @@ O Documento Completo permite ver o livro todo seguido.
 Além dos estilos que já vêm com a aplicação, podes criar os teus, para usares sempre o mesmo aspeto:
 
 - **De parágrafo** (alinhamento, recuo, margens, tamanho, cor…);
-- **De caracteres** (para palavras ou frases, com separadores Formato, Aspeto, Sublinhado e Caixa);
+- **De caracteres** (para palavras ou frases, com separadores Formato, Aspeto, Sublinhado e Bordas);
 - **De caixa** (contorno, cantos, espaço interior e fundo).
 
 Cada estilo pode ser **criado, clonado, editado, renomeado e apagado** (menu «⋯»). Aparecem no menu de formatos e **vão para o EPUB**. Alterar um estilo muda todos os sítios onde ele é usado.

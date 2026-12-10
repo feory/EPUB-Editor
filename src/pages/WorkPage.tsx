@@ -223,7 +223,9 @@ export function WorkPage() {
 
   // Com o painel do bloco aberto, selecionar texto passa ao painel do texto. O contrário não: o painel do texto (Estilos de
   // Caracteres, aberto pela barra de estilos) também serve sem seleção — gere a lista de estilos.
-  const blockPanelOpen = sidebars.activePanel === 'box';
+  // Aberto no separador Caixa (botão Caixa / barra da caixa) fica: a seleção serve para pôr o bloco numa caixa.
+  const [blockTab, setBlockTab] = useState<{ tab: 'caixa'; n: number } | null>(null);
+  const blockPanelOpen = sidebars.activePanel === 'box' && blockTab?.tab !== 'caixa';
   useEffect(() => {
     if (blockPanelOpen && blockInfo.selection) openPanel('text');
   }, [blockPanelOpen, blockInfo, openPanel]);
@@ -331,7 +333,6 @@ export function WorkPage() {
   const [freeMode, setFreeMode] = useState(() => { try { return localStorage.getItem('pdf-free-mode') === '1'; } catch { return false; } });
   const toggleFreeMode = () => setFreeMode((on) => { const next = !on; try { localStorage.setItem('pdf-free-mode', next ? '1' : '0'); } catch { /* sem localStorage: só vale nesta sessão */ } return next; });
   // Separador pedido ao abrir o painel do bloco (o lápis da caixa pede o da Caixa); `n` muda a cada pedido e remonta o painel nesse separador.
-  const [blockTab, setBlockTab] = useState<{ tab: 'caixa'; n: number } | null>(null);
   const [pdfJump, setPdfJump] = useState<(PdfTarget & { n: number }) | null>(null);
   const handleGoToAiPdfPage = (page: PdfTarget) => {
     if (!sidebars.showPrintPdfSidebar) panels.open('printPdf');
@@ -589,7 +590,7 @@ export function WorkPage() {
                 onLinkIndiceEntry={work.handleLinkIndiceEntryManual}
                 getIndiceSubtitles={work.getIndiceSubtitles}
                 onAddComment={(anchorId) => { commentSync.startDraft(anchorId); panels.open('comments'); }}
-                onOpenPanel={(panel, tab) => { panels.open(panel); if (tab) setBlockTab((t) => ({ tab, n: (t?.n ?? 0) + 1 })); }}
+                onOpenPanel={(panel, tab) => { panels.open(panel); if (panel === 'box') setBlockTab((t) => (tab ? { tab, n: (t?.n ?? 0) + 1 } : null)); }}
                 textPanelOpen={sidebars.showTextSidebar}
                 onBlockChange={setBlockInfo}
                 onSelectedBlock={setSelectedBlock}
@@ -615,7 +616,10 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
-            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={panels.toggle} painter={{
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={(panel) => {
+              if (panel === 'box') setBlockTab((t) => ({ tab: 'caixa', n: (t?.n ?? 0) + 1 })); // abre no separador Caixa (fora de uma caixa mostra o bloco)
+              panels.toggle(panel);
+            }} painter={{
               on: !!formatPainter.painter, canLoad: formatPainter.canLoad, onToggle: formatPainter.toggle,
               label: formatPainter.label,
             }} />}

@@ -31,7 +31,7 @@ const ICONS: Record<string, React.ReactNode> = {
 };
 
 // Os controlos de formato e aspeto: servem a seleção do texto (escrevem no editor) e o editor de um estilo (escrevem num rascunho).
-const TABS = [['formato', 'Formato'], ['aspeto', 'Aspeto'], ['sublinhado', 'Sublinhado'], ['caixa', 'Caixa']] as const;
+const TABS = [['formato', 'Formato'], ['aspeto', 'Aspeto'], ['sublinhado', 'Sublinhado'], ['caixa', 'Bordas']] as const;
 
 const FormatFields: React.FC<{ value: SelectionInfo; onToggle: (format: string) => void; onChange: (patch: Partial<SelectionProps>) => void }> = ({ value, onToggle, onChange }) => {
     const [tab, setTab] = useState<(typeof TABS)[number][0]>('formato');

@@ -54,7 +54,10 @@ const OWN_STYLE: Partial<BoxProps> = { background: '', color: '', borderColor: '
 const BoxStyles: React.FC<{
     box: BoxProps; css: string; onChange: (patch: Partial<BoxProps>) => void; onStartEdit: (cls: string) => void;
     onCreate: (cls: string, body: string) => string | null; onDelete: (cls: string) => void;
-}> = ({ box, css, onChange, onStartEdit, onCreate, onDelete }) => {
+    canApply?: boolean; // false = sem caixa sob o cursor: os estilos só se criam/editam, não se aplicam
+    draftFields?: React.ReactNode; // aspeto do estilo novo, mostrado só enquanto se cria
+    onWrap?: (cls: string) => void; // sem caixa, com um bloco sob o cursor: clicar no estilo põe o bloco numa caixa com ele
+}> = ({ box, css, onChange, onStartEdit, onCreate, onDelete, canApply = true, draftFields, onWrap }) => {
     const [name, setName] = useState<string | null>(null); // a criar: nome em curso (null = não está a criar)
     const [error, setError] = useState('');
     const actions = useUserStyleActions(boxStyles, css, { create: onCreate, remove: onDelete });
@@ -62,10 +65,10 @@ const BoxStyles: React.FC<{
         const cls = boxStyles.classOf(name ?? '');
         if (!cls) return setError('Dá um nome ao estilo.');
         const body = boxToCss(box);
-        if (!body) return setError('A caixa não tem aspeto próprio para guardar.');
+        if (!body) return setError(canApply ? 'A caixa não tem aspeto próprio para guardar.' : 'Define pelo menos um aspeto.');
         const err = onCreate(cls, body);
         if (err) return setError(err);
-        onChange({ ...OWN_STYLE, classes: [...box.classes, cls] });
+        onChange(canApply ? { ...OWN_STYLE, classes: [...box.classes, cls] } : OWN_STYLE); // sem caixa: só limpa o rascunho
         setName(null); setError('');
     };
     const toggle = (cls: string, on: boolean) => onChange({ classes: on ? box.classes.filter((c) => c !== cls) : [...box.classes, cls] });
@@ -76,7 +79,9 @@ const BoxStyles: React.FC<{
                     const on = box.classes.includes(cls);
                     return (
                         <span key={cls} className={`relative inline-flex items-center h-8 rounded-full border text-xs transition-colors ${on ? 'bg-slate-700 border-slate-700 text-white' : 'border-border text-text-main hover:bg-slate-50'}`}>
-                            <button type="button" aria-pressed={on} onClick={() => toggle(cls, on)} className="h-full pl-3 pr-2 rounded-l-full">{boxStyles.label(cls)}</button>
+                            <button type="button" aria-pressed={on} disabled={!canApply && !onWrap} onClick={() => (canApply ? toggle(cls, on) : onWrap?.(cls))}
+                                title={canApply ? undefined : onWrap ? 'Pôr o bloco numa caixa com este estilo' : undefined}
+                                className="h-full pl-3 pr-2 rounded-l-full disabled:cursor-default">{boxStyles.label(cls)}</button>
                             {actions.menu(cls, on, () => onStartEdit(cls))}
                         </span>
                     );
@@ -97,6 +102,7 @@ const BoxStyles: React.FC<{
                     <button type="button" onClick={() => { setName(null); setError(''); }} title="Cancelar" aria-label="Cancelar" className="h-9 w-9 flex items-center justify-center rounded-lg border border-border text-slate-500 hover:text-rose-500"><X size={16} /></button>
                 </div>
             )}
+            {name !== null && draftFields}
             <div className="flex flex-wrap">{actions.notices}</div>
             {error && <div className="text-xs text-rose-600">{error}</div>}
         </Section>
@@ -131,7 +137,9 @@ const BoxStyleEditor: React.FC<{
 const BoxSection: React.FC<{
     box: BoxProps; css: string; onChange: (patch: Partial<BoxProps>) => void;
     styles: StyleSet;
-}> = ({ box, css, onChange, styles }) => {
+    standalone?: boolean; // sem caixa: `box` é o rascunho do aspeto de um estilo novo
+    onWrap?: (cls: string) => void;
+}> = ({ box, css, onChange, styles, standalone = false, onWrap }) => {
     const [editing, setEditing] = useState<string | null>(null);
     if (editing) {
         return <BoxStyleEditor key={editing} cls={editing} css={css} onCancel={() => setEditing(null)}
@@ -139,8 +147,9 @@ const BoxSection: React.FC<{
     }
     return (
         <>
-            <BoxStyles box={box} css={css} onChange={onChange} onStartEdit={setEditing} onCreate={styles.create} onDelete={styles.remove} />
-            <Section title="Caixa"><BoxFields box={box} onChange={onChange} /></Section>
+            <BoxStyles box={box} css={css} onChange={onChange} onStartEdit={setEditing} onCreate={styles.create} onDelete={styles.remove} canApply={!standalone} onWrap={onWrap}
+                draftFields={standalone && <BoxFields box={box} withVariant={false} onChange={onChange} />} />
+            {!standalone && <Section title="Caixa"><BoxFields box={box} onChange={onChange} /></Section>}
         </>
     );
 };
@@ -193,6 +202,8 @@ export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, info, cs
     const frame = useEditorFrame();
     const [tab, setTab] = useState<'bloco' | 'caixa'>(initialTab ?? 'bloco');
     const showBox = !!info.box && (tab === 'caixa' || !(info.text || info.image || info.grid)); // separador "Caixa" só existe dentro de uma caixa; caixa sozinha = só ele
+    const boxStylesOnly = tab === 'caixa' && !info.box; // aberto pelo botão Caixa fora de uma caixa: criar/editar estilos de caixa
+    const [boxDraft, setBoxDraft] = useState<BoxProps>(RESET);
     // Repor: tudo o que o painel mostra com valores próprios (os estilos do livro são do painel Estilos de Parágrafo).
     const canReset = !!(info.box || info.image || info.grid || info.text);
     const reset = () => {
@@ -211,7 +222,12 @@ export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, info, cs
                 <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all"><X size={16} /></button>
             </div>
         </div>
-        {!info.box && !info.text && !info.image && !info.grid ? (
+        {boxStylesOnly ? (
+            <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
+                <BoxSection box={boxDraft} css={css} onChange={(patch) => setBoxDraft((d) => ({ ...d, ...patch }))} styles={styles.box} standalone
+                    onWrap={(cls) => onEdit({ target: 'boxWrap', cls })} />{/* sem bloco sob o cursor/seleção não faz nada */}
+            </div>
+        ) : !info.box && !info.text && !info.image && !info.grid ? (
             <div className="flex-1 flex items-center justify-center px-10 text-center text-sm text-text-muted">
                 Põe o cursor num parágrafo, título ou caixa, ou seleciona uma imagem, para editar os seus atributos.
             </div>

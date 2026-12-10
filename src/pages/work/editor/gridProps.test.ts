@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { Window } from 'happy-dom';
-import { applyGridProps, readGridProps, EMPTY_GRID, addGridCell, cellOf, isGridEmpty, applyGridToCells, type GridDom } from './gridProps';
+import { applyGridProps, readGridProps, EMPTY_GRID, addGridCell, gridHtml, imageSlot, cellOf, isGridEmpty, applyGridToCells, type GridDom } from './gridProps';
 import { cleanEditorDOM } from '../../../utils/html-cleaner';
 
 const doc = new Window().document;
@@ -34,6 +34,50 @@ test('grelha nasce vazia; o + acrescenta coluna, texto ou imagem (parágrafo) no
     expect(Array.from(g.children).map((c) => c.nodeName + (c.className ? '.' + c.className : ''))).toEqual(['DIV.col', 'P', 'P']);
     expect(g.children[1]).toBe(p3);
     expect(g.children[2]).toBe(p2);
+});
+
+test('o + acrescenta uma linha: um parágrafo a toda a largura da grelha', () => {
+    const g = doc.createElement('div') as unknown as HTMLElement;
+    g.className = 'grid';
+    g.innerHTML = '<p>a</p><p>b</p>';
+    const p = addGridCell(g, 'row', null);
+    expect(g.lastElementChild).toBe(p);
+    expect(p.getAttribute('style')).toBe('grid-column: 1 / -1;');
+});
+
+test('gridHtml: grelha nova com N colunas vazias; proporção inline só fora das 2 (o CSS do livro já dá 1fr 1fr)', () => {
+    const g = doc.createElement('div') as unknown as HTMLElement;
+    g.innerHTML = gridHtml(3);
+    const grid = g.firstElementChild as HTMLElement;
+    expect(grid.className).toBe('grid');
+    expect(readGridProps(grid).ratio).toBe('1fr 1fr 1fr');
+    expect(Array.from(grid.children).map((c) => c.className)).toEqual(['col', 'col', 'col']);
+    g.innerHTML = gridHtml(2);
+    expect(g.firstElementChild!.getAttribute('style')).toBeNull();
+    expect(g.firstElementChild!.children.length).toBe(2);
+});
+
+test('o + acrescenta uma caixa como célula, com um parágrafo para escrever', () => {
+    const g = doc.createElement('div') as unknown as HTMLElement;
+    g.className = 'grid';
+    const p = addGridCell(g, 'box', null);
+    expect(g.innerHTML).toBe('<div class="box"><p><br data-mce-bogus="1"></p></div>');
+    expect(p.parentNode).toBe(g.firstElementChild);
+    expect(imageSlot(g, p)).toBe(p); // imagem na caixa: no parágrafo dela, não solta na caixa
+});
+
+test('imageSlot: a imagem entra na célula do cursor (coluna ou linha); fora de célula, numa nova no fim', () => {
+    const g = doc.createElement('div') as unknown as HTMLElement;
+    g.innerHTML = '<div class="col"><p id="a">texto</p><p id="z">fim</p></div><div class="col"><p id="e"><br></p></div><p id="r" style="grid-column: 1 / -1;">linha</p>';
+    const inCol = imageSlot(g, g.querySelector('#a')!);           // coluna com texto: parágrafo novo logo a seguir, na mesma coluna
+    expect(inCol.parentNode).toBe(g.children[0]);
+    expect(inCol.previousElementSibling?.id).toBe('a');
+    expect(imageSlot(g, g.querySelector('#e')!).id).toBe('e');      // parágrafo vazio da coluna: usa-o
+    expect(imageSlot(g, g.querySelector('#r')!).id).toBe('r');      // linha: dentro dela
+    const n = g.children.length;
+    const outside = imageSlot(g, g);                                // cursor na própria grelha: célula nova no fim
+    expect(g.children.length).toBe(n + 1);
+    expect(g.lastElementChild).toBe(outside);
 });
 
 test('cellOf devolve o filho direto da grelha que contém o nó; fora da grelha, null', () => {

@@ -141,3 +141,39 @@ test('apply format (conta-gotas): troca só os estilos geridos e substitui os va
     expect(p.style.getPropertyValue('color')).toBe('');
     expect(ed.transactions()).toBe(1);
 });
+
+test('boxWrap: põe o bloco do cursor numa caixa nova com o estilo, num só passo', () => {
+    const ed = fakeEditor('<p id="a">um</p><p id="b">dois</p>', (r) => r.querySelector('#b')!.firstChild!);
+    applyBlockEdit(ed, { target: 'boxWrap', cls: 'b-destaque' });
+    expect(ed.root.innerHTML).toBe('<p id="a">um</p><div class="box b-destaque"><p id="b">dois</p></div>');
+    expect(ed.transactions()).toBe(1);
+});
+
+test('boxWrap com vários blocos selecionados: todos numa só caixa, pela ordem', () => {
+    const ed = fakeEditor('<p id="a">um</p><h2 id="b">dois</h2><p id="c">três</p><p id="d">quatro</p>', (r) => r); // como no TinyMCE: o nó é o antepassado comum
+    ed.selectedBlocks = () => [ed.root.querySelector('#a')!, ed.root.querySelector('#b')!, ed.root.querySelector('#c')!] as HTMLElement[];
+    applyBlockEdit(ed, { target: 'boxWrap', cls: 'b-x' });
+    expect(ed.root.innerHTML).toBe('<div class="box b-x"><p id="a">um</p><h2 id="b">dois</h2><p id="c">três</p></div><p id="d">quatro</p>');
+    expect(ed.transactions()).toBe(1);
+});
+
+test('boxWrap numa imagem: a caixa leva só o parágrafo da imagem', () => {
+    const ed = fakeEditor('<p id="a"><img src="x.png"></p><p id="b">depois</p>', (r) => r.querySelector('img')!);
+    applyBlockEdit(ed, { target: 'boxWrap', cls: 'b-x' });
+    expect(ed.root.innerHTML).toBe('<div class="box b-x"><p id="a"><img src="x.png"></p></div><p id="b">depois</p>');
+});
+
+test('box: tirar o último estilo de caixa desagrupa (sem aspeto próprio); com outro estilo ou aspeto próprio, a caixa fica', () => {
+    const ed = fakeEditor('<div class="box b-x"><p id="a">um</p><p>dois</p></div>', (r) => r.querySelector('#a')!.firstChild!);
+    applyBlockEdit(ed, { target: 'box', patch: { classes: [] } });
+    expect(ed.root.innerHTML).toBe('<p id="a">um</p><p>dois</p>');
+    expect(ed.transactions()).toBe(1);
+
+    const two = fakeEditor('<div class="box b-x b-y"><p id="a">um</p></div>', (r) => r.querySelector('#a')!.firstChild!);
+    applyBlockEdit(two, { target: 'box', patch: { classes: ['b-y'] } });
+    expect(two.root.innerHTML).toBe('<div class="box b-y"><p id="a">um</p></div>');
+
+    const own = fakeEditor('<div class="box b-x" style="background-color: #eee;"><p id="a">um</p></div>', (r) => r.querySelector('#a')!.firstChild!);
+    applyBlockEdit(own, { target: 'box', patch: { classes: [] } });
+    expect(own.root.querySelector('.box')).not.toBeNull(); // o aspeto próprio perdia-se ao desagrupar
+});

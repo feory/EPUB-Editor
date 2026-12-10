@@ -83,9 +83,18 @@ export const LenInput: React.FC<{ value: Len | null; placeholder?: Len | null; m
 };
 
 // Menu "⋯" de um estilo: clonar, editar, apagar. Fecha com clique fora ou Esc.
+const MENU_W = 144; // w-36
+
 export const StyleMenu: React.FC<{ label: string; onClone: () => void; onEdit: () => void; onDelete: () => void; light: boolean }> = ({ label, onClone, onEdit, onDelete, light }) => {
     const [open, setOpen] = useState(false);
+    const [toRight, setToRight] = useState(false); // sem espaço à esquerda (chip junto à margem do painel): abre para a direita
     const ref = useRef<HTMLSpanElement>(null);
+    const toggle = () => {
+        const r = ref.current?.getBoundingClientRect();
+        const panel = ref.current?.closest('aside')?.getBoundingClientRect();
+        setToRight(!!r && !!panel && r.right - MENU_W < panel.left + 8);
+        setOpen(!open);
+    };
     useEffect(() => {
         if (!open) return;
         const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
@@ -100,10 +109,10 @@ export const StyleMenu: React.FC<{ label: string; onClone: () => void; onEdit: (
     );
     return (
         <span ref={ref} className="relative h-full flex">
-            <button type="button" title="Mais opções" aria-label={`Mais opções de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}
+            <button type="button" title="Mais opções" aria-label={`Mais opções de ${label}`} aria-haspopup="menu" aria-expanded={open} onClick={toggle}
                 className={`h-full pr-2.5 pl-0.5 rounded-r-full ${light ? 'opacity-80' : 'opacity-50'} hover:opacity-100`}><MoreHorizontal size={14} /></button>
             {open && (
-                <div role="menu" className="absolute right-0 top-full mt-1 z-20 w-36 rounded-lg border border-border bg-white shadow-md py-1 text-text-main">
+                <div role="menu" className={`absolute ${toRight ? 'left-0' : 'right-0'} top-full mt-1 z-20 w-36 rounded-lg border border-border bg-white shadow-md py-1 text-text-main`}>
                     {item('Clonar', <Copy size={12} />, onClone)}
                     {item('Editar', <Pencil size={12} />, onEdit)}
                     {item('Apagar', <Trash2 size={12} />, onDelete, true)}
