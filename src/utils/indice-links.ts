@@ -103,17 +103,18 @@ export function listParagraphStyles(rawParts: string[]): { cls: string; count: n
 }
 
 function findSubHeading(partContent: string, lineNorm: string, used: Set<number>, styles: readonly string[]): { start: number; end: number; headingNorm: string } | null {
-    const re = styleParagraphRe(styles);
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(partContent)) !== null) {
-        if (used.has(m.index)) continue;
-        const headingNorm = normalizeText(flattenHeadingText(m[1]));
+    const skip = headingPrefixLength(partContent); // o título do próprio capítulo não é subtítulo dele
+    const headings = [...partContent.matchAll(/<(h[123])\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => ({ m, inner: m[2] }));
+    const styled = [...partContent.matchAll(styleParagraphRe(styles))].map(m => ({ m, inner: m[1] }));
+    for (const { m, inner } of [...headings, ...styled].sort((a, b) => a.m.index - b.m.index)) {
+        if (m.index < skip || used.has(m.index)) continue;
+        const headingNorm = normalizeText(flattenHeadingText(inner));
         if (titlesMatch(lineNorm, headingNorm)) return { start: m.index, end: m.index + m[0].length, headingNorm };
     }
     return null;
 }
 
-// Subtítulos de UM capítulo, por ordem física: h2/h3 e pseudo-headings (p-bold/…), exceto o
+// Subtítulos de UM capítulo, por ordem física: h1/h2/h3 e pseudo-headings (p-bold/…), exceto o
 // heading do próprio capítulo (logo a seguir ao marcador). `end` = onde a âncora entra, logo
 // depois do bloco (mesma posição que o automático em lote usa, ver linkIndiceEntries).
 // Âncoras manuais (span.manual-anchor, inseridas no cursor — ver mceInsertAnchor em setup.ts) entram
@@ -121,7 +122,7 @@ function findSubHeading(partContent: string, lineNorm: string, used: Set<number>
 // dos subtítulos porque podem estar DENTRO de um (h2, p-bold) — uma só regex engoliria o span.
 function findSubtitles(part: string): { text: string; end: number; id?: string }[] {
     const skip = headingPrefixLength(part);
-    const re = /<(h[23])\b[^>]*>([\s\S]*?)<\/\1>|<p\b[^>]*\bclass="[^"]*\b(?:p-bold|p-italic|p-bold-italic|p-uppercase)\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi;
+    const re = /<(h[123])\b[^>]*>([\s\S]*?)<\/\1>|<p\b[^>]*\bclass="[^"]*\b(?:p-bold|p-italic|p-bold-italic|p-uppercase)\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi;
     const found: { text: string; end: number; at: number; id?: string }[] = [];
     let m: RegExpExecArray | null;
     while ((m = re.exec(part)) !== null) {

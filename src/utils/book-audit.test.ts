@@ -18,7 +18,7 @@ test('o nível continua entre capítulos (h2 de um capítulo e h4 do seguinte)',
 
 test('style inline isolado: só se os dois vizinhos não o têm', () => {
     const odd = '<p>a</p><p style="margin-left: 2em;">b</p><p>c</p>';
-    expect(auditBook([chapter('Um', odd)]).inlineStyleOutliers).toEqual([{ chapter: 0, index: 3, text: 'b', style: 'margin-left: 2em;' }]);
+    expect(auditBook([chapter('Um', odd)]).inlineStyleOutliers).toEqual([{ chapter: 0, index: 3, link: '[[cap:0,bloco:3]]', text: 'b', style: 'margin-left: 2em;' }]);
     expect(auditBook([chapter('Um', '<p style="x:1">a</p><p style="x:1">b</p><p>c</p>')]).inlineStyleOutliers).toEqual([]); // sequência, não isolado
     expect(auditBook([chapter('Um', '<p>a</p><p style="x:1">b</p>')]).inlineStyleOutliers).toEqual([]); // sem vizinho seguinte
 });

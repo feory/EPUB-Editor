@@ -201,6 +201,11 @@ body {
 .tox .tox-editor-header::after {
   content: ""; grid-column: 1 / -1; height: 20px; margin-bottom: -20px; /* o header é um grid */
 }
+/* Aloquete (modo livre) só faz sentido com o PDF aberto (classe `pdf-open`, editor/setup.ts). */
+html:not(.pdf-open) .tox [data-mce-name="freemode"] {
+  display: none !important;
+}
+
 .toolbar-pinned .tox .tox-editor-header,
 .tox .tox-editor-header:hover,
 .tox .tox-editor-header:focus-within,

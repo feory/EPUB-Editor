@@ -28,6 +28,7 @@ export function tinymceEditorLike(editor: TinyMCEEditor): EditorLike {
         removeClass: (el, cls) => editor.dom.removeClass(el, cls),
         transact: (mutate) => editBlocks(editor, mutate),
         formatBlock: (tag) => editor.execCommand('FormatBlock', false, tag),
+        command: (name, arg) => { editor.execCommand(name, false, arg); editor.nodeChanged(); },
         applyFormat: (format) => editor.formatter.apply(format),
         selectedText: () => (editor.selection.isCollapsed() ? null : { read: readInline, formats: () => [...INLINE_FORMATS.map(([f]) => f as string), ...registeredCharStyles(editor)].filter((f) => editor.formatter.match(f)) }),
         toggleInline: (format) => {

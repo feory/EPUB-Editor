@@ -4,6 +4,7 @@ import { PanelResizeHandle } from './PanelResizeHandle';
 import { Row, Select, Section, Color, Num } from './panelFields';
 import { TextFields } from './textFields';
 import { useUserStyleActions } from './userStyleActions';
+import { TableSection } from './TableSection';
 import { BOX_VARIANTS, boxToCss, cssToBox, type BoxProps, type BoxBorderStyle } from '../editor/boxProps';
 import { boxStyles } from '../../../utils/user-styles';
 import type { StyleCatalogue, StyleSet } from '../hooks/useStyleCatalogue';
@@ -16,6 +17,7 @@ import { IMAGE_ALIGNS, EMPTY_IMAGE, type ImageProps } from '../editor/imageProps
 
 interface BlockSidebarProps {
     initialTab?: 'bloco' | 'caixa';                   // separador com que abre (só conta dentro de uma caixa; o pai remonta o painel a cada pedido)
+    tableOnly?: boolean;                              // painel "Tabela" (botão próprio na barra lateral): só a tabela sob o cursor
     info: BlockInfo;                                  // caixa / bloco de texto sob o cursor
     css: string;                                      // CSS atual do livro (estilos de caixa, valores herdados)
     onEdit: (edit: BlockEdit) => void;                                     // edita o que está sob o cursor
@@ -198,14 +200,21 @@ const GridSection: React.FC<{
     </Section>
 );
 
-export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, info, css, onEdit, styles, onClose, width, onResize }) => {
+export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, tableOnly = false, info, css, onEdit, styles, onClose, width, onResize }) => {
     const frame = useEditorFrame();
-    const [tab, setTab] = useState<'bloco' | 'caixa'>(initialTab ?? 'bloco');
-    const showBox = !!info.box && (tab === 'caixa' || !(info.text || info.image || info.grid)); // separador "Caixa" só existe dentro de uma caixa; caixa sozinha = só ele
-    const boxStylesOnly = tab === 'caixa' && !info.box; // aberto pelo botão Caixa fora de uma caixa: criar/editar estilos de caixa
+    const [tab, setTab] = useState<'bloco' | 'caixa' | 'tabela'>(initialTab ?? 'bloco');
+    // Separadores: só os que há sob o cursor; o pedido que não existe cai no primeiro.
+    const tabs = ([
+        ['bloco', 'Bloco', !tableOnly && !!(info.text || info.image || info.grid)],
+        ['caixa', 'Caixa', !tableOnly && !!info.box],
+        ['tabela', 'Tabela', tableOnly && !!info.table],
+    ] as const).filter(([, , has]) => has);
+    const shownTab = tabs.some(([k]) => k === tab) ? tab : tabs[0]?.[0];
+    const showBox = shownTab === 'caixa';
+    const boxStylesOnly = !tableOnly && tab === 'caixa' && !info.box; // aberto pelo botão Caixa fora de uma caixa: criar/editar estilos de caixa
     const [boxDraft, setBoxDraft] = useState<BoxProps>(RESET);
     // Repor: tudo o que o painel mostra com valores próprios (os estilos do livro são do painel Estilos de Parágrafo).
-    const canReset = !!(info.box || info.image || info.grid || info.text);
+    const canReset = !tableOnly && !!(info.box || info.image || info.grid || info.text); // a tabela tem o seu Repor
     const reset = () => {
         if (info.image) onEdit({ target: 'image', patch: { ...EMPTY_IMAGE, align: info.image.align, alt: info.image.alt } });
         if (info.text) onEdit({ target: 'text', patch: EMPTY_TEXT });
@@ -216,7 +225,7 @@ export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, info, cs
     <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
         <PanelResizeHandle width={width} onResize={onResize} />
         <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
-            <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Edição do Bloco</h3>
+            <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">{tableOnly ? 'Tabela' : 'Edição do Bloco'}</h3>
             <div className="flex items-center gap-1">
                 {canReset && <button onClick={reset} title="Repor" aria-label="Repor" className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-text-main transition-all"><RotateCcw size={16} /></button>}
                 <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"><X size={16} /></button>
@@ -227,28 +236,29 @@ export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, info, cs
                 <BoxSection box={boxDraft} css={css} onChange={(patch) => setBoxDraft((d) => ({ ...d, ...patch }))} styles={styles.box} standalone
                     onWrap={(cls) => onEdit({ target: 'boxWrap', cls })} />{/* sem bloco sob o cursor/seleção não faz nada */}
             </div>
-        ) : !info.box && !info.text && !info.image && !info.grid ? (
+        ) : !tabs.length ? (
             <div className="flex-1 flex items-center justify-center px-10 text-center text-sm text-text-muted">
-                Põe o cursor num parágrafo, título ou caixa, ou seleciona uma imagem, para editar os seus atributos.
+                {tableOnly ? 'Põe o cursor numa tabela para a editar.' : 'Põe o cursor num parágrafo, título ou caixa, ou seleciona uma imagem, para editar os seus atributos.'}
             </div>
         ) : (
             <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
-                {info.box && (info.text || info.image || info.grid) && (
+                {tabs.length > 1 && (
                     <div className="flex rounded-lg border border-border p-0.5 bg-slate-50" role="tablist">
-                        {([['bloco', 'Bloco'], ['caixa', 'Caixa']] as const).map(([k, label]) => (
-                            <button key={k} type="button" role="tab" aria-selected={showBox === (k === 'caixa')} onClick={() => setTab(k)}
-                                className={`flex-1 px-2 py-1.5 rounded-md text-xs font-bold transition-colors ${showBox === (k === 'caixa') ? 'bg-white shadow-sm text-slate-800' : 'text-text-muted hover:text-slate-700'}`}>{label}</button>
+                        {tabs.map(([k, label]) => (
+                            <button key={k} type="button" role="tab" aria-selected={shownTab === k} onClick={() => setTab(k)}
+                                className={`flex-1 px-2 py-1.5 rounded-md text-xs font-bold transition-colors ${shownTab === k ? 'bg-white shadow-sm text-slate-800' : 'text-text-muted hover:text-slate-700'}`}>{label}</button>
                         ))}
                     </div>
                 )}
-                {!showBox && info.image && <ImageSection image={info.image} onChange={(patch) => onEdit({ target: 'image', patch })} />}
-                {!showBox && info.text && (
+                {shownTab === 'tabela' && info.table && <TableSection table={info.table} onEdit={onEdit} />}
+                {shownTab === 'bloco' && info.image && <ImageSection image={info.image} onChange={(patch) => onEdit({ target: 'image', patch })} />}
+                {shownTab === 'bloco' && info.text && (
                     <Section>
                         <TextFields value={info.text.inline} defaults={textDefaults(css, info.text.tag)} onChange={(patch) => onEdit({ target: 'text', patch })}
                             classes={info.text.classes} onToggleClass={(cls, on) => onEdit({ target: 'class', cls, on })} />
                     </Section>
                 )}
-                {!showBox && info.grid && <GridSection grid={info.grid} onChange={(patch) => onEdit({ target: 'grid', patch })} onApplyToCells={() => onEdit({ target: 'gridCells' })} />}
+                {shownTab === 'bloco' && info.grid && <GridSection grid={info.grid} onChange={(patch) => onEdit({ target: 'grid', patch })} onApplyToCells={() => onEdit({ target: 'gridCells' })} />}
                 {showBox && info.box && <BoxSection box={info.box} css={css} onChange={(patch) => onEdit({ target: 'box', patch })} styles={styles.box} />}
             </div>
         )}

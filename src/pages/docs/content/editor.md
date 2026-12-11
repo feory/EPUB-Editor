@@ -108,6 +108,7 @@ Negrito, itálico, sublinhado, desfazer/refazer, alinhamento (esquerda, centro, 
 - **Editar HTML do bloco**: para quem sabe, abre o código só desse parágrafo.
 - **Selecionar texto** abre uma barra de formatação rápida junto à seleção.
 - **Tabelas e grelhas**: formatação do contorno, cantos e fundo, aplicável a todas as células de uma vez.
+- **Editar tabela** (botão de tabela no mini-menu ou botão direito): cores, contorno, tamanhos e alinhamento por célula, linha, coluna ou tabela; inserir, unir e eliminar.
 
 ### Painéis de edição fina
 

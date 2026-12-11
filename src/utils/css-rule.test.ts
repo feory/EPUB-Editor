@@ -54,3 +54,10 @@ test('previewStyle: só as propriedades que se leem num nome, sem !important', (
     expect(previewStyle(css, '.p-quote')).toEqual({ fontStyle: 'italic', color: '#333' });
     expect(previewStyle(css, '.nada')).toEqual({});
 });
+
+test('previewStyle: cor quase branca fica de fora (o nome não se lia na lista)', () => {
+    for (const color of ['white', '#fff', '#FFFFFF', 'rgb(255, 255, 255)', '#eeeeee !important']) {
+        expect(previewStyle(`.c-b { color: ${color}; font-weight: bold; }`, '.c-b')).toEqual({ fontWeight: 'bold' });
+    }
+    expect(previewStyle('.c-v { color: #c00; }', '.c-v')).toEqual({ color: '#c00' });
+});

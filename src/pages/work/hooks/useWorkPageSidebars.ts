@@ -3,7 +3,7 @@ import { useState, useCallback } from 'react';
 /** Largura a partir da qual cabem a Estrutura, o editor e um painel lateral ao mesmo tempo. */
 const WIDE_SCREEN_PX = 1920;
 
-export type Panel = 'grammar' | 'validation' | 'imageGallery' | 'printPdf' | 'comments' | 'box' | 'text' | 'paragraph';
+export type Panel = 'grammar' | 'validation' | 'imageGallery' | 'printPdf' | 'comments' | 'box' | 'table' | 'text' | 'paragraph';
 
 // Um único painel lateral aberto de cada vez — activePanel substitui 5 booleans paralelos
 // que tinham de ser mantidos mutuamente exclusivos à mão em openPanel/closeAllPanels/togglePanel.
@@ -27,6 +27,7 @@ export function useWorkPageSidebars() {
         showPrintPdfSidebar: activePanel === 'printPdf',
         showCommentsSidebar: activePanel === 'comments',
         showBoxSidebar: activePanel === 'box',
+        showTableSidebar: activePanel === 'table',
         showTextSidebar: activePanel === 'text',
         showParagraphSidebar: activePanel === 'paragraph',
         openPanel, closeAllPanels, togglePanel,

@@ -423,3 +423,15 @@ test('linkIndiceEntries: capítulo com o marcador de página antes do título, o
     expect(r.linked).toBe(3);
     expect(r.parts[1]).toContain('</h1><p class="chapter-anchor" id="idx-anchor-1"></p>'); // âncora depois do último título
 });
+
+test('subtítulos em h1/h2/h3: ligam no lote (sem estilos escolhidos) e aparecem no "Ligar a…"; o título do próprio capítulo não', () => {
+    const parts = [
+        toc('<p>Capítulo A . . . 1</p><p>Primeira secção . . . 2</p><p>Segunda secção . . . 3</p>'),
+        chapter('1', 'Capítulo A', '<p>texto</p><h1>Primeira secção</h1><p>texto</p><h2>Segunda secção</h2>'),
+    ];
+    const { parts: out, linked } = linkIndiceEntries(parts, []);
+    expect(linked).toBe(3);
+    expect(out[1]).toContain('<h1>Primeira secção</h1><p class="chapter-anchor"');
+    expect(out[1]).toContain('<h2>Segunda secção</h2><p class="chapter-anchor"');
+    expect(listSubtitles(parts).filter(s => s.chapterIndex === 1).map(s => s.text)).toEqual(['Primeira secção', 'Segunda secção']);
+});

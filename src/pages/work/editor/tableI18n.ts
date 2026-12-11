@@ -1,0 +1,21 @@
+// Textos das janelas e menus de tabela do TinyMCE (o editor corre em 'en': só estes são traduzidos).
+export const TABLE_I18N: Record<string, string> = {
+    'Advanced': 'Avançado', 'Alignment': 'Alinhamento', 'Background color': 'Cor de fundo', 'Body': 'Corpo', 'Border color': 'Cor do contorno',
+    'Border style': 'Estilo do contorno', 'Border width': 'Espessura do contorno', 'Bottom': 'Fundo', 'Cancel': 'Cancelar', 'Caption': 'Legenda',
+    'Cell padding': 'Espaço interior', 'Cell properties': 'Propriedades da célula', 'Cell Properties': 'Propriedades da célula',
+    'Cell spacing': 'Espaço entre células', 'Cell styles': 'Estilos de célula', 'Cell type': 'Tipo de célula', 'Cell': 'Célula', 'Center': 'Centro',
+    'Class': 'Classe', 'Cols': 'Colunas', 'Column group': 'Grupo de colunas', 'Column header': 'Cabeçalho de coluna', 'Column': 'Coluna',
+    'Copy column': 'Copiar coluna', 'Copy row': 'Copiar linha', 'Cut column': 'Cortar coluna', 'Cut row': 'Cortar linha',
+    'Delete column': 'Eliminar coluna', 'Delete row': 'Eliminar linha', 'Delete table': 'Eliminar tabela', 'Footer': 'Rodapé', 'General': 'Geral',
+    'Header cell': 'Célula de cabeçalho', 'Header': 'Cabeçalho', 'Height': 'Altura', 'Horizontal align': 'Alinhamento horizontal',
+    'Insert column after': 'Inserir coluna depois', 'Insert column before': 'Inserir coluna antes', 'Insert row after': 'Inserir linha abaixo',
+    'Insert row before': 'Inserir linha acima', 'Insert table': 'Inserir tabela', 'Left': 'Esquerda', 'Merge cells': 'Unir células', 'Middle': 'Meio',
+    'None': 'Nenhum', 'Paste column after': 'Colar coluna depois', 'Paste column before': 'Colar coluna antes', 'Paste row after': 'Colar linha abaixo',
+    'Paste row before': 'Colar linha acima', 'Right': 'Direita', 'Row group': 'Grupo de linhas', 'Row header': 'Cabeçalho de linha',
+    'Row properties': 'Propriedades da linha', 'Row Properties': 'Propriedades da linha', 'Row type': 'Tipo de linha', 'Row': 'Linha', 'Rows': 'Linhas',
+    'Save': 'Guardar', 'Scope': 'Âmbito', 'Select...': 'Escolher…', 'Show caption': 'Mostrar legenda', 'Split cell': 'Dividir célula',
+    'Table caption': 'Legenda da tabela', 'Table properties': 'Propriedades da tabela', 'Table Properties': 'Propriedades da tabela',
+    'Table styles': 'Estilos de tabela', 'Table': 'Tabela', 'Top': 'Topo', 'Vertical align': 'Alinhamento vertical', 'Width': 'Largura',
+    'Solid': 'Sólido', 'Dotted': 'Pontilhado', 'Dashed': 'Tracejado', 'Double': 'Duplo', 'Groove': 'Ranhura', 'Ridge': 'Saliência', 'Inset': 'Rebaixado',
+    'Outset': 'Elevado', 'Hidden': 'Escondido',
+};

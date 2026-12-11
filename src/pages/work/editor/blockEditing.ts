@@ -7,6 +7,7 @@ import { textPropsFrom, applyTextProps, type TextProps, type TextBlockInfo } fro
 import { readImageProps, applyImageProps, type ImageProps } from './imageProps';
 import { readGridProps, applyGridProps, applyGridToCells, type GridProps } from './gridProps';
 import { readSelectionProps, selectionPatchOps, type SelectionProps, type SelectionInfo } from './selectionProps';
+import { readTableInfo, applyTableProps, type TableInfo, type TableProps, type TableScope } from './tableProps';
 import { BLOCK_STYLE_OPTIONS } from './config';
 import { isBreakClass } from '../../../utils/chapter-filler';
 import { groupInBox, blockOf, ungroup } from './blockMenu';
@@ -20,6 +21,7 @@ export interface BlockInfo {
     text: TextBlockInfo | null;
     image: ImageProps | null;       // imagem selecionada
     grid: GridProps | null;   // bloco .grid à volta do cursor
+    table?: TableInfo | null; // célula/tabela sob o cursor
     selection: SelectionInfo | null; // caracteres selecionados num bloco de texto (null com o cursor recolhido)
 }
 
@@ -32,6 +34,8 @@ export type BlockEdit =
     | { target: 'image'; patch: Partial<ImageProps> }
     | { target: 'grid'; patch: Partial<GridProps> }
     | { target: 'gridCells' }                          // copia contorno/fundo da grelha às suas células
+    | { target: 'table'; scope: TableScope; patch: Partial<TableProps> }
+    | { target: 'tableCmd'; cmd: string; arg?: unknown } // linhas, colunas, unir… (comandos mceTable* do TinyMCE)
     | { target: 'class'; cls: string; on: boolean }   // liga/desliga UM estilo de parágrafo (combinável com outros)
     | { target: 'format'; classes: string[]; managed: string[]; inline: TextProps } // conta-gotas: estilos (de `managed`) + valores próprios de outro bloco
     | { target: 'style'; format: string };            // troca o estilo (Título 1-3, Padrão, Citação…)
@@ -53,6 +57,8 @@ export interface EditorLike {
     /** Um passo de undo + reavaliação do cursor (painel, mini-menu). */
     transact(mutate: () => void): void;
     formatBlock(tag: string): void;
+    /** Comando do editor que já faz o seu próprio passo de undo. */
+    command?(name: string, arg?: unknown): void;
     applyFormat(format: string): void;
     /** Há texto selecionado (não só cursor)? `read` lê um valor CSS inline dos spans que o rodeiam (não do bloco). */
     selectedText?(): { read(cssName: string): string; formats(): string[] } | null;
@@ -80,6 +86,7 @@ export function inspectBlock(ed: EditorLike): BlockInfo {
     return {
         box: box ? readBoxProps(box) : null,
         grid: grid ? readGridProps(grid) : null,
+        table: ((cell) => (cell ? readTableInfo(cell) : null))(ed.closest(node, 'td,th')),
         image: isImage ? readImageProps(node as HTMLElement) : null,
         selection: hasText && !isImage && ed.selectedText ? ((sel) => (sel ? { ...readSelectionProps(sel.read), formats: sel.formats() } : null))(ed.selectedText()) : null,
         text: isText ? {
@@ -129,6 +136,14 @@ export function applyBlockEdit(ed: EditorLike, edit: BlockEdit): void {
             if (grid) ed.transact(() => applyGridToCells(ed, grid));
             return;
         }
+        case 'table': {
+            const cell = ed.closest(node, 'td,th');
+            if (cell) ed.transact(() => applyTableProps(ed, cell, edit.scope, edit.patch));
+            return;
+        }
+        case 'tableCmd':
+            ed.command?.(edit.cmd, edit.arg);
+            return;
         case 'image':
             if (node.nodeName === 'IMG') ed.transact(() => applyImageProps(ed, node as HTMLElement, edit.patch));
             return;

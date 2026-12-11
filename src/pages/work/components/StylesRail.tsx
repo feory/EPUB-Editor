@@ -1,8 +1,8 @@
 import React from 'react';
-import { Pilcrow, Type, Square, Pipette, Images, Save, MessageSquare, Eye } from 'lucide-react';
+import { Pilcrow, Type, Square, Pipette, Images, Save, MessageSquare, Eye, Table } from 'lucide-react';
 import { placeLabel } from '../../../../shared/app-places.js';
 
-type RailPanel = 'paragraph' | 'text' | 'box' | 'imageGallery' | 'comments';
+type RailPanel = 'paragraph' | 'text' | 'box' | 'table' | 'imageGallery' | 'comments';
 
 const BUTTONS: Array<[RailPanel, string, React.ReactNode]> = [
     ['imageGallery', 'Galeria de Imagens', <Images size={18} />],
@@ -10,6 +10,7 @@ const BUTTONS: Array<[RailPanel, string, React.ReactNode]> = [
     ['paragraph', 'Estilos de Parágrafo', <Pilcrow size={18} />],
     ['text', 'Estilos de Caracteres', <Type size={18} />],
     ['box', 'Caixa', <Square size={18} />],
+    ['table', 'Tabela', <Table size={18} />],
 ];
 
 // Barra de ícones sempre visível entre o editor e os painéis (como a coluna de painéis do InDesign): abre/fecha os painéis

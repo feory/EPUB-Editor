@@ -94,7 +94,7 @@ export function WorkPage() {
   const { setCustomCss, getCurrentCss } = useStyles();
   const editorRef = useRef<WorkEditorRef>(null);
   const [selectedBlock, setSelectedBlock] = useState<SelectedBlocks | null>(null); // para o assistente de IA ("só estes blocos")
-  const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, selection: null });
+  const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, table: null, selection: null });
   const work = useEbookWork(isbn, editorRef);
   const { user } = useAuth();
   const comments = useComments(isbn);
@@ -230,7 +230,7 @@ export function WorkPage() {
   // Caracteres, aberto pela barra de estilos) também serve sem seleção — gere a lista de estilos.
   // Aberto no separador Caixa (botão Caixa / barra da caixa) fica: a seleção serve para pôr o bloco numa caixa.
   const [blockTab, setBlockTab] = useState<{ tab: 'caixa'; n: number } | null>(null);
-  const blockPanelOpen = sidebars.activePanel === 'box' && blockTab?.tab !== 'caixa';
+  const blockPanelOpen = sidebars.activePanel === 'box' && !blockTab?.tab;
   useEffect(() => {
     if (blockPanelOpen && blockInfo.selection) openPanel('text');
   }, [blockPanelOpen, blockInfo, openPanel]);
@@ -690,6 +690,18 @@ export function WorkPage() {
         <BlockSidebar
           key={blockTab?.n ?? 0}
           initialTab={blockTab?.tab}
+          info={blockInfo}
+          css={getCurrentCss()}
+          onEdit={(edit) => editorRef.current?.editBlock(edit)}
+          styles={styles}
+          onClose={panels.close}
+          {...panels.frame}
+        />
+      )}
+
+      {sidebars.showTableSidebar && (
+        <BlockSidebar
+          tableOnly
           info={blockInfo}
           css={getCurrentCss()}
           onEdit={(edit) => editorRef.current?.editBlock(edit)}

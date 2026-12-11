@@ -29,7 +29,7 @@ import type { SelectedBlocks } from '../ai/aiSelection';
 export const TOGGLE_BUTTONS = {
     pdfview: { icon: 'document-properties', tooltip: 'Ver PDF' },
     // Modo livre: o PDF e o editor deixam de se acompanhar (scroll de um não move o outro).
-    freemode: { icon: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)' },
+    freemode: { icon: 'lock', iconOn: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)' },
     focusmode: { icon: 'fullscreen', tooltip: 'Modo Foco' },
 } as const;
 export type ToggleName = keyof typeof TOGGLE_BUTTONS;
@@ -56,7 +56,7 @@ interface SetupDeps {
     openIndiceLinkPanel: (pIndex: number, currentTarget: string) => void; // '' = entrada sem ligação
     onCropImage: (imageId: string) => void;
     onAddComment?: (anchorId: string) => void;
-    openPanel: (panel: 'box' | 'text', tab?: 'caixa') => void;   // painel lateral de edição: 'box' = bloco, 'text' = texto selecionado
+    openPanel: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => void;   // painel lateral de edição: 'box' = bloco, 'text' = texto selecionado
     openImageInsert: () => void; // diálogo próprio de inserir imagem (endereço, upload, galeria)
     // Props que mudam a cada render, lidas por ref: setup() só corre 1x no mount, uma prop direta ficava presa à
     // closure desse 1.º render (livro ainda vazio nessa altura) e nunca via as edições seguintes.
@@ -554,7 +554,7 @@ export function createEditorSetup(deps: SetupDeps) {
             tooltip: 'Editar HTML',
             onAction: () => {
                 const node = editor.selection.getNode();
-                const block = (blockOf(node) || editor.dom.getParent(node, 'li')) as HTMLElement | null; // blockOf não inclui <li>
+                const block = (blockOf(node) || editor.dom.getParent(node, 'li,table')) as HTMLElement | null; // blockOf não inclui <li> nem a tabela (barra da tabela)
                 if (!block) return;
                 const body = editor.getBody();
                 let top = block;
@@ -642,7 +642,7 @@ export function createEditorSetup(deps: SetupDeps) {
             onAction: () => openPanel('box'),
         });
         const PARA_ITEMS = 'psmorepara pscombopara blockalignmenu psindent pstop psquote psuppercase idxlinktarget edithtml';
-        const paraToolbar = (inBox: boolean) => ({
+        const paraToolbar = (inBox: boolean, inTable: boolean) => ({
             // Só com o cursor colapsado — em seleção de texto mostra-se o bubble, não o mini-menu.
             // Também em <li> (blockOf não inclui 'li' — usado pelo sistema de pega/+ que não se
             // estende a listas; aqui só precisamos do mini-menu de estilos, por isso getParent
@@ -650,24 +650,53 @@ export function createEditorSetup(deps: SetupDeps) {
             predicate: (node: Node) => {
                 const block = blockOf(node) || editor.dom.getParent(node, 'li');
                 return !!block && (block.nodeName === 'P' || block.nodeName === 'LI') && !isBreakClass(block.className) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
-                    && !!editor.dom.getParent(node, '.box') === inBox;
+                    && !!editor.dom.getParent(node, '.box') === inBox && !!editor.dom.getParent(node, 'td,th') === inTable;
             },
             position: 'node' as const,
             scope: 'node' as const,
-            items: inBox ? `${PARA_ITEMS} editbox` : PARA_ITEMS,
+            items: [PARA_ITEMS, inBox && 'editbox', inTable && 'edittable'].filter(Boolean).join(' '),
         });
-        editor.ui.registry.addContextToolbar('parastyles', paraToolbar(false));
-        editor.ui.registry.addContextToolbar('boxparastyles', paraToolbar(true));
+        editor.ui.registry.addContextToolbar('parastyles', paraToolbar(false, false));
+        editor.ui.registry.addContextToolbar('boxparastyles', paraToolbar(true, false));
+        editor.ui.registry.addContextToolbar('tableparastyles', paraToolbar(false, true));
+        editor.ui.registry.addContextToolbar('tableboxparastyles', paraToolbar(true, true));
         // Em título: "Mais estilos" (⋮) no canto esquerdo, alinhamento logo à direita, depois estilos inline.
-        editor.ui.registry.addContextToolbar('headingstyles', {
+        ([['headingstyles', false], ['tableheadingstyles', true]] as const).forEach(([name, inTable]) => editor.ui.registry.addContextToolbar(name, {
             predicate: (node: Node) => {
                 const block = blockOf(node);
-                return !!block && /^H[1-6]$/.test(block.nodeName) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed();
+                return !!block && /^H[1-6]$/.test(block.nodeName) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
+                    && !!editor.dom.getParent(node, 'td,th') === inTable;
             },
             position: 'node',
             scope: 'node',
-            items: 'psmorehead blockalignmenu psh1 psh2 psh3 editblock edithtml',
+            items: `psmorehead blockalignmenu psh1 psh2 psh3 editblock edithtml${inTable ? ' edittable' : ''}`,
+        }));
+        // Arrastar um limite de coluna/linha só depois de meio segundo em cima (sem arrastos sem querer ao clicar numa célula).
+        editor.on('init', () => {
+            const doc = editor.getDoc();
+            const bar = (e: Event) => (e.target as Element).closest?.('.ephox-snooker-resizer-bar');
+            let timer = 0;
+            doc.addEventListener('mouseover', (e) => {
+                const el = bar(e);
+                if (el) timer = window.setTimeout(() => el.classList.add('ps-armed'), 500);
+            });
+            doc.addEventListener('mouseout', (e) => {
+                const el = bar(e);
+                if (!el) return;
+                clearTimeout(timer);
+                el.classList.remove('ps-armed');
+            });
+            // Captura: antes do plugin de tabelas começar o arrasto.
+            doc.addEventListener('mousedown', (e) => {
+                if (bar(e) && !bar(e)!.classList.contains('ps-armed')) { e.preventDefault(); e.stopImmediatePropagation(); }
+            }, true);
         });
+
+        // Painel lateral "Tabela": mini-menu, barra da tabela e botão direito.
+        const openTablePanel = () => openPanel('table');
+        editor.ui.registry.addButton('edittable', { icon: 'table', tooltip: 'Editar tabela', onAction: openTablePanel });
+        editor.ui.registry.addMenuItem('edittable-item', { text: 'Editar tabela', icon: 'table', onAction: openTablePanel });
+        editor.ui.registry.addContextMenu('edittable', { update: (element) => (editor.dom.getParent(element, 'td,th') ? ['edittable-item'] : []) });
 
         // Versaletes: sobre uma seleção reescreve o texto em Maiúscula+minúsculas dentro do span (as versaletes
         // do TinyMCE só mudam o tamanho das maiúsculas existentes).
@@ -708,7 +737,12 @@ export function createEditorSetup(deps: SetupDeps) {
                 ...button,
                 onAction: () => live.current.toggles[name]?.toggle(),
                 onSetup: (api) => {
-                    const update = () => api.setActive(!!live.current.toggles[name]?.on);
+                    const update = () => {
+                        const on = !!live.current.toggles[name]?.on;
+                        api.setActive(on);
+                        if (name === 'pdfview') document.documentElement.classList.toggle('pdf-open', on);
+                        if ('iconOn' in button) api.setIcon(on ? button.iconOn : button.icon);
+                    };
                     update();
                     editor.on('togglechange', update);
                     return () => editor.off('togglechange', update);

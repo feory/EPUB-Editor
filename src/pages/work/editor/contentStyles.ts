@@ -91,6 +91,11 @@ img[data-mce-selected] { outline: 2px solid #334155; outline-offset: 1px; }
 /* Quebras antigas: o azul pode vir do CSS já guardado no livro (injetado depois), daí o body a mais. */
 body hr.chapter-break { border-top-color: #334155; }
 body hr.chapter-break::after { color: #334155; }
+/* Limites de colunas/linhas das tabelas: só ficam ativos (cursor e barra) ao fim de meio segundo em cima (ps-armed, setup.ts). */
+.ephox-snooker-resizer-bar { background-color: #334155; opacity: 0; user-select: none; }
+.ephox-snooker-resizer-cols.ps-armed { cursor: col-resize; }
+.ephox-snooker-resizer-rows.ps-armed { cursor: row-resize; }
+.ephox-snooker-resizer-bar.ps-armed, .ephox-snooker-resizer-bar.ephox-snooker-resizer-bar-dragging { opacity: .6; }
 .mce-clonedresizable { cursor: default; opacity: .5; outline: 1px dashed #000; position: absolute; z-index: 10001; }
 .mce-resize-helper { background: rgba(0,0,0,.75); border: 1px; border-radius: 3px; color: #fff; display: none; font-family: sans-serif; font-size: 12px; line-height: 14px; margin: 5px 10px; padding: 5px; position: absolute; white-space: nowrap; z-index: 10002; }
 `;

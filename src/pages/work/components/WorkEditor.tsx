@@ -31,7 +31,8 @@ import { buildContentStyle } from '../editor/contentStyles';
 import { EDITOR_PLUGINS, EDITOR_TOOLBAR, STYLE_FORMATS, TEXT_PATTERNS } from '../editor/config';
 
 // TinyMCE local bundle
-import 'tinymce/tinymce';
+import tinymce from 'tinymce/tinymce';
+import { TABLE_I18N } from '../editor/tableI18n';
 import 'tinymce/themes/silver/theme';
 import 'tinymce/icons/default/icons';
 import 'tinymce/models/dom/model';
@@ -66,6 +67,8 @@ import type { GrammarMatch } from '../hooks/useEbookGrammar';
 import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
 import { ImageInsertModal, type ImageChoice } from './ImageInsertModal';
 
+tinymce.addI18n('en', TABLE_I18N);
+
 type FilePickerCallback = NonNullable<RawEditorOptions['file_picker_callback']>;
 type BlobInfo = Parameters<NonNullable<RawEditorOptions['images_upload_handler']>>[0];
 
@@ -93,7 +96,7 @@ interface WorkEditorProps {
     onLinkIndiceEntry?: (pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
     getIndiceSubtitles?: () => IndiceLinkSubtitle[];
     onAddComment?: (anchorId: string) => void;
-    onOpenPanel?: (panel: 'box' | 'text', tab?: 'caixa') => void; // abre o painel de edição do bloco ('box', com `tab` o separador) ou do texto selecionado ('text')
+    onOpenPanel?: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => void; // abre o painel de edição do bloco ('box', com `tab` o separador) ou do texto selecionado ('text')
     textPanelOpen?: boolean;
     onBlockChange?: (info: BlockInfo) => void;
     onSelectedBlock?: (block: SelectedBlocks | null) => void;
@@ -896,6 +899,8 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         // Bubble de formatação na seleção de texto (só selection; sem barras de inserção/imagem).
                         quickbars_insert_toolbar: false,
                         quickbars_image_toolbar: false,
+                        // A barra por omissão do plugin de tabelas + ver/editar o HTML dela (edithtml, editor/setup.ts).
+                        table_toolbar: 'edittable tabledelete | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol | edithtml',
                         quickbars_selection_toolbar: false, // a barra da seleção é registada em editor/setup.ts
                         toolbar_mode: 'wrap',
                         toolbar: EDITOR_TOOLBAR,
@@ -903,7 +908,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         toolbar_sticky_offset: 57, // altura da navbar da app (WorkToolbar), sem folga
                         // "imagecrop" à frente do default do TinyMCE (link linkchecker image editimage
                         // table spellchecker configurepermanentpen) — só acrescenta, não troca nada.
-                        contextmenu: 'imagecrop boxedit blockedit link linkchecker image editimage table spellchecker configurepermanentpen',
+                        contextmenu: 'imagecrop boxedit blockedit link linkchecker image editimage edittable table spellchecker configurepermanentpen',
                         setup: createEditorSetup({
                             onGrammarClick, onSave, onExport,
                             startHtmlEdit: overlays.startHtmlEdit,
