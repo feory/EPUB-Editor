@@ -130,7 +130,7 @@ O capítulo continua no livro; só deixa de aparecer no Índice.
 
 ## 21. Mostrar ou esconder a lista de capítulos
 
-Carrega no botão **Ocultar Estrutura** / **Mostrar Estrutura** (à esquerda do texto).
+Carrega no botão **Ocultar Estrutura** (no topo da Estrutura) / **Mostrar Estrutura** (à esquerda do texto).
 
 ## 22. Inserir uma imagem
 

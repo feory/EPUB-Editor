@@ -317,7 +317,9 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
 
     // Botão "+" → abre um menu de inserção; escolher insere um novo bloco a seguir ao bloco-âncora.
     // Chamado pelo clique no "+" (CSS ::after do bloco, ver contentStyles.ts); pos em coords da viewport.
-    const openPlusMenu = (block: HTMLElement, pos: Pos) => menus.show({ kind: 'plus', pos, block });
+    // `nested` (bloco dentro de uma caixa) tira o "Capítulo sem Título", que partiria a caixa ao meio.
+    const openPlusMenu = (block: HTMLElement, pos: Pos) =>
+        menus.show({ kind: 'plus', pos: { ...pos, nested: !!block.parentElement?.closest('.box') } as Pos, block });
     const plusAction = (type: string) => {
         const block = menus.current?.kind === 'plus' ? menus.current.block : null;
         menus.close('plus');
@@ -482,7 +484,18 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         editor.on('mousedown', (e: MouseEvent) => {
             swallowClick = false;
             const block = e.target as HTMLElement;
-            if (e.button !== 0 || editor.mode.isReadOnly() || block.parentNode !== editor.getBody() || !isPlusBlock(block)) return;
+            // O "+" da caixa: meio disco fora dela, mas o evento chega à própria caixa.
+            if (e.button === 0 && !editor.mode.isReadOnly() && block === selectedBoxRef.current && block.matches('.box')) {
+                const br = block.getBoundingClientRect(), iframe = iframeOf(editor);
+                const y = br.bottom - parseFloat(editor.getWin().getComputedStyle(block).borderBottomWidth) / 2;
+                if (iframe && hitsPlus(e.clientX, e.clientY, br, y)) {
+                    e.preventDefault();
+                    const ir = iframe.getBoundingClientRect();
+                    openPlusMenu(block, { top: ir.top + y - PLUS_SIZE / 2, left: ir.left + br.left + br.width / 2 });
+                    return;
+                }
+            }
+            if (e.button !== 0 || editor.mode.isReadOnly() || !(block.parentNode === editor.getBody() || block.parentElement?.matches('.box')) || !isPlusBlock(block)) return;
             const br = block.getBoundingClientRect();
             if (!hitsPlus(e.clientX, e.clientY, br, centerOfPlus(block))) return;
             // Com outro bloco ativo o "+" deste está escondido (CSS) → clique normal.
@@ -638,6 +651,16 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             if (!gridPlusChanged(key)) return;
             setGridPlus(pos);
         };
+        // "+" da caixa selecionada: desenhado em CSS (::after, contentStyles.ts), por isso acompanha o scroll sozinho. Aqui só
+        // as medidas, em variáveis no body (que não entra no conteúdo gravado).
+        const updateBoxPlus = () => {
+            const box = selectedBoxRef.current;
+            if (!box?.matches('.box')) return;
+            const cs = editor.getWin().getComputedStyle(box);
+            const bs = editor.getBody().style;
+            bs.setProperty('--ps-box-x', `${(box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2}px`);
+            bs.setProperty('--ps-box-y', `${parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth) / 2}px`);
+        };
         const updateParentHandle = () => {
             const iframe = iframeOf(editor);
             const node = editor.selection.getNode();
@@ -655,7 +678,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             if (!parentChanged(key)) return;
             setParentHandle(pos ? { ...pos, kind } : null);
         };
-        const updateOverlays = () => { updateMenuBtn(); updateGridPlus(); updateParentHandle(); };
+        const updateOverlays = () => { updateMenuBtn(); updateGridPlus(); updateBoxPlus(); updateParentHandle(); };
         editor.on('NodeChange input keyup', updateOverlays);
 
         // Scroll de contentor EXTERNO (fora do iframe) / resize da janela: reavaliar ambos os overlays.

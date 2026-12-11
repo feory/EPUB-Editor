@@ -523,6 +523,9 @@ export function WorkPage() {
       {!isFocusMode && (
         <WorkToolbar
           editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
+          // Margem do <main> (px-12 ou px-6 centrado) + metade da Estrutura (330px).
+          structureCenter={!sidebars.isSidebarOpen ? undefined
+            : anySidebarOpen || panels.reserveSpace ? 'calc(3rem + 165px)' : 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem + 165px)'}
         />
       )}
       </div>

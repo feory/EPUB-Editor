@@ -27,7 +27,7 @@ export const StylesRail: React.FC<{
     tools: React.ReactNode;
     save: { disabled: boolean; lastSaved: Date | null; onSave: () => void };
 }> = ({ active, onToggle, readOnly, unresolvedComments, painter, preview, tools, save }) => (
-    <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 shrink-0 flex flex-col gap-1 p-1 rounded-xl border border-border bg-surface shadow-sm">
+    <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 has-[[aria-expanded=true]]:z-[105] shrink-0 -ml-2 flex flex-col gap-1 p-1 rounded-xl border border-border bg-surface shadow-sm">
         {BUTTONS.map(([panel, label, icon]) => (
             <React.Fragment key={panel}>
             <button type="button" onClick={() => onToggle(panel)} disabled={readOnly && (panel === 'imageGallery' || panel === 'comments')} title={label} aria-label={label} aria-pressed={active === panel}

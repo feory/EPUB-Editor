@@ -743,16 +743,27 @@ export function createEditorSetup(deps: SetupDeps) {
         const PIN_KEY = 'wp-toolbar-pinned';
         const readPinned = () => { try { return localStorage.getItem(PIN_KEY) !== '0'; } catch { return true; } };
         document.documentElement.classList.toggle('toolbar-pinned', readPinned());
-        editor.ui.registry.addToggleButton('pintoolbar', {
-            icon: 'ps-pin',
-            tooltip: 'Fixar a barra de formatação',
-            onAction: (api) => {
-                const pinned = !api.isActive();
-                document.documentElement.classList.toggle('toolbar-pinned', pinned);
-                try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0'); } catch { /* sem storage */ }
-                api.setActive(pinned);
-            },
-            onSetup: (api) => { api.setActive(readPinned()); return () => {}; },
+        // "⋯": ações de uso raro, fora da barra.
+        editor.ui.registry.addMenuButton('psmore', {
+            icon: 'more-drawer',
+            tooltip: 'Mais opções',
+            fetch: (callback) => callback([
+                { type: 'menuitem', text: 'Carácter especial', icon: 'insert-character', onAction: () => editor.execCommand('mceShowCharmap') },
+                { type: 'menuitem', text: 'Código HTML', icon: 'sourcecode', onAction: () => editor.execCommand('mceCodeEditor') },
+                {
+                    type: 'togglemenuitem', text: TOGGLE_BUTTONS.focusmode.tooltip, icon: TOGGLE_BUTTONS.focusmode.icon,
+                    active: !!live.current.toggles.focusmode?.on,
+                    onAction: () => live.current.toggles.focusmode?.toggle(),
+                },
+                {
+                    type: 'togglemenuitem', text: 'Fixar a barra de formatação', icon: 'ps-pin', active: readPinned(),
+                    onAction: () => {
+                        const pinned = !readPinned();
+                        document.documentElement.classList.toggle('toolbar-pinned', pinned);
+                        try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0'); } catch { /* sem storage */ }
+                    },
+                },
+            ]),
         });
 
         editor.ui.registry.addToggleButton('noBreak', {

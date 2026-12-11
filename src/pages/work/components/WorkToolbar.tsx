@@ -6,17 +6,19 @@ import { ArrowLeft } from 'lucide-react';
 interface WorkToolbarProps {
   /** Distância (px) do limite direito do editor à janela quando o <main> reserva o painel à direita; sem isto o editor está centrado. */
   editorRightInset?: number;
+  /** Centro (CSS `left`) do painel Estrutura, quando aberto: a seta de saída fica centrada nele. */
+  structureCenter?: string;
 }
 
-const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset }) => {
+const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, structureCenter }) => {
   const navigate = useNavigate();
   return (
     <nav className="bg-surface border-b border-border px-6 py-2.5 shadow-sm relative">
 
-        {/* Left: Back — alinhado com a margem esquerda do conteúdo (a da Estrutura): mesmo contentor do <main> (1800px, px-6), não um desvio fixo */}
+        {/* Left: Back — centrado no painel Estrutura; fechado, na margem esquerda do conteúdo (contentor do <main>: 1800px, px-6) */}
         <div
           className="absolute top-1/2 -translate-y-1/2 flex items-center font-bold text-primary cursor-pointer select-none hover:text-primary-hover transition-colors"
-          style={{ left: 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem)' }}
+          style={structureCenter ? { left: structureCenter, translate: '-50% -50%' } : { left: 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem)' }}
           onClick={() => navigate('/')}
         >
           <ArrowLeft size={18} />

@@ -181,7 +181,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all shrink-0">
+          <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all shrink-0">
             <X size={18} />
           </button>
         </div>

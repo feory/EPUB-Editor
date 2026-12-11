@@ -71,7 +71,7 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
 
     const reserveSpace = windowWidth >= 1600 + width + 20 + 96;
     const anyOpen = !!activePanel || diff.showDiffSidebar || versionDiff.open;
-    const panelPad = width + 20;
+    const panelPad = width + 24; // painel a 16px da direita + 8px até à barra lateral (como da barra ao editor)
 
     return {
         open, toggle, closeAll, compareFile, compareHistory, compareWithDraft,

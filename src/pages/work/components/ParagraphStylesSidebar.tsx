@@ -140,7 +140,7 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
                         <button onClick={() => onEdit({ target: 'text', patch: EMPTY_TEXT })} title="Limpar alterações locais do bloco" aria-label="Limpar alterações locais do bloco"
                             className={`${HEADER_ICON} hover:text-text-main`}><Eraser size={16} /></button>
                     )}
-                    <button onClick={onClose} aria-label="Fechar" className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
+                    <button onClick={onClose} aria-label="Fechar" className={`${HEADER_ICON} hover:text-slate-700`}><X size={16} /></button>
                 </div>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-6">

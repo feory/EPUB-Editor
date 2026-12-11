@@ -118,7 +118,7 @@ const StyleEditor: React.FC<{
         <>
         <PanelHeader>
             <button onClick={save} title="Guardar" aria-label="Guardar" className={`${HEADER_ICON} hover:text-emerald-600`}><Check size={16} /></button>
-            <button onClick={onCancel} title="Fechar a edição" aria-label="Fechar a edição" className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
+            <button onClick={onCancel} title="Fechar a edição" aria-label="Fechar a edição" className={`${HEADER_ICON} hover:text-slate-700`}><X size={16} /></button>
         </PanelHeader>
         <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
             <Section title="Estilo">
@@ -215,7 +215,7 @@ export const TextSidebar: React.FC<TextSidebarProps> = ({ info, css, html, onEdi
                     {hasOwnValues(info.selection) && newName === null && (
                         <button onClick={() => onEdit({ target: 'selection', patch: EMPTY_SELECTION })} title="Limpar alterações locais da seleção" aria-label="Limpar alterações locais da seleção" className={`${HEADER_ICON} hover:text-text-main`}><Eraser size={16} /></button>
                     )}
-                    <button onClick={newName !== null ? cancelCreate : onClose} title={newName !== null ? 'Cancelar' : undefined} className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
+                    <button onClick={newName !== null ? cancelCreate : onClose} title={newName !== null ? 'Cancelar' : undefined} className={`${HEADER_ICON} hover:text-slate-700`}><X size={16} /></button>
                 </PanelHeader>
             )}
             {editingCls ? (

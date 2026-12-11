@@ -77,7 +77,7 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
                         {unresolvedCount} por resolver
                     </p>
                 </div>
-                <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all">
+                <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
                     <X size={20} />
                 </button>
             </div>

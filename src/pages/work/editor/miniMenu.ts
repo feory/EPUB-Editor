@@ -101,10 +101,7 @@ export function attachMiniMenu(
             const selNode = editor.selection.getNode();
             const block = (blockOf(selNode) || editor.dom.getParent(selNode, 'li')) as HTMLElement | null;
             if (!block || !/^(P|H[1-6]|LI)$/.test(block.nodeName)) return;
-            // Dentro de uma caixa (ou grelha numa caixa) o mini-menu fica por cima da caixa mais exterior, não do bloco.
-            let anchor: HTMLElement = block;
-            for (let box = block.closest('.box'); box; box = box.parentElement?.closest('.box') ?? null) anchor = box as HTMLElement;
-            br = anchor.getBoundingClientRect();
+            br = block.getBoundingClientRect();
         }
         const parentRect = (pop.offsetParent as HTMLElement | null)?.getBoundingClientRect();
 

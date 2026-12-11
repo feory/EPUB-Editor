@@ -224,15 +224,18 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
     return (
     <>
         <aside className={`bg-surface rounded-2xl border border-border shadow-sm overflow-hidden sticky top-[calc(var(--wp-header-h,89px)_+_32px)] max-h-[calc(100vh-var(--wp-header-h,89px)-63px)] flex flex-col transition-opacity duration-300 ${
-            isFocusMode ? 'w-0 opacity-0 -ml-8 pointer-events-none' : isSidebarOpen ? 'w-[330px] opacity-100' : 'w-0 opacity-0 -ml-8 pointer-events-none'
+            isFocusMode ? 'w-0 opacity-0 -ml-8 pointer-events-none' : isSidebarOpen ? 'w-[330px] opacity-100 -mr-2' : 'w-0 opacity-0 -ml-8 pointer-events-none'
         }`}>
-            <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
+            <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between gap-2 whitespace-nowrap">
                 <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">
                     Estrutura
                 </h3>
                 <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
                     {chapters.length} Capítulos
                 </span>
+                <button onClick={onToggleSidebar} title="Ocultar Estrutura" aria-label="Ocultar Estrutura" className="-mr-2 p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100 transition-all">
+                    <PanelLeftClose size={18} />
+                </button>
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1 text-slate-600">
@@ -287,13 +290,14 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
             </div>
         </aside>
 
-        <div className={`sticky top-1/2 -translate-y-1/2 z-10 transition-all duration-300 ${isFocusMode ? 'hidden' : 'ml-0'}`}>
+        <div className={`sticky top-1/2 -translate-y-1/2 z-10 transition-all duration-300 ${isFocusMode || isSidebarOpen ? 'hidden' : 'ml-0'}`}>
             <button
                 onClick={onToggleSidebar}
                 className="w-8 h-12 rounded-full flex items-center justify-center text-text-muted hover:text-slate-700 transition-all"
-                title={isSidebarOpen ? 'Ocultar Estrutura' : 'Mostrar Estrutura'}
+                title="Mostrar Estrutura"
+                aria-label="Mostrar Estrutura"
             >
-                {isSidebarOpen ? <PanelLeftClose size={20} /> : <PanelLeftOpen size={20} />}
+                <PanelLeftOpen size={20} />
             </button>
         </div>
 

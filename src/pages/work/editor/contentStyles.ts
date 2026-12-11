@@ -44,8 +44,8 @@ ${gripCss()}
    Com um bloco ativo (${MARK.active}; body.${BODY_CLASS.hasActive}, posta em setup.ts — NÃO usar :has,
    muito lento com milhares de blocos) só ESSE mostra o "+"; sem nenhum, qualquer bloco em hover.
    ${MARK.plusOpen} = menu de inserção aberto (rato saiu do bloco, o "+" fica). */
-body:not(.mce-content-readonly) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}) { container-type: inline-size; }
-body:not(.mce-content-readonly) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR})::after {
+:is(body:not(.mce-content-readonly), body:not(.mce-content-readonly) .box) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}) { container-type: inline-size; }
+:is(body:not(.mce-content-readonly), body:not(.mce-content-readonly) .box) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR})::after {
   content: "+"; position: absolute; z-index: 1; display: block; box-sizing: border-box;
   width: ${PLUS_SIZE}px; height: ${PLUS_SIZE}px; margin: calc(var(--plus-dy, 0px) - ${PLUS_SIZE / 2}px) 0 0 calc(50cqw - ${PLUS_SIZE / 2}px);
   border: 1px solid #e2e8f0; border-radius: 50%; background: #fff;
@@ -54,9 +54,25 @@ body:not(.mce-content-readonly) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR})::a
   visibility: hidden; opacity: 0; transform: scale(.6);
   transition: opacity .2s ease-in, transform .2s ease-in, visibility 0s linear .2s;
 }
+/* O mesmo "+" na borda inferior da caixa selecionada (medidas em useBlockOverlays). Existe em todas, oculto, para
+   aparecer e desaparecer com transição. */
+body:not(.mce-content-readonly) .box::after {
+  content: "+"; position: absolute; z-index: 1; display: block; box-sizing: border-box;
+  width: ${PLUS_SIZE}px; height: ${PLUS_SIZE}px;
+  margin: calc(var(--ps-box-y, 0px) - ${PLUS_SIZE / 2}px) 0 0 calc(var(--ps-box-x, 0px) - ${PLUS_SIZE / 2}px);
+  border: 1px solid #e2e8f0; border-radius: 50%; background: #fff;
+  color: #334155; font: 400 15px/15.5px system-ui, sans-serif; text-align: center; text-indent: 0;
+  letter-spacing: 0; text-transform: none; cursor: pointer; user-select: none;
+  visibility: hidden; opacity: 0; transform: scale(.6);
+  transition: opacity .3s ease, transform .3s ease, visibility 0s linear .3s;
+}
+body:not(.mce-content-readonly) .box[${MARK.box}]::after {
+  visibility: visible; opacity: 1; transform: none;
+  transition: opacity .3s ease, transform .3s ease, visibility 0s;
+}
 /* A entrada usa a transição DESTE estado: atraso de 60ms evita o "piscar" ao passar o rato por vários blocos. */
-body:not(.mce-content-readonly):not(.${BODY_CLASS.hasActive}):not(.${BODY_CLASS.gripMenu}) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}):hover::after,
-body:not(.mce-content-readonly):not(.${BODY_CLASS.gripMenu}) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}):is([${MARK.active}]:hover,[${MARK.plusOpen}])::after {
+:is(body:not(.mce-content-readonly):not(.${BODY_CLASS.hasActive}):not(.${BODY_CLASS.gripMenu}), body:not(.mce-content-readonly):not(.${BODY_CLASS.hasActive}):not(.${BODY_CLASS.gripMenu}) .box) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}):hover::after,
+:is(body:not(.mce-content-readonly):not(.${BODY_CLASS.gripMenu}), body:not(.mce-content-readonly):not(.${BODY_CLASS.gripMenu}) .box) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}):is([${MARK.active}]:hover,[${MARK.plusOpen}])::after {
   visibility: visible; opacity: 1; transform: none;
   transition: opacity .22s ease-out .06s, transform .22s ease-out .06s, visibility 0s linear .06s;
 }
@@ -68,8 +84,13 @@ span.manual-anchor:hover::after { content: ' ' attr(data-label); font: 11px syst
    imagem/tabela existem no DOM (editor.plugins.core) mas ficam invisíveis/inertes
    (sem position:absolute nem dimensão), tal como o helper de dimensões e o clone
    fantasma durante o arrasto. Regras replicadas do skin oxide (content.inline.css). */
-.mce-resizehandle { background-color: #4099ff; border: 1px solid #4099ff; box-sizing: border-box; height: 10px; width: 10px; position: absolute; z-index: 1298; }
-.mce-resizehandle:hover { background-color: #2b7de9; }
+.mce-resizehandle { background-color: #334155; border: 1px solid #334155; box-sizing: border-box; height: 10px; width: 10px; position: absolute; z-index: 1298; }
+.mce-resizehandle:hover { background-color: #1e293b; }
+img[data-mce-selected] { outline: 2px solid #334155; outline-offset: 1px; }
+::selection { background: #cbd5e1; }
+/* Quebras antigas: o azul pode vir do CSS já guardado no livro (injetado depois), daí o body a mais. */
+body hr.chapter-break { border-top-color: #334155; }
+body hr.chapter-break::after { color: #334155; }
 .mce-clonedresizable { cursor: default; opacity: .5; outline: 1px dashed #000; position: absolute; z-index: 10001; }
 .mce-resize-helper { background: rgba(0,0,0,.75); border: 1px; border-radius: 3px; color: #fff; display: none; font-family: sans-serif; font-size: 12px; line-height: 14px; margin: 5px 10px; padding: 5px; position: absolute; white-space: nowrap; z-index: 10002; }
 `;
