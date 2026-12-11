@@ -80,13 +80,13 @@ WORKDIR /app
 
 # Install production dependencies.
 # O backend importa apenas `jose` e `sharp` (o resto das deps é do frontend, que se compila
-# na imagem nginx): o package.json fica só com esses dois, nas versões que lá estão, antes
-# de instalar. Ver os imports de server/*.js antes de acrescentar algo à lista.
-COPY package.json ./
+# na imagem nginx): o package.json fica só com esses dois antes de instalar, nas versões do bun.lock
+# (sem --production, que congela o lockfile e falharia com o package.json reduzido). Ver os imports de server/*.js antes de acrescentar algo à lista.
+COPY package.json bun.lock ./
 RUN bun -e "const f='package.json',p=JSON.parse(await Bun.file(f).text()),keep=['jose','sharp']; \
       p.dependencies=Object.fromEntries(keep.map(k=>[k,p.dependencies[k]])); delete p.devDependencies; \
       await Bun.write(f,JSON.stringify(p,null,2))" \
-    && bun install --production \
+    && bun install \
     && rm -rf /root/.bun/install/cache
 
 COPY --chown=appuser:appuser server.js ./
