@@ -1,4 +1,4 @@
-import { getAccessToken, clientId } from '../../api/client';
+import { getAccessToken, clientId, contentBase } from '../../api/client';
 import { compressHtml } from '../../utils/compression';
 
 // Os browsers recusam pedidos keepalive com corpo acima de ~64 KB (o fetch rejeita logo). Abaixo disto
@@ -10,7 +10,7 @@ export const KEEPALIVE_MAX_BYTES = 60_000;
 // sendBeacon não serve — não deixa pôr o cabeçalho Authorization.
 export function sendOnUnload(isbn: string, content: string, doFetch: typeof fetch = fetch) {
     const token = getAccessToken();
-    const body = JSON.stringify({ content: compressHtml(content) });
+    const body = JSON.stringify({ content: compressHtml(content), base: contentBase.get(isbn) });
     doFetch(`/api/ebooks/${isbn}/content`, {
         method: 'POST',
         keepalive: body.length <= KEEPALIVE_MAX_BYTES,

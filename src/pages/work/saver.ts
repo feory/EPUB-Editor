@@ -30,7 +30,7 @@ export interface SaverDeps {
     readOnly(): boolean;
     onSaved(content: string, notify: boolean): void;
     /** `exit` = falhou a gravar na saída da app (não há UI para avisar). */
-    onFailed(notify: boolean, exit: boolean): void;
+    onFailed(notify: boolean, exit: boolean, error?: unknown): void;
     onBusy?(busy: boolean): void;
     autosaveMs?: number;
     draftDelayMs?: number;
@@ -67,9 +67,9 @@ export function createSaver(deps: SaverDeps) {
             // Com edição nova a meio, só o rascunho deste mesmo texto cai — o novo escreve-se a seguir.
             void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
             deps.onSaved(content, notify);
-        } catch {
+        } catch (error) {
             failed = true;
-            deps.onFailed(notify, exit);
+            deps.onFailed(notify, exit, error);
         } finally {
             busy(-1);
         }

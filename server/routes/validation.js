@@ -5,6 +5,27 @@ import { DATA_DIR, EPUBCHECK_JAR, TEMP_DIR } from '../config.js';
 
 // Um EPUBCheck/Ace pendurado prendia o pedido para sempre; morto a meio, o output vinha vazio e o livro saía "válido".
 const TOOL_TIMEOUT_MS = 5 * 60_000;
+// Cada validação é um Java ou um Ace com Electron (centenas de MB): no máximo 2 ao mesmo tempo, as outras esperam a vez.
+export function createLimit(max) {
+  let running = 0;
+  const waiting = [];
+  return async (task) => {
+    if (running >= max) await new Promise((resolve) => waiting.push(resolve)); // quem acorda herda o lugar
+    else running++;
+    try { return await task(); }
+    finally { const next = waiting.shift(); if (next) next(); else running--; }
+  };
+}
+const limit = createLimit(2);
+
+/** Corre a ferramenta (na sua vez) e devolve o processo terminado e o que escreveu. */
+const runTool = (cmd) => limit(async () => {
+  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
+  const [stdout, stderr] = await Promise.all([Bun.readableStreamToText(proc.stdout), Bun.readableStreamToText(proc.stderr)]);
+  await proc.exited;
+  return { proc, stdout, stderr };
+});
+
 const timedOut = (proc, tool) => proc.signalCode && new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
 
 // Ferramenta ausente: o livro NÃO foi verificado, por isso nunca sai "válido".
@@ -44,12 +65,7 @@ export async function validate(req) {
     await Bun.write(tempPath, epubFile);
     console.log('[EPUBCheck] Validando EPUB 3.3:', tempPath);
 
-    const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, tempPath], { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
-    const [stdout, stderr] = await Promise.all([
-      Bun.readableStreamToText(proc.stdout),
-      Bun.readableStreamToText(proc.stderr),
-    ]);
-    await proc.exited;
+    const { proc, stdout, stderr } = await runTool(["java", "-jar", EPUBCHECK_JAR, tempPath]);
     const killed = timedOut(proc, 'EPUBCheck');
     if (killed) throw killed;
 
@@ -95,12 +111,7 @@ export async function validateAccessibility(req, isbn = null) {
     console.log('[Ace] Validando acessibilidade:', tempPath);
     console.log('[Ace] Relatório será guardado em:', outputDir);
 
-    const proc = Bun.spawn(["ace", "-o", outputDir, tempPath, "--silent"], { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
-    const [stdout, stderr] = await Promise.all([
-      Bun.readableStreamToText(proc.stdout),
-      Bun.readableStreamToText(proc.stderr),
-    ]);
-    await proc.exited;
+    const { proc, stdout, stderr } = await runTool(["ace", "-o", outputDir, tempPath, "--silent"]);
     const killed = timedOut(proc, 'Ace');
     if (killed) throw killed;
 

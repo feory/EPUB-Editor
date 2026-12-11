@@ -40,7 +40,7 @@ export async function handleRequest(req) {
     if (tooBig) return tooBig;
   }
 
-  try {
+  const dispatch = async () => {
     // Public auth routes
     if (path === "/api/auth/login"   && method === "POST") return authRoutes.login(req);
     if (path === "/api/auth/refresh" && method === "POST") return authRoutes.refresh(req);
@@ -178,6 +178,11 @@ export async function handleRequest(req) {
     }
 
     return new Response("Not Found", { status: 404, headers: corsHeaders });
+  };
+
+  // `await`: sem ele, um handler assíncrono que falhe passava ao lado do catch (500 sem cabeçalhos CORS).
+  try {
+    return await dispatch();
   } catch (err) {
     console.error('[Server]', err);
     return Response.json({ error: 'Internal server error' }, { status: 500, headers: corsHeaders });

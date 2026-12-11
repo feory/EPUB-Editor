@@ -27,8 +27,14 @@ function sameContent(stored, content) {
   } catch { return false; }
 }
 
+// Quem escreveu a última versão (isbn → { filename, clientId }): um save do mesmo separador cuja resposta se perdeu, ou dois seus
+// em simultâneo, não são um conflito. shortcut: em memória, um restart esquece; só afeta esses dois casos.
+const lastWriter = new Map();
+
 export async function saveContent(req, isbn) {
-  const { content } = await req.json();
+  // `base`: a versão de onde o texto do separador partiu ('' = não havia nenhuma).
+  const { content, base } = await req.json();
+  const clientId = req.headers.get('x-client-id');
   if (typeof content !== 'string') return Response.json({ error: 'Invalid content' }, { status: 400, headers: corsHeaders });
   if (content.length > MAX_CONTENT_SIZE) return Response.json({ error: 'Content too large' }, { status: 413, headers: corsHeaders });
   const historyDir = join(DATA_DIR, isbn, 'history');
@@ -50,12 +56,19 @@ export async function saveContent(req, isbn) {
     return Response.json({ message: 'Unchanged', filename: latest }, { headers: corsHeaders });
   }
 
+  // Outro separador ou utilizador gravou depois de este ter carregado o livro: escrever apagava esse trabalho.
+  const writer = lastWriter.get(isbn);
+  if (typeof base === 'string' && latest && base !== latest && !(clientId && writer?.filename === latest && writer.clientId === clientId)) {
+    return Response.json({ error: 'stale' }, { status: 409, headers: corsHeaders });
+  }
+
   const extension = isCompressed ? '.html.gz' : '.html';
   const filename = `content_${new Date().toISOString().replace(/[:.]/g, '-')}${extension}`;
   // .tmp + rename: um processo morto a meio não deixa um ficheiro cortado como versão mais recente (o .tmp fica fora do filtro).
   const path = join(historyDir, filename);
   await Bun.write(`${path}.tmp`, content);
   renameSync(`${path}.tmp`, path);
+  lastWriter.set(isbn, { filename, clientId });
   debugLog(`💾 [Save] ${filename} - ${(content.length / 1024).toFixed(2)}KB ${isCompressed ? '(comprimido ✓)' : ''}`);
 
   return Response.json({ message: 'Saved', filename }, { headers: corsHeaders });

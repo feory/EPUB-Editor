@@ -162,3 +162,11 @@ test('criar ebook grava a sinopse, a editora, a língua e a data do formulário 
   await call(owner, 'POST', '/api/ebooks', { body: { ebook_isbn: bare, title: 'T', author: 'A' } });
   expect(stmt.getEbook.get(bare)).toMatchObject({ description: null, publisher: null, language: 'pt' }); // sem os campos: língua por omissão
 });
+
+test('um handler assíncrono que falha dá 500 com CORS, não uma promessa rejeitada', async () => {
+  const res = await handleRequest(new Request('http://x/api/ebooks', {
+    method: 'POST', headers: { authorization: `Bearer ${await token(makeUser())}` }, body: 'não é JSON',
+  }));
+  expect(res.status).toBe(500);
+  expect(res.headers.get('Access-Control-Allow-Origin')).toBeTruthy();
+});

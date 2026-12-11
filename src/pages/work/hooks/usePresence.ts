@@ -40,7 +40,9 @@ export function usePresence(isbn: string | undefined): PresenceState {
         window.addEventListener('pagehide', onHide);
 
         // backstop: escrita rejeitada pelo servidor (409 locked)
-        setLockedHandler(() => showNotification('info', 'Modo leitura: outro utilizador está a editar este projeto.'));
+        setLockedHandler((reason) => reason === 'stale'
+            ? showNotification('error', 'Não gravado: há uma versão mais recente deste livro. Recarregue a página; o seu texto fica guardado neste computador para comparar.', 10_000)
+            : showNotification('info', 'Modo leitura: outro utilizador está a editar este projeto.'));
 
         return () => {
             cancelled = true;

@@ -1,4 +1,4 @@
-import apiClient, { getAccessToken, clientId } from './client';
+import apiClient, { getAccessToken, clientId, contentBase } from './client';
 import type { GrammarMatch } from '../pages/work/hooks/useEbookGrammar';
 import type { IdmlStyleSuggestion, idmlStyleRequest } from '../../shared/idml-styles-contract.js';
 
@@ -219,13 +219,25 @@ export const ebooksApi = {
 
 
     // Content management
-    getContent: (isbn: string, filename?: string) =>
-        apiClient.get<{ content: string }>(`/ebooks/${isbn}/content`, {
-            params: { filename }
-        }),
+    // Sem `filename` = o texto que se vai editar: fica a base do próximo save. Uma versão antiga (histórico, diff) não a muda.
+    getContent: async (isbn: string, filename?: string) => {
+        try {
+            const res = await apiClient.get<{ content: string; filename: string }>(`/ebooks/${isbn}/content`, {
+                params: { filename }
+            });
+            if (!filename) contentBase.set(isbn, res.data.filename);
+            return res;
+        } catch (err) {
+            if (!filename && (err as { response?: { status?: number } }).response?.status === 404) contentBase.set(isbn, '');
+            throw err;
+        }
+    },
 
-    saveContent: (isbn: string, content: string) =>
-        apiClient.post(`/ebooks/${isbn}/content`, { content }),
+    saveContent: async (isbn: string, content: string) => {
+        const res = await apiClient.post<{ filename: string }>(`/ebooks/${isbn}/content`, { content, base: contentBase.get(isbn) });
+        contentBase.set(isbn, res.data.filename);
+        return res;
+    },
 
     // IA do editor: uma resposta do modelo por chamada (as ferramentas correm no cliente — pages/work/ai/aiAgent.ts)
     aiChat: (isbn: string, messages: unknown[], signal?: AbortSignal) =>

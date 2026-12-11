@@ -31,7 +31,7 @@ async function seedAdmin() {
   const existing = stmt.getUserByEmail.get(ADMIN_EMAIL);
   if (existing) return existing.id;
   const hash = await Bun.password.hash(ADMIN_PASSWORD);
-  const result = stmt.createUser.run(ADMIN_EMAIL, hash, 'admin');
+  const result = stmt.createUser.run(ADMIN_EMAIL, hash, 'admin', null, null);
   console.log(`Admin user created: ${ADMIN_EMAIL}`);
   return result.lastInsertRowid;
 }

@@ -20,11 +20,15 @@ export function getAccessToken() {
   return accessToken;
 }
 
-// Bridge p/ surfaçar 409 'locked' (escrita por não-detentor do lock) na UI
-let onLocked: (() => void) | null = null;
-export function setLockedHandler(fn: (() => void) | null) {
+// Bridge p/ surfaçar um save recusado (409) na UI: 'locked' = outro detém o lock; 'stale' = há uma versão mais recente.
+export type SaveRefusal = 'locked' | 'stale';
+let onLocked: ((reason: SaveRefusal) => void) | null = null;
+export function setLockedHandler(fn: ((reason: SaveRefusal) => void) | null) {
   onLocked = fn;
 }
+
+// A versão do livro de onde o texto deste separador partiu (isbn → ficheiro do histórico); o save envia-a (ver saveContent no servidor).
+export const contentBase = new Map<string, string>();
 
 // Identidade única por separador/janela (não por utilizador) — distingue 2 janelas da mesma conta
 export const clientId = crypto.randomUUID();
@@ -45,8 +49,9 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
-    if (error.response?.status === 409 && error.response?.data?.error === 'locked') {
-      onLocked?.();
+    const refusal = error.response?.status === 409 ? error.response?.data?.error : undefined;
+    if (refusal === 'locked' || refusal === 'stale') {
+      onLocked?.(refusal);
       return Promise.reject(error);
     }
     if (error.response?.status !== 401 || original?._retry) {

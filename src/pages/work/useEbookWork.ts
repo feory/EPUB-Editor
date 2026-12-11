@@ -116,12 +116,14 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
             queryClient.invalidateQueries({ queryKey: ['ebook-history', isbn] });
             if (notify) showNotification('success', 'Guardado com sucesso!');
         },
-        onFailed: (notify, exit) => {
+        onFailed: (notify, exit, error) => {
             if (exit) { // sem UI para avisar: não deixar a cache a afirmar o que não está gravado
                 queryClient.invalidateQueries({ queryKey: ['ebook-content', isbn] });
                 return;
             }
             console.error('[Autosave] Erro ao guardar');
+            // Versão desatualizada: o aviso próprio já saiu (usePresence); "sem ligação" enganava.
+            if (isAxiosError(error) && error.response?.data?.error === 'stale') return;
             // O rascunho local já tem este texto; o autosave seguinte (ou a rede de volta) tenta de novo.
             showNotification('error', notify
                 ? 'Erro ao guardar o trabalho. Cópia guardada neste computador.'

@@ -1,8 +1,21 @@
 import { test, expect } from 'bun:test';
-import { parseEpubcheck } from './routes/validation.js';
+import { parseEpubcheck, createLimit } from './routes/validation.js';
 
 test('EPUBCheck que falha sem erros legíveis não dá o livro como válido', () => {
   expect(() => parseEpubcheck(1, 'Error: Invalid or corrupt jarfile x.jar')).toThrow('EPUBCheck falhou');
   expect(parseEpubcheck(1, 'ERROR(RSC-005): a\nWARNING(X): b').errors).toHaveLength(1);
   expect(parseEpubcheck(0, 'No errors or warnings detected.').errors).toHaveLength(0);
+});
+
+test('createLimit: no máximo 2 em simultâneo, e uma falha liberta o lugar', async () => {
+  const limit = createLimit(2);
+  let now = 0, peak = 0;
+  const task = (fail) => limit(async () => {
+    peak = Math.max(peak, ++now);
+    await Bun.sleep(5);
+    now--;
+    if (fail) throw new Error('x');
+  });
+  await Promise.allSettled([task(true), task(), task(), task(), task()]);
+  expect(peak).toBe(2);
 });
