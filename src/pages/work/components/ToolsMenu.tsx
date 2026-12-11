@@ -24,6 +24,23 @@ export interface ToolsMenuProps {
   readOnly?: boolean;
 }
 
+const EDGE = 8;
+
+/**
+ * `ref` de um menu absoluto que não pode ficar cortado: desloca-o na vertical para caber na janela (e limita a altura, com scroll,
+ * se nem assim cabe). Mede pelo layout (offsetTop), não pelo retângulo: o menu entra com uma animação de deslize.
+ */
+const fitInViewport = (el: HTMLElement | null) => {
+  const parent = el?.offsetParent;
+  if (!el || !parent) return;
+  el.style.translate = '';
+  el.style.maxHeight = el.style.overflowY = ''; // com scroll próprio os submenus (fora da caixa) ficavam cortados: só se não couber mesmo
+  if (el.offsetHeight > window.innerHeight - 2 * EDGE) { el.style.maxHeight = `${window.innerHeight - 2 * EDGE}px`; el.style.overflowY = 'auto'; }
+  const top = parent.getBoundingClientRect().top + el.offsetTop;
+  const dy = Math.max(EDGE - top, Math.min(0, window.innerHeight - EDGE - (top + el.offsetHeight)));
+  if (dy) el.style.translate = `0 ${dy}px`;
+};
+
 // Menu da barra lateral: abre para a esquerda.
 export const ToolsMenu: React.FC<ToolsMenuProps> = ({
   onFileSelect, isLoading, onOpenCompare, onFetchHistory, onEditToc, readOnly, onUpdatePageList, onConversions, onCompressImages, onLinkIndiceEntries, onShowStats, onCleanIndex, onFormatIndex, onShowFonts, onShowStyleEditor, onShowShortcuts
@@ -45,7 +62,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
       </button>
 
             {open && (
-              <div className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
+              <div ref={fitInViewport} className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
                 <label className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 cursor-pointer transition-colors">
                   <FileUp size={16} className="text-slate-400" />
                   <span>Importação</span>
@@ -86,7 +103,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                     <ChevronRight size={14} className={`text-slate-400 transition-transform duration-200 ${subMenu === 'aux' ? '-rotate-90' : ''}`} />
                   </button>
                   {subMenu === 'aux' && (
-                  <div className="absolute right-full bottom-0 mr-1 w-56 bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
+                  <div ref={fitInViewport} className="absolute right-full bottom-0 mr-1 w-56 bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
                     <button
                       onClick={() => { onUpdatePageList(); setOpen(false); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
@@ -154,7 +171,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                     <ChevronRight size={14} className={`text-slate-400 transition-transform duration-200 ${subMenu === 'estilos' ? '-rotate-90' : ''}`} />
                   </button>
                   {subMenu === 'estilos' && (
-                  <div className="absolute right-full bottom-0 mr-1 w-56 bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
+                  <div ref={fitInViewport} className="absolute right-full bottom-0 mr-1 w-56 bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
                     <button
                       onClick={() => { onShowFonts(); setOpen(false); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
