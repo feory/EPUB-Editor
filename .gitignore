@@ -50,3 +50,6 @@ CLAUDE.md
 CHANGELOG.md
 /Epub/
 public/tinymce/
+
+# LanguageTool local: o scripts/start-languagetool.sh descarrega-o
+scripts/languagetool/
