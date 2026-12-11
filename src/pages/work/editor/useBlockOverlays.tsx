@@ -10,12 +10,13 @@ import { applyBoxProps, readBoxProps, type BoxVariant } from './boxProps';
 import { BOX_HTML, removeElement } from '../../../utils/containers';
 import * as bm from './blockMenu';
 import type { ActiveBlock } from './activeBlock';
-import { plusCenterY, PLUS_SIZE } from './blockGeometry';
+import { plusCenter, boxPlusVars, PLUS_SIZE } from './blockGeometry';
 import { topLevelBlock, hitsPlus, gripState, gripZone, dropTargetAt, changeDetector } from './blockInteraction';
 import { MARK, BODY_CLASS } from './ephemeral';
 import { isHiddenTitle, stripHidden } from '../../../utils/chapters';
 import { isBreakClass } from '../../../utils/chapter-filler';
 import { miniMenuAnchor, usePopupDismiss } from './overlays/popupDismiss';
+import { createContainerSelection, type ContainerSelection } from './containerSelection';
 import { createMenus, type OpenMenu, type Pos } from './openMenu';
 
 // readOnly atravessa de fora; tudo o resto em BlockOverlaysProps só alimenta o render interno.
@@ -151,11 +152,9 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
     // ações do elemento (copiar, duplicar, inserir, estilos, agrupar, eliminar) e do contentor à volta.
     const [menuBtn, setMenuBtn] = useState<Pos | null>(null);
     const menuTargetRef = useRef<HTMLElement | null>(null);
-    const clearBoxRef = useRef<() => void>(() => {}); // posto no wireEditor
-    const selectBoxRef = useRef<(box: HTMLElement) => void>(() => {}); // idem
     const styleClipRef = useRef<bm.StyleSnapshot | null>(null); // "Copiar estilos" → "Colar estilos"
-    // Caixa selecionada ao clicar na sua área (fora dos parágrafos): anel à volta, mini-menu próprio (barra com ⋮).
-    const selectedBoxRef = useRef<HTMLElement | null>(null);
+    // Caixa/grelha selecionada (containerSelection.ts, criada no wireEditor): anel à volta, mini-menu próprio (barra com ⋮).
+    const containerRef = useRef<ContainerSelection | null>(null);
     const [boxBar, setBoxBar] = useState<(Pos & { kind: 'box' | 'grid'; variant: BoxVariant }) | null>(null);
     // `rect` = o botão que abriu o menu (o do canto do elemento ou o da barra da caixa).
     const openElementMenu = (rect: DOMRect) => {
@@ -186,7 +185,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         const editor = editorRef.current; const grid = gridTargetRef.current;
         menus.close('grid');
         if (!editor || !grid?.isConnected) return;
-        clearBoxRef.current();
+        containerRef.current?.clear();
         const node = editor.selection.getNode();
         const after = cellOf(grid, node); // depois da célula onde está o cursor, senão no fim
         editBlocks(editor, () => {
@@ -204,7 +203,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         if (kind === 'image') editor.execCommand('mceImage'); // abre o diálogo: fora do passo de undo
     };
     const setBoxVariant = (variant: BoxVariant) => {
-        const editor = editorRef.current; const box = selectedBoxRef.current;
+        const editor = editorRef.current; const box = containerRef.current?.current();
         if (!editor || !box) return;
         editBlocks(editor, () => { applyBoxProps(editor.dom, box, { variant }); editor.focus(); }); // foco no editor: a barra só se mostra com foco
     };
@@ -223,8 +222,8 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         menus.close('element');
         if (!editor || !el?.isConnected) return;
         const container = bm.containerOf(el);
-        if (action === 'selectContainer') { if (container) selectBoxRef.current(container); return; }
-        clearBoxRef.current(); // a ação muda o DOM: a caixa deixa de estar "selecionada"
+        if (action === 'selectContainer') { if (container) containerRef.current?.select(container); return; }
+        containerRef.current?.clear(); // a ação muda o DOM: a caixa deixa de estar "selecionada"
         const body = editor.getBody();
         const place = (n: Element | null) => { // cursor no elemento (parágrafo/título) ou seleciona-o (imagem, tabela…)
             if (!n?.isConnected) return;
@@ -325,6 +324,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         menus.close('plus');
         const editor = editorRef.current;
         if (!editor || !block || !block.parentNode) return;
+        containerRef.current?.clear(); // a ação muda o DOM: a caixa deixa de estar "selecionada"
         if (type === 'hr') { // divisória: só o <hr> (sem parágrafo extra)
             const parent = block.parentNode;
             editBlocks(editor, () => {
@@ -337,28 +337,17 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             });
             return;
         }
-        if (type === 'box') { // caixa com um parágrafo vazio: cursor lá dentro
-            const parent = block.parentNode;
-            editBlocks(editor, () => {
-                const wrap = editor.dom.create('div', {}, '');
-                wrap.innerHTML = BOX_HTML;
-                const box = wrap.firstElementChild as HTMLElement;
-                parent.insertBefore(box, block.nextSibling);
-                editor.focus();
-                editor.selection.setCursorLocation(box.querySelector('p')!, 0);
-            });
-            return;
-        }
         const gridCols = /^grid-([234])$/.exec(type);
-        if (gridCols) { // grelha com N colunas vazias: cursor na 1.ª
+        const containerHtml = type === 'box' ? BOX_HTML : gridCols ? gridHtml(Number(gridCols[1]) as 2 | 3 | 4) : null;
+        if (containerHtml) { // caixa ou grelha vazia: cursor no 1.º parágrafo lá dentro
             const parent = block.parentNode;
             editBlocks(editor, () => {
                 const wrap = editor.dom.create('div', {}, '');
-                wrap.innerHTML = gridHtml(Number(gridCols[1]) as 2 | 3 | 4);
-                const grid = wrap.firstElementChild as HTMLElement;
-                parent.insertBefore(grid, block.nextSibling);
+                wrap.innerHTML = containerHtml;
+                const added = wrap.firstElementChild as HTMLElement;
+                parent.insertBefore(added, block.nextSibling);
                 editor.focus();
-                editor.selection.setCursorLocation(grid.querySelector('p')!, 0);
+                editor.selection.setCursorLocation(added.querySelector('p')!, 0);
             });
             return;
         }
@@ -467,12 +456,16 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         // Botão "+": desenhado só em CSS (::after do bloco sob o rato, ver contentStyles.ts).
         // Pseudo-elementos não recebem eventos → o clique chega ao próprio bloco e é reconhecido
         // pela posição (círculo de 20px centrado na borda inferior).
-        // Centro do círculo (blockGeometry.ts, a mesma conta que gera o CSS): fim do conteúdo,
-        // mais o desvio do bloco ativo.
-        const centerOfPlus = (block: HTMLElement) => plusCenterY(
-            block.getBoundingClientRect().bottom - parseFloat(getComputedStyle(block).paddingBottom),
-            activeBlock.current() === block,
-        );
+        const plusBox = (el: Element) => {
+            const cs = editor.getWin().getComputedStyle(el);
+            return {
+                paddingLeft: parseFloat(cs.paddingLeft), paddingRight: parseFloat(cs.paddingRight), paddingBottom: parseFloat(cs.paddingBottom),
+                borderLeft: parseFloat(cs.borderLeftWidth), borderRight: parseFloat(cs.borderRightWidth), borderBottom: parseFloat(cs.borderBottomWidth),
+            };
+        };
+        // Clique no "+" → o menu abre centrado nele (coords da janela).
+        const openPlusAt = (el: HTMLElement, center: { x: number; y: number }, ir: DOMRect) =>
+            openPlusMenu(el, { top: ir.top + center.y - PLUS_SIZE / 2, left: ir.left + center.x });
         // O 'click' que se segue ao mousedown no "+" contaria como "2.º clique no mesmo bloco"
         // (activeBlock.ts → recolhido) e tirava o anel ao parágrafo; engolido antes de lá chegar.
         let swallowClick = false;
@@ -485,19 +478,17 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             swallowClick = false;
             const block = e.target as HTMLElement;
             // O "+" da caixa: meio disco fora dela, mas o evento chega à própria caixa.
-            if (e.button === 0 && !editor.mode.isReadOnly() && block === selectedBoxRef.current && block.matches('.box')) {
-                const br = block.getBoundingClientRect(), iframe = iframeOf(editor);
-                const y = br.bottom - parseFloat(editor.getWin().getComputedStyle(block).borderBottomWidth) / 2;
-                if (iframe && hitsPlus(e.clientX, e.clientY, br, y)) {
+            if (e.button === 0 && !editor.mode.isReadOnly() && block === container.current() && block.matches('.box')) {
+                const center = plusCenter(block.getBoundingClientRect(), plusBox(block), 'box'), iframe = iframeOf(editor);
+                if (iframe && hitsPlus(e.clientX, e.clientY, center)) {
                     e.preventDefault();
-                    const ir = iframe.getBoundingClientRect();
-                    openPlusMenu(block, { top: ir.top + y - PLUS_SIZE / 2, left: ir.left + br.left + br.width / 2 });
+                    openPlusAt(block, center, iframe.getBoundingClientRect());
                     return;
                 }
             }
             if (e.button !== 0 || editor.mode.isReadOnly() || !(block.parentNode === editor.getBody() || block.parentElement?.matches('.box')) || !isPlusBlock(block)) return;
-            const br = block.getBoundingClientRect();
-            if (!hitsPlus(e.clientX, e.clientY, br, centerOfPlus(block))) return;
+            const centerOfPlus = () => plusCenter(block.getBoundingClientRect(), plusBox(block), 'block', activeBlock.current() === block);
+            if (!hitsPlus(e.clientX, e.clientY, centerOfPlus())) return;
             // Com outro bloco ativo o "+" deste está escondido (CSS) → clique normal.
             const active = activeBlock.current();
             if (active && active !== block) return;
@@ -512,8 +503,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             }
             editor.focus();
             editor.nodeChanged(); // síncrono: aplica data-mce-psactive → --plus-dy já conta abaixo
-            const ir = iframe.getBoundingClientRect();
-            openPlusMenu(block, { top: ir.top + centerOfPlus(block) - PLUS_SIZE / 2, left: ir.left + br.left + br.width / 2 });
+            openPlusAt(block, centerOfPlus(), iframe.getBoundingClientRect());
         });
         // Pega de mover: ::before do bloco ativo (CSS, blockGeometry.ts). O CSS não sabe onde está o
         // rato nem a altura do bloco: aqui decide-se se aparece (rato perto da linha esquerda →
@@ -574,36 +564,12 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         editor.on('mousedown', () => { if (htmlEdit.isOpen()) htmlEdit.close(); });
 
 
-        // Caixa selecionada: marca de UI (nunca exporta) + classe no body (esconde o anel do parágrafo) +
-        // mini-menu do parágrafo escondido. Dura até novo clique, tecla, ou o cursor sair da caixa.
-        const clearBox = () => {
-            const box = selectedBoxRef.current;
-            if (!box) return;
-            selectedBoxRef.current = null;
-            if (box.isConnected) editor.dom.setAttrib(box, MARK.box, null);
-            editor.getBody().classList.remove(BODY_CLASS.boxSelected);
-            miniMenuRef.current?.suppress('boxSelected', false);
-        };
-        clearBoxRef.current = clearBox;
-        const selectBox = (box: HTMLElement) => {
-            if (selectedBoxRef.current !== box) {
-                clearBox();
-                selectedBoxRef.current = box;
-                editor.dom.setAttrib(box, MARK.box, '1');
-                editor.getBody().classList.add(BODY_CLASS.boxSelected);
-                miniMenuRef.current?.suppress('boxSelected', true);
-            }
-            // A seleção dura até novo clique/tecla (a grelha vazia não tem onde pôr o cursor).
-            updateOverlays();
-        };
-        selectBoxRef.current = selectBox;
-        // Clicar na área da caixa ou da grelha (padding, espaço entre células, grelha vazia) seleciona-a; dentro de um bloco não.
-        editor.on('click', (e: MouseEvent) => {
-            const t = e.target as HTMLElement;
-            const box = t.matches?.('.box, .grid') ? t : null; // a área do próprio elemento (não de um bloco lá dentro)
-            if (box) selectBox(box); else { clearBox(); updateOverlays(); }
+        // `updateOverlays` é declarada abaixo; só corre em eventos, depois de tudo instalado.
+        const container = createContainerSelection(editor, {
+            onChange: () => updateOverlays(),
+            suppressMiniMenu: (on) => miniMenuRef.current?.suppress('boxSelected', on),
         });
-        editor.on('keydown', () => { if (selectedBoxRef.current) { clearBox(); updateOverlays(); } });
+        containerRef.current = container;
 
         // Posição do botão "⋮" (ou da barra da caixa): acompanha NodeChange/scroll/resize; escondido sem foco,
         // em leitura, a arrastar ou com o elemento fora da área visível do editor.
@@ -613,8 +579,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         const updateMenuBtn = () => {
             const iframe = iframeOf(editor);
             const node = editor.selection.getNode();
-            let box = selectedBoxRef.current;
-            if (box && !box.isConnected) { clearBox(); box = null; }
+            const box = container.current();
             const el = editor.hasFocus() && !editor.mode.isReadOnly() && !dragBlockRef.current && !htmlEdit.isOpen()
                 ? (box ?? (node.nodeName === 'IMG' ? node : activeBlock.current())) as HTMLElement | null : null;
             const view = el && iframe ? {
@@ -640,7 +605,8 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         const updateGridPlus = () => {
             const iframe = iframeOf(editor);
             const active = editor.hasFocus() && !editor.mode.isReadOnly() && !dragBlockRef.current && !htmlEdit.isOpen();
-            const grid = active ? ((selectedBoxRef.current?.matches('.grid') ? selectedBoxRef.current : selectedBoxRef.current?.querySelector('.grid') ?? editor.dom.getParent(editor.selection.getNode(), '.grid')) as HTMLElement | null) : null;
+            const selected = container.current();
+            const grid = active ? ((selected?.matches('.grid') ? selected : selected?.querySelector('.grid') ?? editor.dom.getParent(editor.selection.getNode(), '.grid')) as HTMLElement | null) : null;
             const pos = grid && iframe ? layoutGridPlus({
                 grid: grid.getBoundingClientRect(), empty: isGridEmpty(grid), iframe: iframe.getBoundingClientRect(),
                 headerHeight: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wp-header-h')) || 57,
@@ -654,26 +620,26 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         // "+" da caixa selecionada: desenhado em CSS (::after, contentStyles.ts), por isso acompanha o scroll sozinho. Aqui só
         // as medidas, em variáveis no body (que não entra no conteúdo gravado).
         const updateBoxPlus = () => {
-            const box = selectedBoxRef.current;
+            const box = container.current();
             if (!box?.matches('.box')) return;
-            const cs = editor.getWin().getComputedStyle(box);
+            const { x, y } = boxPlusVars(box.getBoundingClientRect().width, plusBox(box));
             const bs = editor.getBody().style;
-            bs.setProperty('--ps-box-x', `${(box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)) / 2}px`);
-            bs.setProperty('--ps-box-y', `${parseFloat(cs.paddingBottom) + parseFloat(cs.borderBottomWidth) / 2}px`);
+            bs.setProperty('--ps-box-x', `${x}px`);
+            bs.setProperty('--ps-box-y', `${y}px`);
         };
         const updateParentHandle = () => {
             const iframe = iframeOf(editor);
             const node = editor.selection.getNode();
-            const active = editor.hasFocus() && !editor.mode.isReadOnly() && !dragBlockRef.current && !htmlEdit.isOpen() && !selectedBoxRef.current;
+            const active = editor.hasFocus() && !editor.mode.isReadOnly() && !dragBlockRef.current && !htmlEdit.isOpen() && !container.current();
             const el = active ? ((node.nodeName === 'IMG' ? node : activeBlock.current()) as HTMLElement | null) : null;
-            const container = el ? bm.containerOf(el) : null; // a mais próxima (grelha ou caixa)
-            const pos = container && iframe ? layoutParentHandle({
-                container: container.getBoundingClientRect(), iframe: iframe.getBoundingClientRect(),
+            const parent = el ? bm.containerOf(el) : null; // a mais próxima (grelha ou caixa)
+            const pos = parent && iframe ? layoutParentHandle({
+                container: parent.getBoundingClientRect(), iframe: iframe.getBoundingClientRect(),
                 headerHeight: parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--wp-header-h')) || 57,
                 windowHeight: window.innerHeight,
             }) : null;
-            parentTargetRef.current = pos ? container : null;
-            const kind = container?.matches('.grid') ? 'grid' : 'box';
+            parentTargetRef.current = pos ? parent : null;
+            const kind = parent?.matches('.grid') ? 'grid' : 'box';
             const key = pos ? `${pos.top}|${pos.left}|${kind}` : '';
             if (!parentChanged(key)) return;
             setParentHandle(pos ? { ...pos, kind } : null);
@@ -702,7 +668,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
     };
 
     const internal: BlockOverlaysInternal = {
-        renaming: renaming?.value ?? null, confirmRename, closeRename: () => setRenaming(null), plusMenu, gripMenu, hrCtl, dropLine, styleMenu, menuBtn, boxBar, setBoxVariant, parentHandle, selectParent: () => { const c = parentTargetRef.current; if (c) selectBoxRef.current(c); }, openGridPanel: () => onOpenPanel?.(), openBoxPanel: () => onOpenPanel?.('caixa'), gridPlus, gridMenu, openGridMenu, closeGridMenu: () => menus.close('grid'), gridAction, elMenu, openElementMenu, elementAction, closeElementMenu: () => menus.close('element'),
+        renaming: renaming?.value ?? null, confirmRename, closeRename: () => setRenaming(null), plusMenu, gripMenu, hrCtl, dropLine, styleMenu, menuBtn, boxBar, setBoxVariant, parentHandle, selectParent: () => { const c = parentTargetRef.current; if (c) containerRef.current?.select(c); }, openGridPanel: () => onOpenPanel?.(), openBoxPanel: () => onOpenPanel?.('caixa'), gridPlus, gridMenu, openGridMenu, closeGridMenu: () => menus.close('grid'), gridAction, elMenu, openElementMenu, elementAction, closeElementMenu: () => menus.close('element'),
         closePlusMenu: () => menus.close('plus'), plusAction,
         dismissGripMenu, gripAction, setHrWidth, deleteHr,
         styleAction, anchorAction, pageBreakAction, pageBreakRemoveAction, closeStyleMenu: () => menus.close('style'),

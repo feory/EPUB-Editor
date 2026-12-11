@@ -2,6 +2,7 @@
 // As medidas são texto livre ("50%", "200px", "0.5em"): o conteúdo importado traz várias unidades.
 
 import type { BoxBorderStyle } from './boxProps';
+import { cssValue, readStyles, styleOf, type Fields, type StyleDom } from './appearance';
 
 export type TableScope = 'cell' | 'row' | 'column' | 'table';
 
@@ -20,41 +21,38 @@ export interface TableProps {
 
 export const EMPTY_TABLE: TableProps = { background: '', color: '', borderColor: '', borderWidth: null, borderStyle: '', padding: '', align: '', valign: '', width: '', height: '' };
 
-/** O que o painel mostra: valores da célula do cursor e da própria tabela, e o estado do cabeçalho/legenda. */
-export interface TableInfo { cell: TableProps; table: TableProps; headerRow: boolean; caption: boolean }
+/** O que o painel mostra: os valores de cada âmbito a partir do cursor, e o estado do cabeçalho/legenda. */
+export interface TableInfo { scopes: Record<TableScope, TableProps>; headerRow: boolean; caption: boolean }
 
-export interface TableDom { setStyle(el: HTMLElement, name: string, value: string | null): void }
+export type TableDom = StyleDom;
 
-/** O <input type="color"> só aceita #rrggbb; o CSSOM devolve rgb(). */
-export function toHex(color: string): string {
-    if (/^#[0-9a-f]{6}$/i.test(color)) return color.toLowerCase();
-    const short = color.match(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i);
-    if (short) return `#${short.slice(1).map((c) => c + c).join('')}`.toLowerCase();
-    const rgb = color.match(/^rgb\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)\s*\)$/i);
-    return rgb ? `#${rgb.slice(1).map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : '';
-}
+const FIELDS: Fields<TableProps> = {
+    background: ['background-color', 'color'], color: ['color', 'color'], borderColor: ['border-color', 'color'],
+    borderWidth: ['border-width', 'px'], borderStyle: ['border-style', 'text'], padding: ['padding', 'text'],
+    align: ['text-align', 'text'], valign: ['vertical-align', 'text'], width: ['width', 'text'], height: ['height', 'text'],
+};
 
-export function readTableProps(el: HTMLElement): TableProps {
-    const s = el.style;
-    return {
-        background: toHex(s.backgroundColor),
-        color: toHex(s.color),
-        borderColor: toHex(s.borderColor),
-        borderWidth: s.borderWidth ? parseFloat(s.borderWidth) : null,
-        borderStyle: (s.borderStyle as BoxBorderStyle) || '',
-        padding: s.padding,
-        align: s.textAlign as TableProps['align'],
-        valign: s.verticalAlign as TableProps['valign'],
-        width: s.width,
-        height: s.height,
-    };
+export const readTableProps = (el: HTMLElement): TableProps => readStyles<TableProps>(styleOf(el), FIELDS);
+
+/**
+ * O que está no âmbito, pela mesma regra com que applyTableProps escreve: o valor comum às células (vazio se diferem).
+ * Na tabela inteira, a largura/altura são do <table>, e o que nenhuma célula define vem também dele (importado).
+ */
+export function readTableScope(cell: HTMLElement, scope: TableScope): TableProps {
+    const values = cellsFor(cell, scope).map(readTableProps);
+    const own = scope === 'table' ? readTableProps(cell.closest('table') as HTMLElement) : null;
+    return Object.fromEntries((Object.keys(EMPTY_TABLE) as Array<keyof TableProps>).map((key) => {
+        const [first] = values;
+        if (own && (key === 'width' || key === 'height' || values.every((v) => v[key] === EMPTY_TABLE[key]))) return [key, own[key]];
+        return [key, values.every((v) => v[key] === first[key]) ? first[key] : EMPTY_TABLE[key]];
+    })) as unknown as TableProps;
 }
 
 export const readTableInfo = (cell: HTMLElement): TableInfo => {
     const table = cell.closest('table') as HTMLTableElement;
+    const read = (scope: TableScope) => readTableScope(cell, scope);
     return {
-        cell: readTableProps(cell),
-        table: readTableProps(table),
+        scopes: { cell: read('cell'), row: read('row'), column: read('column'), table: read('table') },
         headerRow: !!cell.closest('thead') || Array.from(cell.parentElement!.children).every((c) => c.nodeName === 'TH'),
         caption: !!table.querySelector(':scope > caption'),
     };
@@ -92,11 +90,6 @@ export function cellsFor(cell: HTMLElement, scope: TableScope): HTMLElement[] {
     })).map(([el]) => el);
 }
 
-const CSS_NAME: Record<keyof TableProps, string> = {
-    background: 'background-color', color: 'color', borderColor: 'border-color', borderWidth: 'border-width', borderStyle: 'border-style',
-    padding: 'padding', align: 'text-align', valign: 'vertical-align', width: 'width', height: 'height',
-};
-
 const BORDER: Array<keyof TableProps> = ['borderColor', 'borderWidth', 'borderStyle'];
 
 /**
@@ -107,17 +100,17 @@ export function applyTableProps(dom: TableDom, cell: HTMLElement, scope: TableSc
     const table = cell.closest('table') as HTMLTableElement;
     const cells = cellsFor(cell, scope);
     for (const key of Object.keys(patch) as Array<keyof TableProps>) {
-        const raw = patch[key];
-        const value = raw === null || raw === undefined || raw === '' ? null : key === 'borderWidth' ? `${raw}px` : String(raw);
+        const [css, kind] = FIELDS[key]!;
+        const value = cssValue(kind, patch[key]);
         const sized = key === 'width' || key === 'height';
         const targets = scope !== 'table' ? cells : sized ? [table] : BORDER.includes(key) ? [table, ...cells] : cells;
-        targets.forEach((el) => dom.setStyle(el, CSS_NAME[key], value));
+        targets.forEach((el) => dom.setStyle(el, css, value));
         if (scope === 'table' && key === 'width') {
             const side = value && /%$/.test(value) && parseFloat(value) < 100 ? 'auto' : null;
             dom.setStyle(table, 'margin-left', side);
             dom.setStyle(table, 'margin-right', side);
         }
         // Tirar na tabela também limpa o que o próprio <table> tinha (importado).
-        if (scope === 'table' && !sized && value === null) dom.setStyle(table, CSS_NAME[key], null);
+        if (scope === 'table' && !sized && value === null) dom.setStyle(table, css, null);
     }
 }

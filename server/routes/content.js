@@ -31,7 +31,15 @@ function sameContent(stored, content) {
 // em simultâneo, não são um conflito. shortcut: em memória, um restart esquece; só afeta esses dois casos.
 const lastWriter = new Map();
 
-export async function saveContent(req, isbn) {
+// Um save de cada vez por livro: a verificação da versão e a escrita estão separadas por `await`s, e dois em simultâneo passavam ambos.
+const saving = new Map();
+export function saveContent(req, isbn) {
+  const run = (saving.get(isbn) ?? Promise.resolve()).then(() => writeContent(req, isbn));
+  saving.set(isbn, run.catch(() => {}));
+  return run;
+}
+
+async function writeContent(req, isbn) {
   // `base`: a versão de onde o texto do separador partiu ('' = não havia nenhuma).
   const { content, base } = await req.json();
   const clientId = req.headers.get('x-client-id');

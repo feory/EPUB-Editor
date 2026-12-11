@@ -59,7 +59,7 @@ const BTN = 'px-3 h-8 rounded-lg border border-border text-xs text-text-main hov
 
 export const TableSection: React.FC<{ table: TableInfo; onEdit: (edit: BlockEdit) => void }> = ({ table, onEdit }) => {
     const [scope, setScope] = useState<TableScope>('cell');
-    const value = scope === 'table' ? table.table : table.cell;
+    const value = table.scopes[scope];
     const set = (patch: Partial<TableProps>) => onEdit({ target: 'table', scope, patch });
     const run = (label: string, cmd: string, arg?: unknown) => (
         <button key={label} type="button" className={BTN} onClick={() => onEdit({ target: 'tableCmd', cmd, arg })}>{label}</button>

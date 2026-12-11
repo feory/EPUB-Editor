@@ -24,7 +24,7 @@ const REQUIRED: [keyof PublicationFacts['metadata'], string][] = [['title', 'tí
 const RECOMMENDED: [keyof PublicationFacts['metadata'], string][] = [['description', 'descrição'], ['publisher', 'editora'], ['pub_date', 'data de publicação'], ['ebook_isbn', 'ISBN do ebook']];
 const blank = (v: string | undefined) => !v || !v.trim();
 
-export function collectFacts(input: { ebook: Partial<Ebook> | undefined; hasCover: boolean; parts: string[]; indiceTitles: string[] }): PublicationFacts {
+export function collectFacts(input: { ebook: Partial<Ebook> | undefined; hasCover: boolean; parts: string[]; indiceTitles: string[]; subtitleStyles?: readonly string[] }): PublicationFacts {
     const { ebook, parts } = input;
     const html = parts.join('');
     const images = scanImages(parts);
@@ -33,7 +33,7 @@ export function collectFacts(input: { ebook: Partial<Ebook> | undefined; hasCove
         metadata: { title: ebook?.title ?? '', author: ebook?.author ?? '', language: ebook?.language, description: ebook?.description, publisher: ebook?.publisher, pub_date: ebook?.pub_date, subjects: ebook?.subjects, ebook_isbn: ebook?.ebook_isbn ?? '' },
         hasCover: input.hasCover,
         images: { total: images.length, withoutAlt: images.filter((im) => needsAlt(im.alt, im.decorative)).length },
-        indice: { exists, linked: (html.match(/\bidx-link\b/g) ?? []).length, linkable: exists ? linkIndiceEntries(parts).linked : 0 },
+        indice: { exists, linked: (html.match(/\bidx-link\b/g) ?? []).length, linkable: exists ? linkIndiceEntries(parts, input.subtitleStyles).linked : 0 },
         pageMarkers: (html.match(/class="[^"]*\bpagebreak\b/g) ?? []).length,
     };
 }

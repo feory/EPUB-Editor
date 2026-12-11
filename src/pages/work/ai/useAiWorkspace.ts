@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { isIndiceChapterTitle } from '../../../utils/indice-links';
+import { savedSubtitleStyles } from '../../../utils/indice-styles';
 import { useLive } from '../../../hooks/useLive';
 import type { useEbookWork } from '../useEbookWork';
 import type { AiWorkspace } from './aiWorkspace';
@@ -67,6 +68,7 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
                 return collectFacts({
                     ebook: work.ebook, hasCover, parts: work.getBookParts(),
                     indiceTitles: work.chapters.filter((c) => isIndiceChapterTitle(c.title)).map((c) => c.title),
+                    subtitleStyles: savedSubtitleStyles(live.current.isbn ?? '') ?? undefined,
                 });
             },
             pageListAudit: () => withPrintPdf(live.current, async (pdf, html) => auditPageList(await pdf.pages(), html)),

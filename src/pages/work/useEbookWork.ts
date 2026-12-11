@@ -14,6 +14,7 @@ import { drafts } from '../../utils/local-draft';
 import { sendOnUnload } from './sendOnUnload';
 import type { Draft } from '../../utils/local-draft';
 import { listSubtitles, listParagraphStyles } from '../../utils/indice-links';
+import { savedSubtitleStyles } from '../../utils/indice-styles';
 import type { PdfPageText } from '../../services/page-list/pdf-pages';
 import type { DocxStyleMapping } from '../../services/import/document-importer';
 import type { PageAnchor } from '../../services/page-list/pdf-text';
@@ -266,11 +267,11 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     const getParagraphStyles = useCallback(() => listParagraphStyles(getBook().parts), [getBook]); // para o diálogo de "Criação Links Índice"
     // Mini-menu do editor ("Ligar a…"): uma entrada, ou null no alvo = remover a ligação.
     const handleLinkIndiceEntryManual = useCallback((pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) =>
-        applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex)), [applyEdit, getBook]);
+        applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex, savedSubtitleStyles(isbn ?? '') ?? undefined)), [applyEdit, getBook, isbn]);
     // Lido só ao abrir o dropdown "Ligar a…" (split do livro inteiro — não corre a cada edição).
     const getIndiceSubtitles = useCallback(
-        () => listSubtitles(chapterSync.splitHtmlIntoParts(chapterSync.getLatestHtmlContent())),
-        [chapterSync],
+        () => listSubtitles(chapterSync.splitHtmlIntoParts(chapterSync.getLatestHtmlContent()), savedSubtitleStyles(isbn ?? '') ?? undefined),
+        [chapterSync, isbn],
     );
     // Plano da IA: a transação (aplicar / reverter, tudo-ou-nada) vive em ai/aiTransaction.ts; aqui só se ligam as portas ao React.
     const getBookParts = useCallback(() => getBook().parts, [getBook]);

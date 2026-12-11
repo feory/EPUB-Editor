@@ -67,3 +67,14 @@ test('gravar a partir de uma versão que já não é a última dá 409; o própr
   await wait(5);
   expect((await as('a', 'UNCOMPRESSED:<p>A atualizado</p>', v1)).status).toBe(409); // v1 já não é a última
 });
+
+test('dois saves em simultâneo a partir da mesma versão: só um passa', async () => {
+  const as = (clientId, content, base) => saveContent(new Request('http://x/c', {
+    method: 'POST', headers: { 'x-client-id': clientId }, body: JSON.stringify({ content, base }),
+  }), isbn);
+  await wait(5);
+  const base = (await (await as('c', 'UNCOMPRESSED:<p>base</p>')).json()).filename;
+  await wait(5);
+  const both = await Promise.all([as('x', 'UNCOMPRESSED:<p>X</p>', base), as('y', 'UNCOMPRESSED:<p>Y</p>', base)]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+});

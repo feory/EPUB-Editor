@@ -435,3 +435,8 @@ test('subtítulos em h1/h2/h3: ligam no lote (sem estilos escolhidos) e aparecem
     expect(out[1]).toContain('<h2>Segunda secção</h2><p class="chapter-anchor"');
     expect(listSubtitles(parts).filter(s => s.chapterIndex === 1).map(s => s.text)).toEqual(['Primeira secção', 'Segunda secção']);
 });
+
+test('"Ligar a…": usa os estilos escolhidos, por classe inteira', () => {
+    const parts = [chapter('1', 'Capítulo A', '<p class="p-sub">Meu subtítulo</p><p class="p-bold-red">Não é negrito</p>')];
+    expect(listSubtitles(parts, ['p-sub', 'p-bold']).map(s => s.text)).toEqual(['Meu subtítulo']);
+});

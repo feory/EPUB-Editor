@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import '../../../services/indesign/happy-dom'; // DOMParser no bun
-import { applyTableProps, cellsFor, readTableProps, toHex } from './tableProps';
+import { applyTableProps, cellsFor, readTableProps, readTableScope } from './tableProps';
 
 // a b b
 // a c d
@@ -45,8 +45,13 @@ test('applyTableProps: na tabela o fundo vai às células e a largura ao <table>
     expect(readTableProps(el('g')).background).toBe('#ff0000');
 });
 
-test('toHex: rgb() e #abc para #rrggbb; o resto fica vazio', () => {
-    expect(toHex('rgb(230, 230, 230)')).toBe('#e6e6e6');
-    expect(toHex('#ABC')).toBe('#aabbcc');
-    expect(toHex('transparent')).toBe('');
+test('readTableScope: lê o que o âmbito escreveu; células diferentes ficam vazias', () => {
+    const { doc, el } = load();
+    applyTableProps(dom, el('c'), 'table', { background: '#ff0000', align: 'center', padding: '4px', borderWidth: 2 });
+    expect(readTableScope(el('c'), 'table')).toMatchObject({ background: '#ff0000', align: 'center', padding: '4px', borderWidth: 2 });
+    applyTableProps(dom, el('c'), 'cell', { background: '#0000ff' });
+    expect(readTableScope(el('c'), 'table').background).toBe('');
+    expect(readTableScope(el('c'), 'cell').background).toBe('#0000ff');
+    (doc.querySelector('table') as HTMLElement).style.setProperty('color', 'rgb(0, 128, 0)');
+    expect(readTableScope(el('c'), 'table').color).toBe('#008000'); // só no <table> (importado)
 });

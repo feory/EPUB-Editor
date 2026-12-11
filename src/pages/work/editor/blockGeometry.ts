@@ -110,8 +110,29 @@ body.${BODY_CLASS.gripNear}:not(.mce-content-readonly) > ${sel}:not([${MARK.plus
  * bloco ativo isso põe-no em cima da linha do anel (padding + RING abaixo do conteúdo).
  */
 export const PLUS_DY_ACTIVE = ACTIVE_PAD_Y + RING_GAP + RING_LINE / 2; // meio da linha do anel (não do pixel abaixo dela)
-export const plusCenterY = (contentBottom: number, isActive: boolean) =>
-    contentBottom + (isActive ? PLUS_DY_ACTIVE : 0);
+export interface PlusBox { paddingLeft: number; paddingRight: number; paddingBottom: number; borderLeft: number; borderRight: number; borderBottom: number }
+
+/**
+ * Centro do "+" (coords do retângulo dado), a mesma conta para o clique, o menu e o CSS. Na horizontal o ::after fica a
+ * meio do CONTEÚDO (com margens interiores desiguais não é o meio do elemento). Na vertical: num bloco, no fim do conteúdo
+ * (descido PLUS_DY_ACTIVE quando ativo); numa caixa, a meio da borda inferior.
+ */
+export function plusCenter(
+    rect: { left: number; width: number; bottom: number }, s: PlusBox, kind: 'block' | 'box', isActive = false,
+) {
+    const left = s.borderLeft + s.paddingLeft;
+    const content = rect.width - left - s.borderRight - s.paddingRight;
+    return {
+        x: rect.left + left + content / 2,
+        y: kind === 'box' ? rect.bottom - s.borderBottom / 2 : rect.bottom - s.paddingBottom + (isActive ? PLUS_DY_ACTIVE : 0),
+    };
+}
+
+/** As variáveis com que o CSS desenha o "+" da caixa: o centro de plusCenter visto do canto inferior esquerdo do conteúdo. */
+export const boxPlusVars = (width: number, s: PlusBox) => ({
+    x: (width - s.borderLeft - s.paddingLeft - s.borderRight - s.paddingRight) / 2,
+    y: s.paddingBottom + s.borderBottom / 2,
+});
 
 /**
  * Regra do bloco ativo para o content_style. !important: o CSS do livro (StyleContext,

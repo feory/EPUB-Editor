@@ -90,7 +90,7 @@ test('saída: app = pedido normal com exit=true; unload = keepalive', async () =
     expect(log).toEqual(['draft:<p>b</p>', 'unload:<p>b</p>']); // rascunho já: o pedido pode não concluir
     s.sendFails = true;
     saver.exit('app'); await wait(5);
-    expect(log[2]).toBe('failed:false:true');
+    expect(log.slice(2)).toEqual(['draft:<p>b</p>', 'failed:false:true']); // falhou: o texto fica no rascunho
 });
 
 test('rascunho a oferecer: só se difere; bloqueia escrita até resolver', async () => {

@@ -157,17 +157,17 @@ const LINK_FAIL: Record<string, string> = {
 
 /** Ligar UMA entrada do Índice (ou, com `targetChapterIndex === null`, remover a ligação). */
 export function linkIndiceEntry(
-    book: Book, pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number,
+    book: Book, pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number, styles?: readonly string[],
 ): BookEdit {
     if (targetChapterIndex === null) {
         const res = unlinkOneIndiceEntry(book.parts, indiceChapterIndex, pIndex);
         if (!res.ok) return fail('Não foi possível remover a ligação desta entrada.');
         return keep(res.parts.join(''), 'Ligação removida.');
     }
-    const { parts, ok, reason } = linkOneIndiceEntry(book.parts, indiceChapterIndex, pIndex, targetChapterIndex, subIndex);
+    const { parts, ok, reason } = linkOneIndiceEntry(book.parts, indiceChapterIndex, pIndex, targetChapterIndex, subIndex, styles);
     if (!ok) return fail('Não foi possível ligar esta entrada: ' + (LINK_FAIL[reason ?? ''] ?? 'tenta de novo.'));
     const title = subIndex !== undefined
-        ? listSubtitles(book.parts).find(s => s.chapterIndex === targetChapterIndex && s.index === subIndex)?.text
+        ? listSubtitles(book.parts, styles).find(s => s.chapterIndex === targetChapterIndex && s.index === subIndex)?.text
         : book.chapters[targetChapterIndex]?.title;
     return keep(parts.join(''), title ? `Entrada ligada a "${title}".` : 'Entrada ligada.');
 }

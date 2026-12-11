@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { X, MoreHorizontal, Pencil, Copy, Trash2 } from 'lucide-react';
 import { convertLen, type Len, type Unit } from '../editor/textProps';
+import { useMenuDismiss } from '../hooks/useMenuDismiss';
 
 // Campos de formulário dos painéis laterais (Edição do Bloco, Editor de Texto): linha rotulada, secção, seletor, cor,
 // número e medida px/em. Cada painel só importa o que usa; nenhum depende do ficheiro do outro.
@@ -95,14 +96,7 @@ export const StyleMenu: React.FC<{ label: string; onClone: () => void; onEdit: (
         setToRight(!!r && !!panel && r.right - MENU_W < panel.left + 8);
         setOpen(!open);
     };
-    useEffect(() => {
-        if (!open) return;
-        const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-        document.addEventListener('mousedown', away);
-        document.addEventListener('keydown', esc);
-        return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
-    }, [open]);
+    useMenuDismiss(ref, open, () => setOpen(false));
     const item = (text: string, icon: React.ReactNode, run: () => void, danger = false) => (
         <button type="button" role="menuitem" onClick={() => { setOpen(false); run(); }}
             className={`w-full flex items-center gap-2 px-3 py-1.5 text-xs text-left hover:bg-slate-50 ${danger ? 'text-rose-600' : 'text-text-main'}`}>{icon}{text}</button>

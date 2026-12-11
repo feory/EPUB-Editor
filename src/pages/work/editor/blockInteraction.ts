@@ -12,9 +12,9 @@ export function topLevelBlock(block: HTMLElement, body: HTMLElement): HTMLElemen
     return top;
 }
 
-/** O clique caiu no círculo do "+" (centrado na borda inferior do bloco)? */
-export const hitsPlus = (x: number, y: number, block: { left: number; width: number }, centerY: number) =>
-    Math.abs(x - (block.left + block.width / 2)) <= PLUS_HIT && Math.abs(y - centerY) <= PLUS_HIT;
+/** O clique caiu no círculo do "+" (centro de plusCenter)? */
+export const hitsPlus = (x: number, y: number, center: { x: number; y: number }) =>
+    Math.abs(x - center.x) <= PLUS_HIT && Math.abs(y - center.y) <= PLUS_HIT;
 
 export interface GripState {
     top: number | null;       // topo da pega (coords do iframe) quando visível

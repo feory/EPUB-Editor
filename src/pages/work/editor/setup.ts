@@ -639,7 +639,7 @@ export function createEditorSetup(deps: SetupDeps) {
         editor.ui.registry.addButton('editbox', {
             icon: 'ps-box',
             tooltip: 'Editar caixa',
-            onAction: () => openPanel('box'),
+            onAction: () => openPanel('box', 'caixa'),
         });
         const PARA_ITEMS = 'psmorepara pscombopara blockalignmenu psindent pstop psquote psuppercase idxlinktarget edithtml';
         const paraToolbar = (inBox: boolean, inTable: boolean) => ({

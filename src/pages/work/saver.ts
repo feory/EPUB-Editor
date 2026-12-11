@@ -141,10 +141,9 @@ export function createSaver(deps: SaverDeps) {
         exit(kind: 'app' | 'unload'): boolean {
             const content = pending();
             if (!content) return false;
-            if (kind === 'unload') {
-                if (!holdDrafts) void deps.drafts.save(isbn, content); // o pedido pode não caber/concluir → fica recuperável
-                deps.sendOnUnload(content);
-            }
+            // O pedido pode falhar (ou não caber) e o rascunho agendado já não corre → fica recuperável; o save com sucesso apaga-o.
+            if (!holdDrafts) void deps.drafts.save(isbn, content);
+            if (kind === 'unload') deps.sendOnUnload(content);
             else void send(content, false, true);
             return true;
         },

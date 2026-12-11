@@ -3,6 +3,7 @@ import { BookMarked } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { DEFAULT_SUBTITLE_STYLES } from '../../../utils/indice-links';
+import { savedSubtitleStyles, saveSubtitleStyles } from '../../../utils/indice-styles';
 
 interface Props {
     isbn: string;
@@ -11,16 +12,10 @@ interface Props {
     onClose: () => void;
 }
 
-const storeKey = (isbn: string) => `indice-subtitle-styles:${isbn}`;
-
 /** A escolha anterior deste livro (só as classes que ainda existem); sem escolha, os estilos de sempre que o livro tenha. */
 function initialSelection(isbn: string, styles: Props['styles']): Set<string> {
     const present = new Set(styles.map((s) => s.cls));
-    try {
-        const saved = JSON.parse(localStorage.getItem(storeKey(isbn)) ?? 'null');
-        if (Array.isArray(saved)) return new Set(saved.filter((c: unknown): c is string => typeof c === 'string' && present.has(c)));
-    } catch { /* sem localStorage: usa o por omissão */ }
-    return new Set(DEFAULT_SUBTITLE_STYLES.filter((c) => present.has(c)));
+    return new Set((savedSubtitleStyles(isbn) ?? DEFAULT_SUBTITLE_STYLES).filter((c) => present.has(c)));
 }
 
 /** "Criação Links Índice": o utilizador diz que estilos de parágrafo são subtítulos (as entradas do Índice sem capítulo próprio ligam-se a eles). */
@@ -30,7 +25,7 @@ export const IndiceLinksModal: React.FC<Props> = ({ isbn, styles, onConfirm, onC
     const toggle = (cls: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(cls)) next.add(cls); return next; });
     const confirm = () => {
         const chosen = styles.map((s) => s.cls).filter((c) => selected.has(c));
-        try { localStorage.setItem(storeKey(isbn), JSON.stringify(chosen)); } catch { /* sem localStorage: só não lembra */ }
+        saveSubtitleStyles(isbn, chosen);
         onConfirm(chosen);
         onClose();
     };
