@@ -69,7 +69,7 @@ As imagens do livro importado são enviadas e guardadas automaticamente; imagens
 
 Ao abrir um livro tens, de cima para baixo e da esquerda para a direita:
 
-- **Barra de topo**: **Guardar**, **Galeria**, **Ferramentas**, **Validações** e **Exportar**.
+- **Barra à direita do editor**: **Galeria**, estilos, **Comentários**, **Ferramentas**, **Validações**, **Descarregar EPUB** e **Guardar**.
 - **Estrutura** (à esquerda): a lista dos capítulos. Pode ser escondida.
 - **O texto** (ao centro), com uma barra de formatação por cima.
 - **Painéis laterais** (à direita), que abrem consoante o que estás a fazer: bloco, texto, comentários, galeria, validação, IA…
@@ -77,7 +77,7 @@ Ao abrir um livro tens, de cima para baixo e da esquerda para a direita:
 Outras coisas úteis:
 
 - **Continuar onde ficaste**: ao reabrir um livro, perguntamos se queres voltar ao último capítulo e parágrafo, ou começar do início.
-- **Gravação automática** a cada 5 minutos, mais o botão **Guardar** (ou Ctrl+S). Se o navegador fechar a meio, há um **rascunho** local que podes recuperar, ver as diferenças ou descartar.
+- **Gravação automática** a cada 5 minutos, mais o botão **Guardar** (na barra à direita do editor, com a hora da última gravação) ou Ctrl+S. Se o navegador fechar a meio, há um **rascunho** local que podes recuperar, ver as diferenças ou descartar.
 - **Modo Foco**: esconde tudo menos o texto (Ctrl+Shift+F; **Sair** ou Esc para voltar).
 - **Modo leitura**: se outra pessoa estiver a editar o mesmo livro, o teu fica só para ler, para ninguém apagar o trabalho do outro.
 - **Barra de formatação fixa ou flutuante** (botão do alfinete).
@@ -154,7 +154,7 @@ Em **Ferramentas → Estilos** há ainda:
 
 ## 8. Imagens e galeria
 
-A **Galeria** (botão na barra de topo) mostra todas as imagens do livro.
+A **Galeria** (ícone na barra à direita do editor) mostra todas as imagens do livro.
 
 - **Carregar** imagens (também arrastando-as para o painel).
 - **Pesquisar** e **filtrar**: todas, usadas, não usadas.
@@ -218,9 +218,9 @@ O assistente de IA também corre estas verificações por ti e explica os result
 
 ## 12. Exportar e pré-visualizar
 
-Menu **Exportar**:
+Na barra à direita do editor:
 
-- **Pré-visualizar**: vê o livro como num leitor de EPUB, antes de exportar.
+- **Pré-visualizar** (ícone do olho): vê o livro como num leitor de EPUB, antes de exportar.
 - **Descarregar EPUB** (Ctrl+E): gera o ficheiro EPUB3 final.
 
 O EPUB exportado inclui: capítulos separados, Índice de navegação, notas de rodapé clicáveis, lista de páginas (quando existe), capa, metadados (título, autor, editora, idioma) e cores ajustadas para serem legíveis. Os marcadores internos do editor (linhas tracejadas, âncoras visíveis…) **não** aparecem no ficheiro final.

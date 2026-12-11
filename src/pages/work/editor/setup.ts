@@ -80,6 +80,17 @@ export function createEditorSetup(deps: SetupDeps) {
             e.preventDefault();
             openImageInsert();
         });
+        // O botão `image` do plugin abre o diálogo do TinyMCE sem passar por mceImage (e o plugin regista-o depois do setup).
+        editor.ui.registry.addToggleButton('psimage', {
+            icon: 'image',
+            tooltip: 'Inserir/editar imagem',
+            onAction: () => editor.execCommand('mceImage'),
+            onSetup: (api) => {
+                const sync = () => api.setActive(editor.selection.getNode().nodeName === 'IMG');
+                editor.on('NodeChange', sync);
+                return () => editor.off('NodeChange', sync);
+            },
+        });
         // Ação de menu/atalho como edição de bloco (blockEdit.ts): passo de undo + change + nodeChanged.
         const undoable = (fn: () => void) => () => editBlocks(editor, fn);
         /** Envolve em `<div class="cls">` os BLOCOS DE TOPO da seleção (nunca vai para dentro de um p/h2: seria HTML inválido, o título perdia-se ao

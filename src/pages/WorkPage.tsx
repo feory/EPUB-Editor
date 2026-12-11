@@ -33,6 +33,8 @@ import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
 import { ParagraphStylesSidebar } from './work/components/ParagraphStylesSidebar';
 import { StylesRail } from './work/components/StylesRail';
+import { ToolsMenu, type ToolsMenuProps } from './work/components/ToolsMenu';
+import { ExportButton, ValidationMenu } from './work/components/RailMenus';
 import { useFormatPainter } from './work/hooks/useFormatPainter';
 import { PanelResizeHandle } from './work/components/PanelResizeHandle';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
@@ -475,6 +477,25 @@ export function WorkPage() {
       ? { tone: 'slate', text: `${presence.others.join(', ')} também está a ver este projeto.` }
       : null);
 
+  const toolsMenuProps: ToolsMenuProps = {
+    isLoading: work.isLoading,
+    onFetchHistory: work.fetchHistory,
+    onFileSelect: handleFileUpload,
+    onOpenCompare: openCompare,
+    onShowShortcuts: () => setShowShortcuts(true),
+    onShowStats: () => setShowStats(true),
+    onShowStyleEditor: () => setShowStyleEditor(true),
+    onShowFonts: () => setShowFonts(true),
+    onCleanIndex: () => editorRef.current?.cleanIndexSelection(),
+    onConversions: () => setShowConversions(true),
+    onCompressImages: () => setShowCompressImages(true),
+    onUpdatePageList: () => setShowPagelistUpdate(true),
+    onLinkIndiceEntries: () => setShowIndiceLinks(true),
+    onFormatIndex: handleFormatIndex,
+    onEditToc: () => setShowToc(true),
+    readOnly: work.readOnly,
+  };
+
   return (
     <div className="flex flex-col min-h-screen bg-bg-color">
       {/* banner+navbar juntos num único sticky — ver headerRef acima: os painéis fixos à
@@ -501,40 +522,7 @@ export function WorkPage() {
       )}
       {!isFocusMode && (
         <WorkToolbar
-          isLoading={work.isLoading}
-          htmlContent={work.htmlContent}
-          lastSaved={work.lastSaved}
-          onSave={work.saveContent}
-          onFetchHistory={work.fetchHistory}
-          onValidate={work.handleValidate}
-          onValidateEpub={work.handleValidateEpub}
-          onValidateAccessibility={work.handleValidateAccessibility}
-          onValidateLinks={work.handleValidateLinks}
-          onPreview={work.handlePreview}
-          onExport={work.handleExportEpub}
-          onFileSelect={handleFileUpload}
-          onToggleGrammar={handleGrammarValidation}
-          grammarAvailable={grammarAvailable}
-          onToggleImageGallery={() => {
-            setGalleryTab('images');
-            panels.toggle('imageGallery');
-          }}
-          onToggleComments={() => panels.toggle('comments')}
-          unresolvedCommentsCount={comments.unresolvedCount}
-          onOpenCompare={openCompare}
-          onShowShortcuts={() => setShowShortcuts(true)}
-          onShowStats={() => setShowStats(true)}
-          onShowStyleEditor={() => setShowStyleEditor(true)}
-          onShowFonts={() => setShowFonts(true)}
-          onCleanIndex={() => editorRef.current?.cleanIndexSelection()}
-          onConversions={() => setShowConversions(true)}
-          onCompressImages={() => setShowCompressImages(true)}
-          onUpdatePageList={() => setShowPagelistUpdate(true)}
-          onLinkIndiceEntries={() => setShowIndiceLinks(true)}
-          onFormatIndex={handleFormatIndex}
-          onEditToc={() => setShowToc(true)}
           editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
-          readOnly={work.readOnly}
         />
       )}
       </div>
@@ -628,12 +616,33 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
-            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={(panel) => {
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} readOnly={work.readOnly} unresolvedComments={comments.unresolvedCount} onToggle={(panel) => {
               if (panel === 'box') setBlockTab((t) => ({ tab: 'caixa', n: (t?.n ?? 0) + 1 })); // abre no separador Caixa (fora de uma caixa mostra o bloco)
+              if (panel === 'imageGallery') setGalleryTab('images');
               panels.toggle(panel);
             }} painter={{
               on: !!formatPainter.painter, canLoad: formatPainter.canLoad, onToggle: formatPainter.toggle,
               label: formatPainter.label,
+            }} preview={{
+              disabled: work.isLoading || !work.htmlContent, onPreview: work.handlePreview,
+            }} tools={<>
+              <ToolsMenu {...toolsMenuProps} />
+              <ValidationMenu
+                onValidate={work.handleValidate}
+                onValidateEpub={work.handleValidateEpub}
+                onValidateAccessibility={work.handleValidateAccessibility}
+                onValidateLinks={work.handleValidateLinks}
+                onToggleGrammar={handleGrammarValidation}
+                grammarAvailable={grammarAvailable}
+                readOnly={work.readOnly}
+              />
+              <ExportButton
+                onExport={work.handleExportEpub}
+                isLoading={work.isLoading}
+                htmlContent={work.htmlContent}
+              />
+            </>} save={{
+              disabled: work.isLoading || !work.htmlContent || work.readOnly, lastSaved: work.lastSaved, onSave: work.saveContent,
             }} />}
           </div>
         )}

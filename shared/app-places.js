@@ -21,12 +21,12 @@ export const APP_PLACES = {
   toc: place(['Ferramentas', 'Editor de TOC'], { bare: true }),
   css: place(['Ferramentas', 'Estilos', 'Editor CSS'], { bare: true }),
   fonts: place(['Ferramentas', 'Estilos', 'Fontes']),
-  comments: place(['Ferramentas', 'Comentários']),
+  comments: place(['barra lateral', 'Comentários']),
   compare: place(['Ferramentas', 'Comparação']),
   history: place(['Ferramentas', 'Histórico']),
   shortcuts: place(['Ferramentas', 'Atalhos de Teclado']),
-  preview: place(['Exportar', 'Pré-visualizar'], { inReadOnly: true }),
-  export: place(['Exportar', 'Descarregar EPUB'], { inReadOnly: true }),
+  preview: place(['barra lateral', 'Pré-visualizar'], { inReadOnly: true }),
+  export: place(['barra lateral', 'Descarregar EPUB'], { inReadOnly: true }),
   pdfPanel: place(['painel do PDF'], { inReadOnly: true }),
 };
 

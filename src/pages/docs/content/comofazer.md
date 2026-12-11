@@ -10,7 +10,7 @@
 Serve para Word (.docx), PDF, InDesign (.idml), HTML e EPUB.
 
 1. Abre o livro.
-2. Na barra de topo, abre **Ferramentas** → **Importação** e escolhe o ficheiro. (Também podes arrastar o ficheiro para cima do texto.)
+2. Na barra à direita do editor, abre **Ferramentas** → **Importação** e escolhe o ficheiro. (Também podes arrastar o ficheiro para cima do texto.)
 3. Se aparecer uma janela com opções (por exemplo, o que cada estilo do Word deve ser), ajusta e confirma.
 4. Confere o resultado e carrega em **Guardar**.
 
@@ -134,7 +134,7 @@ Carrega no botão **Ocultar Estrutura** / **Mostrar Estrutura** (à esquerda do 
 
 ## 22. Inserir uma imagem
 
-1. Abre a **Galeria** na barra de topo.
+1. Abre a **Galeria** (ícone na barra à direita do editor).
 2. Carrega a imagem (botão de carregar, ou arrasta-a para o painel).
 3. Põe o cursor no sítio do texto onde a queres.
 4. Na imagem da galeria, carrega em **Inserir no cursor**.
@@ -188,7 +188,7 @@ Para desfazer uma ligação, usa **Remover ligação** no mesmo painel.
 2. Na barra pequena que aparece, carrega no botão **Comentar**.
 3. Escreve o comentário e carrega em **Comentar**.
 
-Para ver todos os comentários, abre **Ferramentas** → **Comentários**. Os colegas podem responder, e tu podes apagar os teus.
+Para ver todos os comentários, abre os **Comentários** (ícone na barra à direita do editor). Os colegas podem responder, e tu podes apagar os teus.
 
 ## 29. Voltar a uma versão anterior do livro
 
@@ -230,8 +230,8 @@ Pergunta ao assistente: *«O livro está pronto?»* Ele verifica os dados do liv
 
 ## 35. Pré-visualizar e exportar o EPUB
 
-1. Para ver como fica num leitor, abre **Exportar** → **Pré-visualizar**.
-2. Para obter o ficheiro, abre **Exportar** → **Descarregar EPUB** (ou Ctrl+E).
+1. Para ver como fica num leitor, clica em **Pré-visualizar** (ícone do olho na barra à direita do editor).
+2. Para obter o ficheiro, clica em **Descarregar EPUB** na barra à direita do editor (ou Ctrl+E).
 
 ## 36. Corrigir uma coisa no livro todo de uma vez
 
