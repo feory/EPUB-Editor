@@ -643,7 +643,7 @@ export function createEditorSetup(deps: SetupDeps) {
             // próprio em vez de alargar blockOf), para dar acesso a p-top/p-quote/etc. em bullets.
             predicate: (node: Node) => {
                 const block = blockOf(node) || editor.dom.getParent(node, 'li');
-                return !!block && (block.nodeName === 'P' || block.nodeName === 'LI') && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
+                return !!block && (block.nodeName === 'P' || block.nodeName === 'LI') && !isBreakClass(block.className) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
                     && !!editor.dom.getParent(node, '.box') === inBox;
             },
             position: 'node' as const,

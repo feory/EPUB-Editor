@@ -11,16 +11,20 @@ import { useStyles } from '../../../../context/StyleContext';
 import { paragraphStyles } from '../../../../utils/user-styles';
 
 type Pos = { top: number; left: number };
+import { EditTitleModal } from '../../components/ChapterSidebar';
 
 export type ElementAction = 'copy' | 'cut' | 'duplicate' | 'before' | 'after' | 'copyStyles' | 'pasteStyles'
-    | 'group' | 'ungroup' | 'delete' | 'selectContainer' | 'duplicateContainer' | 'deleteContainer';
+    | 'group' | 'ungroup' | 'delete' | 'selectContainer' | 'duplicateContainer' | 'deleteContainer' | 'rename';
 /** Menu "⋮" do elemento selecionado: posição + o que o menu oferece. `up`: abre para cima do botão. */
-export interface ElementMenuState extends Pos { hasStyles: boolean; boxed: boolean; container: 'grid' | 'box' | null }
+export interface ElementMenuState extends Pos { hasStyles: boolean; boxed: boolean; container: 'grid' | 'box' | null; chapterBreak: boolean }
 
 // Único sítio que define esta forma — useBlockOverlays deriva o seu "internal" bag daqui
 // via Omit (readOnly é o único que atravessa de fora). A edição de HTML inline vive à parte
 // (HtmlEdit.tsx).
 export interface BlockOverlaysProps {
+    renaming: string | null;                // nome do capítulo a editar (modal da Estrutura)
+    confirmRename: (value: string) => void;
+    closeRename: () => void;
     plusMenu: Pos | null;
     gripMenu: Pos | null;
     hrCtl: Pos | null;
@@ -60,7 +64,7 @@ type Props = BlockOverlaysProps;
 
 /** Overlays estilo Notion renderizados FORA do iframe (posição fixed em coords da viewport). */
 export function BlockOverlays({
-    plusMenu, gripMenu, hrCtl, menuBtn, parentHandle, selectParent, boxBar, setBoxVariant, openGridPanel, openBoxPanel, gridPlus, gridMenu, openGridMenu, closeGridMenu, gridAction, elMenu, openElementMenu, closeElementMenu, elementAction, dropLine, closePlusMenu, plusAction,
+    renaming, confirmRename, closeRename, plusMenu, gripMenu, hrCtl, menuBtn, parentHandle, selectParent, boxBar, setBoxVariant, openGridPanel, openBoxPanel, gridPlus, gridMenu, openGridMenu, closeGridMenu, gridAction, elMenu, openElementMenu, closeElementMenu, elementAction, dropLine, closePlusMenu, plusAction,
     dismissGripMenu, gripAction, setHrWidth, deleteHr,
     styleMenu, styleAction, anchorAction, pageBreakAction, pageBreakRemoveAction, closeStyleMenu, readOnly,
 }: Props) {
@@ -302,6 +306,7 @@ export function BlockOverlays({
                     </div>
                 </>
             )}
+            {renaming !== null && <EditTitleModal initialValue={renaming} onConfirm={confirmRename} onClose={closeRename} />}
             {elMenu && (
                 <>
                     <div className="fixed inset-0 z-[110]" onMouseDown={(e) => { e.preventDefault(); closeElementMenu(); }} />
@@ -310,7 +315,7 @@ export function BlockOverlays({
                         style={{ position: 'fixed', top: elMenu.top, left: elMenu.left, maxHeight: `calc(100vh - ${elMenu.top}px - 8px)`, zIndex: 111 }}
                         className="w-60 overflow-y-auto p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        {([
+                        {((elMenu.chapterBreak ? [[['rename', 'Editar nome', Pencil]], [['delete', 'Eliminar', Trash2]]] : [
                             [['copy', 'Copiar', Copy], ['cut', 'Cortar', Scissors], ['duplicate', 'Duplicar', CopyPlus],
                                 ['before', 'Inserir antes', ArrowUpToLine], ['after', 'Inserir depois', ArrowDownToLine]],
                             [['copyStyles', 'Copiar estilos', Paintbrush], ...(elMenu.hasStyles ? [['pasteStyles', 'Colar estilos', ClipboardPaste]] : [])],
@@ -322,7 +327,7 @@ export function BlockOverlays({
                                 ['deleteContainer', 'Eliminar caixa', Trash2],
                             ]] : []),
                             [['delete', 'Eliminar', Trash2]],
-                        ] as unknown as Array<Array<[ElementAction, string, typeof Copy]>>).map((group, gi) => (
+                        ]) as unknown as Array<Array<[ElementAction, string, typeof Copy]>>).map((group, gi) => (
                             <div key={gi} className={gi ? 'mt-1 pt-1 border-t border-slate-100' : ''}>
                                 {group.map(([action, label, Icon]) => {
                                     const danger = action === 'delete' || action === 'deleteContainer';

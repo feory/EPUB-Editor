@@ -137,7 +137,7 @@ interface EditTitleModalProps {
     onClose: () => void;
 }
 
-const EditTitleModal: React.FC<EditTitleModalProps> = ({ initialValue, onConfirm, onClose }) => {
+export const EditTitleModal: React.FC<EditTitleModalProps> = ({ initialValue, onConfirm, onClose }) => {
     useBodyScrollLock();
     const [value, setValue] = useState(initialValue);
     return (

@@ -13,6 +13,7 @@ import type { ActiveBlock } from './activeBlock';
 import { plusCenterY, PLUS_SIZE } from './blockGeometry';
 import { topLevelBlock, hitsPlus, gripState, gripZone, dropTargetAt, changeDetector } from './blockInteraction';
 import { MARK, BODY_CLASS } from './ephemeral';
+import { isHiddenTitle, stripHidden } from '../../../utils/chapters';
 import { isBreakClass } from '../../../utils/chapter-filler';
 import { miniMenuAnchor, usePopupDismiss } from './overlays/popupDismiss';
 import { createMenus, type OpenMenu, type Pos } from './openMenu';
@@ -168,6 +169,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             top: rect.bottom + 4, left: Math.max(Math.min(rect.left, right - 248), 8),
             hasStyles: !!styleClipRef.current, boxed: !!bm.boxOf(el),
             container: container ? (container.classList.contains('grid') ? 'grid' : 'box') : null,
+            chapterBreak: isBreakClass(el.className),
         } });
     };
     // "+" interno da grelha (coluna / texto / imagem) — posição e menu.
@@ -206,6 +208,16 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         if (!editor || !box) return;
         editBlocks(editor, () => { applyBoxProps(editor.dom, box, { variant }); editor.focus(); }); // foco no editor: a barra só se mostra com foco
     };
+    // Nome do capítulo/secção: o data-title do marcador (o heading do texto não muda). `[hidden]` sobrevive à edição.
+    const [renaming, setRenaming] = useState<{ marker: HTMLElement; value: string } | null>(null);
+    const confirmRename = (value: string) => {
+        const editor = editorRef.current;
+        setRenaming(null);
+        const title = value.trim();
+        if (!editor || !title || !renaming?.marker.isConnected) return;
+        const hidden = isHiddenTitle(renaming.marker.getAttribute('data-title') || '');
+        editBlocks(editor, () => editor.dom.setAttrib(renaming.marker, 'data-title', hidden ? `${title} [hidden]` : title));
+    };
     const elementAction = (action: ElementAction) => {
         const editor = editorRef.current; const el = menuTargetRef.current;
         menus.close('element');
@@ -228,6 +240,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             editor.focus(); // antes do cursor/nodeChanged: o anel do bloco ativo só se aplica com foco
             place(next);
         };
+        if (action === 'rename') { setRenaming({ marker: el, value: stripHidden(el.getAttribute('data-title') || '') }); return; }
         if (action === 'copy') { toClipboard(bm.copyHtml(el)); editor.focus(); return; }
         if (action === 'copyStyles') { styleClipRef.current = bm.snapshotStyles(el); editor.focus(); return; }
         editBlocks(editor, () => {
@@ -666,7 +679,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
     };
 
     const internal: BlockOverlaysInternal = {
-        plusMenu, gripMenu, hrCtl, dropLine, styleMenu, menuBtn, boxBar, setBoxVariant, parentHandle, selectParent: () => { const c = parentTargetRef.current; if (c) selectBoxRef.current(c); }, openGridPanel: () => onOpenPanel?.(), openBoxPanel: () => onOpenPanel?.('caixa'), gridPlus, gridMenu, openGridMenu, closeGridMenu: () => menus.close('grid'), gridAction, elMenu, openElementMenu, elementAction, closeElementMenu: () => menus.close('element'),
+        renaming: renaming?.value ?? null, confirmRename, closeRename: () => setRenaming(null), plusMenu, gripMenu, hrCtl, dropLine, styleMenu, menuBtn, boxBar, setBoxVariant, parentHandle, selectParent: () => { const c = parentTargetRef.current; if (c) selectBoxRef.current(c); }, openGridPanel: () => onOpenPanel?.(), openBoxPanel: () => onOpenPanel?.('caixa'), gridPlus, gridMenu, openGridMenu, closeGridMenu: () => menus.close('grid'), gridAction, elMenu, openElementMenu, elementAction, closeElementMenu: () => menus.close('element'),
         closePlusMenu: () => menus.close('plus'), plusAction,
         dismissGripMenu, gripAction, setHrWidth, deleteHr,
         styleAction, anchorAction, pageBreakAction, pageBreakRemoveAction, closeStyleMenu: () => menus.close('style'),
