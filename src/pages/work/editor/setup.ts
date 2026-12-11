@@ -436,6 +436,11 @@ export function createEditorSetup(deps: SetupDeps) {
         editor.on('FormatApply', onFormatChange);
         editor.on('FormatRemove', onFormatChange);
 
+        // Duplo clique no marcador (vazio) fazia o browser selecionar a palavra do bloco seguinte → barra de seleção.
+        editor.on('mousedown', (e: MouseEvent) => {
+            if (e.detail > 1 && isBreakClass((e.target as Element).className)) e.preventDefault();
+        });
+
         // Marcador de capítulo é só um separador visual (o título vive no heading a seguir).
         // Bloquear escrita dentro dele: caracteres e Enter. Permite navegação, apagar (remove
         // o marcador) e atalhos (Ctrl/Cmd/Alt).
@@ -511,6 +516,7 @@ export function createEditorSetup(deps: SetupDeps) {
         const charStyleNames = () => registeredCharStyles(editor);
         const selectionBar = (withStyles: boolean) => ({
             predicate: (node: Node) => !live.current.textPanelOpen && node.nodeName !== 'IMG' && !editor.selection.isCollapsed()
+                && editor.selection.getContent({ format: 'text' }).trim() !== '' // cliques seguidos no marcador selecionam só o <br>
                 && editor.dom.getContentEditableParent(node) !== 'false' && (charStyleNames().length > 0) === withStyles,
             items: withStyles ? `charstyles ${QUICKBARS_SELECTION_TOOLBAR}` : QUICKBARS_SELECTION_TOOLBAR,
             position: 'selection' as const,
