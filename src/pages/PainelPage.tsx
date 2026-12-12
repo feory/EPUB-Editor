@@ -114,7 +114,7 @@ function CategoryDonut({ totals }: { totals: Record<string, number> }) {
                         className={`flex items-center gap-3 px-2 py-1.5 rounded-lg text-left transition-colors ${active === key ? 'bg-slate-100' : 'hover:bg-slate-50'}`}
                     >
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: CATEGORY_COLORS[key] ?? '#94a3b8' }} />
-                        <span className="flex-1 min-w-0 text-sm text-text-color truncate">{CATEGORY_LABELS[key] ?? key}</span>
+                        <span className="flex-1 min-w-0 text-sm text-text-main truncate">{CATEGORY_LABELS[key] ?? key}</span>
                         <span className="shrink-0 text-xs text-text-muted">{Math.round((bytes / grand) * 100)}%</span>
                         <span className="w-16 shrink-0 text-sm font-semibold text-slate-700 text-right">{formatFileSize(bytes)}</span>
                     </button>
@@ -138,7 +138,7 @@ function BookTable({ books, emptyLabel }: { books: DiskUsageBook[]; emptyLabel: 
                 {pageBooks.map(b => (
                     <div key={b.isbn} className="border border-border rounded-lg p-3 flex items-center justify-between gap-3">
                         <div className="min-w-0">
-                            <p className="text-sm font-medium text-text-color truncate">{b.title ?? b.isbn}</p>
+                            <p className="text-sm font-medium text-text-main truncate">{b.title ?? b.isbn}</p>
                             <p className="text-xs text-text-muted truncate">{b.isbn}{b.author && ` · ${b.author}`}</p>
                             {b.creator && <p className="text-xs text-text-muted truncate">Criado por {b.creator}</p>}
                         </div>
@@ -276,7 +276,7 @@ function BackupTab() {
     return (
         <div className="flex flex-col gap-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="bg-card-bg border border-border rounded-2xl p-6 flex items-center justify-between gap-4">
+                <div className="bg-surface border border-border rounded-2xl p-6 flex items-center justify-between gap-4">
                     <h2 className="text-base font-semibold text-slate-700 cursor-help" title="Espelha data/ inteira (mirror, rclone sync) para o bucket B2 — só transfere o que mudou.">
                         Sincronização manual
                     </h2>
@@ -290,7 +290,7 @@ function BackupTab() {
                     </button>
                 </div>
 
-                <div className="bg-card-bg border border-border rounded-2xl p-6 flex items-center justify-between gap-4">
+                <div className="bg-surface border border-border rounded-2xl p-6 flex items-center justify-between gap-4">
                     <h2 className="text-base font-semibold text-slate-700 cursor-help"
                         title='Expressão cron de 5 campos (minuto hora dia mês dia-semana), ex. "0 3 * * *" = todos os dias às 3h. Aplicado de imediato ao guardar. Vazio = default (3h diariamente).'>
                         Agendamento
@@ -316,7 +316,7 @@ function BackupTab() {
                 </div>
             </div>
 
-            <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+            <div className="bg-surface border border-border rounded-2xl overflow-hidden">
                 <div className="px-6 py-4 border-b border-border">
                     <h2 className="text-base font-semibold text-slate-700">Registo de sincronizações</h2>
                 </div>
@@ -375,7 +375,7 @@ function StatsTab() {
             </nav>
             <div className="flex-1 min-w-0">
                 {current === 'livros' && (
-                    <div className="w-full max-w-xl bg-card-bg border border-border rounded-2xl overflow-hidden">
+                    <div className="w-full max-w-xl bg-surface border border-border rounded-2xl overflow-hidden">
                         <div className="px-6 py-4 border-b border-border">
                             <h2 className="text-base font-semibold text-slate-700">Divisão por categoria ({data.active.count} Livros)</h2>
                         </div>
@@ -400,7 +400,7 @@ function ActiveSessionsCard() {
     if (!sessions || sessions.length === 0) return null;
 
     return (
-        <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border">
                 <h2 className="text-base font-semibold text-slate-700">Quem está a editar agora</h2>
             </div>
@@ -408,7 +408,7 @@ function ActiveSessionsCard() {
                 {sessions.map(s => (
                     <div key={s.isbn} className="px-6 py-3 flex items-center justify-between gap-4">
                         <div className="min-w-0">
-                            <p className="text-sm font-medium text-text-color truncate">{s.title ?? s.isbn}</p>
+                            <p className="text-sm font-medium text-text-main truncate">{s.title ?? s.isbn}</p>
                             <p className="text-xs text-text-muted truncate">
                                 {s.holderEmail}{s.others.length > 0 && ` +${s.others.length}`}
                             </p>
@@ -430,7 +430,7 @@ function SystemHealthCard() {
     });
 
     return (
-        <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border">
                 <h2 className="text-base font-semibold text-slate-700">Sistema</h2>
             </div>
@@ -442,23 +442,23 @@ function SystemHealthCard() {
                 <div className="px-6 py-4 flex flex-col gap-2 text-sm">
                     <div className="flex items-center justify-between">
                         <span className="text-text-muted">Versão</span>
-                        <span className="text-text-color font-medium">{health.version}</span>
+                        <span className="text-text-main font-medium">{health.version}</span>
                     </div>
                     <div className="flex items-center justify-between">
                         <span className="text-text-muted">Runtime</span>
-                        <span className="text-text-color font-medium">{health.runtime}</span>
+                        <span className="text-text-main font-medium">{health.runtime}</span>
                     </div>
                     <div className="flex items-center justify-between">
                         <span className="text-text-muted">Memória (RSS)</span>
-                        <span className="text-text-color font-medium">{formatFileSize(health.memory.rss)}</span>
+                        <span className="text-text-main font-medium">{formatFileSize(health.memory.rss)}</span>
                     </div>
                     <div className="flex items-center justify-between">
                         <span className="text-text-muted">Uptime</span>
-                        <span className="text-text-color font-medium">{formatUptime(health.uptime)}</span>
+                        <span className="text-text-main font-medium">{formatUptime(health.uptime)}</span>
                     </div>
                     <div className="flex items-center justify-between">
                         <span className="text-text-muted">Compressão de conteúdo</span>
-                        <span className="text-text-color font-medium">gzip nível 9 (~70% redução)</span>
+                        <span className="text-text-main font-medium">gzip nível 9 (~70% redução)</span>
                     </div>
                 </div>
             )}
@@ -512,7 +512,7 @@ function CleanupCard() {
     const schedule = settings?.schedule ?? '';
 
     return (
-        <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-slate-700 cursor-help"
                     title="Remove definitivamente rascunhos, versões da IA e exports antigos (guarda sempre o mais recente de cada livro e as versões marcadas).">
@@ -615,7 +615,7 @@ function TrashCard() {
     const schedule = settings?.schedule ?? '';
 
     return (
-        <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-slate-700 cursor-help"
                     title="Elimina definitivamente livros na Reciclagem há mais dias do que o definido abaixo.">
@@ -717,7 +717,7 @@ function BooksTab() {
     return (
         <>
             {/* Active books */}
-            <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+            <div className="bg-surface border border-border rounded-2xl overflow-hidden">
                 <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-4">
                     <h2 className="text-base font-semibold text-slate-700">
                         Livros <span className="text-text-muted font-normal">({filteredActiveBooks.length})</span>
@@ -737,7 +737,7 @@ function BooksTab() {
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Trash */}
                     {data.trash.count > 0 && (
-                        <div className="bg-card-bg border border-amber-200 rounded-2xl overflow-hidden">
+                        <div className="bg-surface border border-amber-200 rounded-2xl overflow-hidden">
                             <div className="px-6 py-4 border-b border-amber-100 bg-amber-50/50">
                                 <h2 className="text-base font-semibold text-amber-700">
                                     Reciclagem <span className="text-amber-500 font-normal">({data.trash.count})</span>
@@ -933,7 +933,7 @@ function UsersTab() {
         <>
             <ActiveSessionsCard />
 
-            <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+            <div className="bg-surface border border-border rounded-2xl overflow-hidden">
                 <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-4">
                     <h2 className="text-base font-semibold text-slate-700">
                         Utilizadores {!isLoading && <span className="text-text-muted font-normal">({filteredUsers.length})</span>}
@@ -964,11 +964,11 @@ function UsersTab() {
                         {pageUsers.map((u: AuthUser) => (
                             <div key={u.id} className="border border-border rounded-lg p-3 flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-3 min-w-0">
-                                    <div className={`p-1.5 rounded-lg ${u.role === 'admin' ? 'bg-slate-100' : 'bg-card-bg border border-border'}`}>
+                                    <div className={`p-1.5 rounded-lg ${u.role === 'admin' ? 'bg-slate-100' : 'bg-surface border border-border'}`}>
                                         {u.role === 'admin' ? <Shield size={14} className="text-slate-500" /> : <User size={14} className="text-text-muted" />}
                                     </div>
                                     <div className="min-w-0">
-                                        <p className="text-sm font-medium text-text-color truncate">{u.name}{u.name !== u.email && <span className="ml-2 text-xs font-normal text-text-muted">{u.email}</span>}</p>
+                                        <p className="text-sm font-medium text-text-main truncate">{u.name}{u.name !== u.email && <span className="ml-2 text-xs font-normal text-text-muted">{u.email}</span>}</p>
                                         <p className="text-xs text-text-muted">
                                             {u.role === 'admin' ? 'Administrador' : 'Utilizador'}
                                             {u.created_at && ` · ${formatUserDate(u.created_at)}`}
@@ -1157,7 +1157,7 @@ function LogsTab() {
     function handleQueryChange(v: string) { setQuery(v); setPage(1); }
 
     return (
-        <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex items-center justify-between gap-4">
                 <h2 className="text-base font-semibold text-slate-700">
                     Logs {!isLoading && <span className="text-text-muted font-normal">({filteredLogs.length})</span>}
@@ -1184,7 +1184,7 @@ function LogsTab() {
                                 <span className="shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 w-44 text-center truncate">
                                     {ACTION_LABELS[l.action] ?? l.action}
                                 </span>
-                                <span className="shrink-0 text-xs text-text-color w-48 truncate" title={l.user_email ?? ''}>{l.user_email ?? '—'}</span>
+                                <span className="shrink-0 text-xs text-text-main w-48 truncate" title={l.user_email ?? ''}>{l.user_email ?? '—'}</span>
                                 <span className="min-w-0 flex-1 text-xs text-text-muted truncate" title={detail}>
                                     {detail || '—'}
                                 </span>
@@ -1209,7 +1209,7 @@ export function PainelPage() {
                 {/* Header */}
                 <div className="flex items-center gap-4">
                     <button aria-label="Voltar" title="Voltar" onClick={() => navigate('/')}
-                        className="p-2 rounded-lg hover:bg-card-bg border border-transparent hover:border-border transition-colors">
+                        className="p-2 rounded-lg hover:bg-surface border border-transparent hover:border-border transition-colors">
                         <ChevronLeft size={18} className="text-text-muted" />
                     </button>
                     <h1 className="text-xl font-bold text-slate-700">Painel</h1>

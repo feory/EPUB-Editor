@@ -18,7 +18,7 @@ export function PasswordInput({ id, value, onChange, required = false, placehold
                 placeholder={placeholder}
             />
             <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-color">
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main">
                 {show ? <EyeOff size={14} /> : <Eye size={14} />}
             </button>
         </div>

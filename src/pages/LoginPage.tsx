@@ -52,7 +52,7 @@ export function LoginPage() {
 
         <form
           onSubmit={handleSubmit}
-          className="bg-card-bg border border-border rounded-2xl p-8 shadow-sm flex flex-col gap-5"
+          className="bg-surface border border-border rounded-2xl p-8 shadow-sm flex flex-col gap-5"
         >
           <div className="flex flex-col gap-1.5">
             <label htmlFor="email" className="text-sm font-medium text-slate-700">
@@ -65,7 +65,7 @@ export function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-bg-color text-text-color text-sm
+              className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-bg-color text-text-main text-sm
                          focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary
                          placeholder:text-text-muted"
               placeholder="utilizador@exemplo.com"
@@ -84,7 +84,7 @@ export function LoginPage() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-border bg-bg-color text-text-color text-sm
+                className="w-full px-3.5 py-2.5 pr-10 rounded-lg border border-border bg-bg-color text-text-main text-sm
                            focus:outline-none focus:ring-2 focus:ring-primary/40 focus:border-primary
                            placeholder:text-text-muted"
                 placeholder="••••••••••••"
@@ -92,7 +92,7 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-color"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-main"
                 tabIndex={-1}
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}

@@ -247,6 +247,12 @@ html:not(.pdf-open) .tox [data-mce-name="freemode"] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+
+  /* Um spinner parado parece que a aplicação encravou: continua a rodar, devagar. */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 /* Último grupo da toolbar do editor (PDF + Modo Foco) encostado à direita */

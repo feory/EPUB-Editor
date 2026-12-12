@@ -303,7 +303,7 @@ export function HomePage() {
                         <input type="file" accept=".epub" hidden ref={epubInputRef} onChange={handleImportEpub} />
                         <input type="file" accept=".epub" hidden ref={indesignInputRef} onChange={handleImportIndesign} />
 
-                        <button className="inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-600 px-5 h-10 rounded-lg font-semibold text-sm transition-all shadow-sm" onClick={() => setIsModalOpen(true)}>
+                        <button className="inline-flex items-center justify-center gap-2 bg-slate-700 hover:bg-slate-800 text-white px-5 h-10 rounded-lg font-semibold text-sm transition-all shadow-sm" onClick={() => setIsModalOpen(true)}>
                             <Plus className="w-4.5 h-4.5" />
                             <span>Novo Ebook</span>
                         </button>

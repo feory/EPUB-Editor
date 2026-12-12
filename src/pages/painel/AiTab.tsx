@@ -18,7 +18,7 @@ const NO_FILTERS = { vision: false, price: 'all' as 'all' | 'free' | 'paid', com
 /** Cartão que recolhe pelo título; `<details>` nativo (teclado e leitor de ecrã de origem). */
 function Card({ title, bodyClass, children }: { title: string; bodyClass: string; children: ReactNode }) {
     return (
-        <details className="groupbg-card-bg border border-border rounded-2xl overflow-hidden">
+        <details className="group bg-surface border border-border rounded-2xl overflow-hidden">
             <summary className="px-6 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none hover:bg-slate-50 group-open:border-b group-open:border-border [&::-webkit-details-marker]:hidden">
                 <h2 className="text-base font-semibold text-slate-700">{title}</h2>
                 <ChevronDown size={18} aria-hidden className="shrink-0 text-text-muted transition-transform group-open:rotate-180" />

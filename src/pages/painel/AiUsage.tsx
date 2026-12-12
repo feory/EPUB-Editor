@@ -55,7 +55,7 @@ export function AiUsage() {
     const t = data?.totals;
 
     return (
-        <div className="bg-card-bg border border-border rounded-2xl overflow-hidden">
+        <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 className="text-base font-semibold text-slate-700">Consumo IA</h2>
