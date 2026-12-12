@@ -1,0 +1,353 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-12T19:48:25.460130+00:00",
+  "title": "Design System: EPUB Platform (Almedina)",
+  "extensions": {
+    "colorMeta": {
+      "slate-700": {
+        "role": "primary",
+        "displayName": "Ardósia de ação",
+        "canonical": "#334155",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Tinta",
+        "canonical": "#0a0a0a",
+        "tonalRamp": [
+          "#0a0a0a",
+          "#262626",
+          "#404040",
+          "#525252",
+          "#737373",
+          "#a3a3a3",
+          "#d4d4d4",
+          "#f5f5f5"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Papel",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "desk": {
+        "role": "neutral",
+        "displayName": "Mesa",
+        "canonical": "#f8fafc",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Texto",
+        "canonical": "#0f172a",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Texto secundário",
+        "canonical": "#64748b",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Filete",
+        "canonical": "#e2e8f0",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "slate-100": {
+        "role": "neutral",
+        "displayName": "Cinza de repouso",
+        "canonical": "#f1f5f9",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "block-ring": {
+        "role": "neutral",
+        "displayName": "Anel de bloco",
+        "canonical": "#dbe2ea",
+        "tonalRamp": [
+          "#0f172a",
+          "#1e293b",
+          "#334155",
+          "#475569",
+          "#64748b",
+          "#94a3b8",
+          "#cbd5e1",
+          "#f1f5f9"
+        ]
+      },
+      "danger": {
+        "role": "state",
+        "displayName": "Vermelho",
+        "canonical": "oklch(58.6% 0.253 17.585)",
+        "tonalRamp": [
+          "oklch(15% 0.067 17.585)",
+          "oklch(27% 0.2 17.585)",
+          "oklch(39% 0.2 17.585)",
+          "oklch(51% 0.2 17.585)",
+          "oklch(63% 0.2 17.585)",
+          "oklch(75% 0.2 17.585)",
+          "oklch(86% 0.2 17.585)",
+          "oklch(95% 0.067 17.585)"
+        ]
+      },
+      "warning": {
+        "role": "state",
+        "displayName": "Âmbar",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "oklch(15% 0.05 70)",
+          "oklch(27% 0.15 70)",
+          "oklch(39% 0.15 70)",
+          "oklch(51% 0.15 70)",
+          "oklch(63% 0.15 70)",
+          "oklch(75% 0.15 70)",
+          "oklch(86% 0.15 70)",
+          "oklch(95% 0.05 70)"
+        ]
+      },
+      "success": {
+        "role": "state",
+        "displayName": "Verde",
+        "canonical": "#10b981",
+        "tonalRamp": [
+          "oklch(15% 0.043 162)",
+          "oklch(27% 0.13 162)",
+          "oklch(39% 0.13 162)",
+          "oklch(51% 0.13 162)",
+          "oklch(63% 0.13 162)",
+          "oklch(75% 0.13 162)",
+          "oklch(86% 0.13 162)",
+          "oklch(95% 0.043 162)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Entrada e estados vazios."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Títulos de modal."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Texto e campos."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Botões e separadores."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Rótulos em maiúsculas."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Menus e metadados."
+      }
+    },
+    "shadows": [
+      {
+        "name": "repouso",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "Barras e cartões."
+      },
+      {
+        "name": "menu",
+        "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
+        "purpose": "Menus."
+      },
+      {
+        "name": "modal",
+        "value": "0 25px 50px -12px rgb(0 0 0 / 0.25)",
+        "purpose": "Diálogos."
+      },
+      {
+        "name": "anel-de-bloco",
+        "value": "0 0 0 3px #fff, 0 0 0 4px #dbe2ea",
+        "purpose": "Bloco ativo."
+      }
+    ],
+    "motion": [
+      {
+        "name": "rapida",
+        "value": "150ms ease",
+        "purpose": "Hover e menus."
+      },
+      {
+        "name": "media",
+        "value": "200ms ease-out",
+        "purpose": "Entrada de modais e painéis."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal; um por diálogo.",
+      "html": "<button class=\"ds-btn-primary\">Guardar</button>",
+      "css": ".ds-btn-primary{font-family:Inter,system-ui,sans-serif;font-size:14px;font-weight:600;background:#334155;color:#fff;border:0;border-radius:8px;height:36px;padding:0 16px;cursor:pointer;transition:background .15s}.ds-btn-primary:hover{background:#1e293b}.ds-btn-primary:active{background:#0f172a}.ds-btn-primary:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px;}"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "O botão normal.",
+      "html": "<button class=\"ds-btn-secondary\">Cancelar</button>",
+      "css": ".ds-btn-secondary{font-family:Inter,system-ui,sans-serif;font-size:14px;font-weight:600;background:#f1f5f9;color:#475569;border:0;border-radius:8px;height:36px;padding:0 16px;cursor:pointer;transition:background .15s}.ds-btn-secondary:hover{background:#e2e8f0}.ds-btn-secondary:active{background:#cbd5e1}.ds-btn-secondary:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px;}"
+    },
+    {
+      "name": "Botão de ícone",
+      "kind": "button",
+      "refersTo": "button-icon",
+      "description": "Barras e cabeçalhos; sempre com nome acessível.",
+      "html": "<button class=\"ds-btn-icon\" aria-label=\"Fechar\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M18 6 6 18M6 6l12 12\"/></svg></button>",
+      "css": ".ds-btn-icon{font-family:Inter,system-ui,sans-serif;font-size:14px;font-weight:600;background:transparent;color:#64748b;border:0;border-radius:8px;height:36px;padding:0 16px;cursor:pointer;transition:background .15s}.ds-btn-icon:hover{background:#f1f5f9}.ds-btn-icon:active{background:#e2e8f0}.ds-btn-icon:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px;}.ds-btn-icon{width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center}"
+    },
+    {
+      "name": "Campo",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Campo de formulário com rótulo por cima.",
+      "html": "<label class=\"ds-field\">Título<input placeholder=\"Ex: Dom Quixote\"></label>",
+      "css": ".ds-field{font-family:Inter,system-ui,sans-serif;display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#64748b}.ds-field input{height:36px;padding:0 8px;border:1px solid #e2e8f0;border-radius:8px;font-size:14px;color:#0f172a;outline:none}.ds-field input:focus{border-color:#0a0a0a;box-shadow:0 0 0 2px rgb(10 10 10/.2)}"
+    },
+    {
+      "name": "Separadores",
+      "kind": "nav",
+      "description": "Separadores da página inicial com contador.",
+      "html": "<div class=\"ds-tabs\"><button class=\"on\">Em curso <span>4</span></button><button>Concluídos <span>12</span></button></div>",
+      "css": ".ds-tabs{font-family:Inter,system-ui,sans-serif;display:flex;gap:8px;border-bottom:1px solid #e2e8f0}.ds-tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 16px;font-size:14px;font-weight:600;color:#64748b;cursor:pointer}.ds-tabs button.on{border-color:#0a0a0a;color:#0a0a0a}.ds-tabs button:hover{color:#0f172a}.ds-tabs button:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px;}.ds-tabs span{font-size:12px;padding:2px 8px;border-radius:9999px;background:#f1f5f9}"
+    },
+    {
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "Menu suspenso de ações.",
+      "html": "<div class=\"ds-menu\"><button>Duplicar</button><button class=\"danger\">Eliminar</button></div>",
+      "css": ".ds-menu{font-family:Inter,system-ui,sans-serif;width:176px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 20px 25px -5px rgb(0 0 0/.1);padding:4px 0}.ds-menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:8px 12px;font-size:12px;color:#334155;cursor:pointer}.ds-menu button:hover{background:#f1f5f9}.ds-menu button:focus-visible{outline:2px solid #0a0a0a;outline-offset:2px;}.ds-menu .danger{color:oklch(58.6% 0.253 17.585)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "A mesa de revisão",
+    "overview": "Uma mesa limpa e sossegada onde só as páginas do livro têm carácter. O cromado da aplicação é branco sobre um cinzento ardósia muito claro, com linhas finas a separar e quase nenhuma cor. Quem revê um livro passa horas aqui: a interface tem de ficar em segundo plano e ser previsível.\n\nAs ferramentas estão ao alcance em barras, painéis laterais e menus junto ao bloco, e escondem-se quando não servem (a barra do editor só aparece com o rato ou o foco; o botão «+» e a pega só no bloco ativo). O texto do livro é o único sítio com tipografia própria, que pertence ao livro e não a este sistema.",
+    "keyCharacteristics": [
+      "Neutros ardósia; cor só quando indica um estado.",
+      "Densidade de ferramenta: texto de 12 e 14px, controlos de 36px.",
+      "Superfícies planas delimitadas por linhas de 1px; sombra para o que flutua.",
+      "Transições curtas (150 a 300ms)."
+    ],
+    "rules": [
+      {
+        "name": "A regra da cor com função",
+        "body": "A cor só aparece para dizer um estado: erro, aviso, alteração, comentário. Nunca decora.",
+        "section": "colors"
+      },
+      {
+        "name": "A regra sem azul",
+        "body": "O azul de origem do TinyMCE é trocado por ardósia no carregamento do tema (`vite-tinymce-theme.ts`). Nada o reintroduz.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** usar um só botão `slate-700` por diálogo ou ecrã; o resto em `slate-100`.",
+      "**Do** delimitar com 1px `rule` antes de recorrer a sombra.",
+      "**Do** dar a cada botão só com ícone um nome acessível.",
+      "**Do** manter as transições entre 150 e 300ms e respeitar `prefers-reduced-motion`.",
+      "**Do** escrever a interface em português europeu.",
+      "**Do** cumprir WCAG 2.2 AA (ver `PRODUCT.md`); `slate-400` não serve para texto."
+    ],
+    "donts": [
+      "**Don't** introduzir azul como cor de destaque.",
+      "**Don't** usar cor decorativa.",
+      "**Don't** usar gradientes, texto em gradiente nem sombras coloridas.",
+      "**Don't** criar animações longas ou de efeito.",
+      "**Don't** aplicar as fontes do livro ao cromado."
+    ]
+  }
+}
