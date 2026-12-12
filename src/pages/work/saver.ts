@@ -82,7 +82,11 @@ export function createSaver(deps: SaverDeps) {
         },
 
         /** Grava `content` já (manual, estrutural, importação). Não verifica "por gravar". */
-        save: (content: string, notify = false) => send(content, notify),
+        save: (content: string, notify = false) => {
+            // Um livro nunca se grava vazio: é sempre um texto ainda por carregar, não uma edição.
+            if (!content.trim()) return Promise.resolve();
+            return send(content, notify);
+        },
 
         /** Intervalo: grava se há algo por gravar e nenhum save a decorrer. */
         autosave() {
