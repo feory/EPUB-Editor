@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, Loader2, Sparkles, X } from 'lucide-react';
+import { Check, ImageOff, Loader2, Sparkles, X } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { imageSrc } from '../../../utils/book-image';
 import { isDirty, isPending, type useAltReview } from '../ai/useAltReview';
@@ -29,7 +29,9 @@ const Zoom: React.FC<{ src: string; onClose: () => void }> = ({ src, onClose }) 
 export const AltReview: React.FC<{ isbn: string; alt: Alt; readOnly: boolean }> = ({ isbn, alt, readOnly }) => {
     const [onlyPending, setOnlyPending] = useState(false);
     const [zoomId, setZoomId] = useState<string | null>(null);
-    const shown = onlyPending ? alt.items.filter(isPending) : alt.items;
+    // o filtro só faz sentido com umas com texto e outras sem; escondido, não filtra
+    const canFilter = alt.pendingCount > 0 && alt.pendingCount < alt.items.length;
+    const shown = onlyPending && canFilter ? alt.items.filter(isPending) : alt.items;
 
     if (alt.phase === 'confirm') {
         const n = alt.generateCount;
@@ -48,50 +50,45 @@ export const AltReview: React.FC<{ isbn: string; alt: Alt; readOnly: boolean }> 
     return (
         <>
         <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3 text-sm [&>*]:shrink-0">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <p><b>{alt.items.length}</b> {alt.items.length === 1 ? 'imagem' : 'imagens'} · <span className={alt.pendingCount ? 'font-bold' : 'text-text-muted'}>{alt.pendingCount} sem texto</span></p>
-                <label className="inline-flex items-center gap-1.5 text-xs text-text-muted"><input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} />Só as sem texto</label>
+            <div className="flex items-center justify-between gap-2">
+                {alt.generateCount > 0 && alt.phase !== 'running' && (
+                    <button onClick={() => alt.askGenerate()} disabled={readOnly || alt.phase !== 'idle'} className={`${BTN} bg-slate-100 hover:bg-slate-200 text-slate-700`}><Sparkles size={14} />Gerar com IA</button>
+                )}
+                {canFilter && <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-text-muted"><input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} />Só as sem texto</label>}
             </div>
-            <div className="flex flex-wrap gap-2">
-                {alt.phase === 'running' && (
+            {alt.phase === 'running' && (
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 border border-border px-3 py-2">
                     <p className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" />A gerar… {alt.done} de {alt.generateCount}</p>
                     <button onClick={alt.cancel} className={`${BTN} bg-slate-100 hover:bg-slate-200 text-slate-600`}>Parar</button>
                 </div>
             )}
-            {alt.generateCount > 0 && alt.phase !== 'running' && (
-                    <button onClick={() => alt.askGenerate()} disabled={readOnly || alt.phase !== 'idle'} className={`${BTN} bg-slate-100 hover:bg-slate-200 text-slate-700`}><Sparkles size={14} />Gerar com IA</button>
-                )}
-            </div>
-            {alt.message && <p className={alt.message.startsWith('Não') ? 'text-rose-600' : 'text-emerald-700'}>{alt.message}</p>}
+            {alt.message && <p className="text-rose-600">{alt.message}</p>}
 
             <ul className="flex flex-col gap-3">
                 {shown.map((it) => {
                     const dirty = isDirty(it);
                     return (
-                        <li key={it.id} className={`rounded-xl border p-3 flex gap-3 ${dirty ? 'border-emerald-300 bg-emerald-50/40' : isPending(it) ? 'border-dashed border-slate-400' : 'border-border'}`}>
+                        <li key={it.id} className={`rounded-xl border p-3 flex gap-3 ${dirty ? 'border-slate-500 bg-slate-50' : isPending(it) ? 'border-dashed border-slate-400' : 'border-border'}`}>
                             <button type="button" onClick={() => setZoomId(it.id)} aria-label="Ver imagem em grande" title="Ver em grande" className="shrink-0 cursor-zoom-in">
                                 <img src={`${imageSrc(isbn, it.id)}?thumbnail=true`} alt="" loading="lazy" className="w-20 h-20 object-contain rounded bg-slate-100" />
                             </button>
                             <div className="flex-1 min-w-0 flex flex-col gap-1.5">
-                                <p className="text-[11px] text-text-muted truncate">
-                                    {it.chapter} · {it.count > 1 ? `${it.count} usos` : '1 uso'}
-                                    {isPending(it) && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-slate-800 text-white font-semibold">sem texto</span>}
-                                    {dirty && <span className="ml-1.5 text-emerald-700 font-semibold">alterada</span>}
-                                </p>
-                                <textarea rows={2} aria-label="Texto alternativo" value={it.draftDecorative ? '' : it.draftAlt} disabled={it.draftDecorative} readOnly={readOnly}
+                                <div className="flex items-center gap-1.5 text-[11px] text-text-muted">
+                                    <span className="min-w-0 truncate">{it.chapter}{it.count > 1 && ` · ${it.count} usos`}</span>
+                                    <button type="button" onClick={() => void alt.generateOne(it.id)} disabled={readOnly || alt.busyIds.includes(it.id) || alt.phase !== 'idle'}
+                                        title="Gerar com IA (envia esta imagem e o texto à volta ao fornecedor)" aria-label="Gerar com IA"
+                                        className="ml-auto inline-flex shrink-0 items-center justify-center w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-50">
+                                        {alt.busyIds.includes(it.id) ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+                                    </button>
+                                    {isPending(it) && <span role="img" aria-label="Sem texto alternativo" title="Sem texto alternativo" className="shrink-0 text-slate-800"><ImageOff size={14} /></span>}
+                                </div>
+                                <textarea rows={2} aria-label="Texto alternativo" value={it.draftDecorative ? '' : it.draftAlt} readOnly={readOnly}
                                     placeholder={it.draftDecorative ? 'Decorativa (sem texto)' : 'Descreve a imagem para leitores de ecrã'}
-                                    onChange={(e) => alt.patch(it.id, { draftAlt: e.target.value })}
-                                    className="w-full resize-none rounded-lg border border-border bg-white px-2 py-1.5 text-xs outline-none focus:border-slate-400 disabled:bg-slate-50" />
+                                    onChange={(e) => alt.patch(it.id, { draftAlt: e.target.value, draftDecorative: false })}
+                                    className="w-full resize-none rounded-lg border border-border bg-white px-2 py-1.5 text-xs outline-none focus:border-slate-400" />
                                 {it.error && <p className="text-xs text-rose-600">{it.error}</p>}
                                 {it.mixed && <p className="text-[11px] text-text-muted">Os usos têm textos diferentes; guardar uniformiza-os.</p>}
-                                <div className="flex items-center justify-between gap-2 text-xs">
-                                    <button type="button" onClick={() => void alt.generateOne(it.id)} disabled={readOnly || alt.busyIds.includes(it.id) || alt.phase !== 'idle'}
-                                        title="Envia esta imagem e o texto à volta ao fornecedor de IA"
-                                        className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700 disabled:opacity-50">
-                                        {alt.busyIds.includes(it.id) ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}Gerar
-                                    </button>
-                                    <label className="inline-flex items-center gap-1"><input type="checkbox" checked={it.draftDecorative} disabled={readOnly} onChange={(e) => alt.patch(it.id, { draftDecorative: e.target.checked })} />Decorativa</label>
+                                <div className="flex justify-end text-xs">
                                     {!it.draftDecorative && <span className={it.draftAlt.length > MAX_ALT ? 'text-rose-600' : 'text-text-muted'}>{it.draftAlt.length}/{MAX_ALT}</span>}
                                 </div>
                             </div>

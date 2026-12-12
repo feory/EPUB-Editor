@@ -1,4 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { scanImages } from '../../../utils/image-alt-scan';
+import { needsAlt } from '../../../utils/image-alt';
 import { VirtuosoGrid } from 'react-virtuoso';
 import { X, Image as ImageIcon, Upload, Loader2 } from 'lucide-react';
 import type { WorkEditorRef } from './WorkEditor';
@@ -56,6 +58,9 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
     const { cancel: cancelAlt } = alt;
     useEffect(() => cancelAlt, [cancelAlt]); // fechar a galeria pára a geração: os textos seguintes perdiam-se
     const frame = useEditorFrame(); // mesma moldura dos outros painéis
+    // com texto (ou decorativas), no livro inteiro como a lista do separador; htmlContent é o que muda quando se edita ou grava
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const withAlt = useMemo(() => scanImages(workspace.parts()).filter((im) => !needsAlt(im.alt, im.decorative)).length, [workspace, htmlContent]);
     const gallery = useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate, onGoToImage, refreshKey });
 
     const [isDragging, setIsDragging] = useState(false);
@@ -100,9 +105,9 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
 
                 <div className="px-4 py-2 border-b border-border">
                     <div role="tablist" className="flex rounded-lg border border-border p-0.5 bg-slate-50">
-                        {([['images', 'Imagens'], ['alt', 'Texto alternativo']] as const).map(([id, label]) => (
+                        {([['images', 'Imagens', gallery.images.size], ['alt', 'Texto alternativo', withAlt]] as const).map(([id, label, count]) => (
                             <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onTabChange(id)}
-                                className={`flex-1 px-2 py-1.5 rounded-md text-xs font-bold transition-colors ${tab === id ? 'bg-white shadow-sm text-slate-800' : 'text-text-muted hover:text-slate-700'}`}>{label}</button>
+                                className={`flex-1 px-2 py-1.5 rounded-md text-xs font-bold transition-colors ${tab === id ? 'bg-white shadow-sm text-slate-800' : 'text-text-muted hover:text-slate-700'}`}>{label} ({count})</button>
                         ))}
                     </div>
                 </div>

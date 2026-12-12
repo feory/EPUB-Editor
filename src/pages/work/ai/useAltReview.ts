@@ -12,9 +12,8 @@ type Phase = 'idle' | 'confirm' | 'running' | 'saving';
 const BATCH = 10; // o servidor aceita até 10 imagens por pedido
 
 export const isPending = (it: AltItem) => needsAlt(it.alt, it.decorative);
-/** Rascunho diferente do gravado E válido (decorativa, ou texto não vazio): só isto se grava. */
-export const isDirty = (it: AltItem) =>
-    (it.draftDecorative !== it.decorative || it.draftAlt.trim() !== it.alt.trim()) && (it.draftDecorative || it.draftAlt.trim() !== '');
+/** Rascunho diferente do gravado. Vazio também se grava: a imagem volta a ficar "sem texto". */
+export const isDirty = (it: AltItem) => it.draftDecorative !== it.decorative || it.draftAlt.trim() !== it.alt.trim();
 
 const fromBook = (im: BookImage): AltItem => ({ ...im, draftAlt: im.alt, draftDecorative: im.decorative });
 
@@ -91,7 +90,6 @@ export function useAltReview({ isbn, workspace }: { isbn: string | undefined; wo
             if (result.status === 'invalid') { setMessage(`Não foi possível guardar: ${result.errors.join('; ')}`); setPhase('idle'); return; }
             const saved = new Set(decisions.map((d) => d.id));
             setItems((cur) => cur.map((it) => saved.has(it.id) ? { ...it, alt: it.draftDecorative ? '' : it.draftAlt.trim(), decorative: it.draftDecorative, draftAlt: it.draftDecorative ? '' : it.draftAlt.trim(), mixed: false } : it));
-            setMessage(`${decisions.length} ${decisions.length === 1 ? 'imagem guardada' : 'imagens guardadas'}.`);
         } catch { setMessage('Não foi possível guardar (gravar a versão anterior falhou).'); }
         setPhase('idle');
     }, [dirty, workspace]);

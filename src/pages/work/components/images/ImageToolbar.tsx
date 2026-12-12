@@ -50,11 +50,6 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
     return (
     <div className="px-6 min-h-[48px] flex items-center border-b border-border bg-surface">
         <div className="flex items-center justify-end gap-2 w-full">
-            {!searchExpanded && (
-                <span className="mr-auto text-xs font-bold text-text-muted">
-                    {imagesCount} {imagesCount === 1 ? 'imagem' : 'imagens'}
-                </span>
-            )}
             {searchExpanded ? (
                 <div ref={searchBoxRef} className="relative flex-1 animate-in fade-in slide-in-from-right-2 duration-200">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
