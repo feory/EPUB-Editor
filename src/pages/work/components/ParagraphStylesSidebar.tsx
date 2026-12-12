@@ -90,7 +90,7 @@ const StyleNameField: React.FC<{ cls: string; onRename: (newCls: string) => stri
     );
 };
 
-const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
+const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-all';
 const hasOwnValues = (inline: TextProps) => Object.values(inline).some((v) => v !== '' && v !== null);
 
 // Painel "Estilos de Parágrafo" (à InDesign): lista dos estilos do livro com o do bloco marcado, "+" quando o bloco tem

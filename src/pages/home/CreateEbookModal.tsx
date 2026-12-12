@@ -55,7 +55,7 @@ export const CreateEbookModal: React.FC<CreateEbookModalProps> = ({ isOpen, onCl
                             onClick={handleSave}
                             disabled={isSubmitting}
                             title="Criar Ebook"
-                            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all disabled:opacity-70"
+                            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all disabled:opacity-70"
                         >
                             {isSubmitting ? <span className="inline-flex items-center justify-center w-5 h-5"><Loader2 className="animate-spin" size={18} /></span> : <Save size={20} />}
                         </button>

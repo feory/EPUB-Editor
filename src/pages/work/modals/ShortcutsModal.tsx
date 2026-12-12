@@ -64,7 +64,7 @@ const ShortcutsModalComponent: React.FC<ShortcutsModalProps> = ({ onClose }) => 
                                         <span className="text-sm text-text-main font-medium">{item.desc}</span>
                                         <div className="flex gap-1">
                                             {item.keys.map((key, k) => (
-                                                <kbd key={k} className="min-w-[2.5rem] h-6 flex items-center justify-center px-1.5 rounded border border-border bg-slate-50 text-[10px] font-bold shadow-sm">
+                                                <kbd key={k} className="min-w-[2.5rem] h-6 flex items-center justify-center px-1.5 rounded border border-border bg-slate-50 text-[11px] font-bold shadow-sm">
                                                     {key === 'Ctrl' ? (group.native ? cmdKey : 'Ctrl') : key}
                                                 </kbd>
                                             ))}

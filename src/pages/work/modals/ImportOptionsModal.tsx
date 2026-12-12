@@ -301,8 +301,8 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                                     )}
                                                     <span className="text-sm font-medium text-text-main break-words">{displayStyleName(s.name)}</span>
                                                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{s.count}</span>
-                                                    {changed.has(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-700 text-white" title="Mudado pela sugestão da IA">IA</span>}
-                                                    {session.doubts.includes(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
+                                                    {changed.has(s.styleId) && <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-slate-700 text-white" title="Mudado pela sugestão da IA">IA</span>}
+                                                    {session.doubts.includes(s.styleId) && <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
                                                 </div>
                                                 {open && <>
                                                 {s.sample && <p className="text-xs text-text-muted truncate">{s.sample}</p>}

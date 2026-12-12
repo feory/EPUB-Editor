@@ -313,8 +313,8 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
         
         <div className="px-6 py-3 bg-white border-t border-border flex justify-between items-center shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
             <div className="flex items-center gap-3">
-                <span className="text-[9px] text-text-muted uppercase font-black tracking-tighter bg-slate-100 px-2 py-1 rounded">EPUB.js Engine</span>
-                <span className="text-[9px] text-text-muted font-medium font-mono hidden sm:inline">Status: {loading ? 'Loading...' : 'Ready'}</span>
+                <span className="text-[11px] text-text-muted uppercase font-black tracking-tighter bg-slate-100 px-2 py-1 rounded">EPUB.js Engine</span>
+                <span className="text-[11px] text-text-muted font-medium font-mono hidden sm:inline">Status: {loading ? 'Loading...' : 'Ready'}</span>
             </div>
 
             {/* Navegação Inferior */}
@@ -340,7 +340,7 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
                 </div>
             )}
 
-            <div className="text-[9px] text-text-muted font-medium hidden md:block italic">
+            <div className="text-[11px] text-text-muted font-medium hidden md:block italic">
                 Dica: Podes usar as setas do teclado
             </div>
         </div>

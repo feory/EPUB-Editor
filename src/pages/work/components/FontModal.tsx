@@ -38,7 +38,7 @@ const FontModalComponent: React.FC<FontModalProps> = ({ value, onChange, sizeVal
                     </h2>
                     <div className="flex items-center gap-1">
                         <button
-                            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all"
+                            className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"
                             onClick={() => { onChange(draft); onChangeSize(draftSize); onClose(); }}
                             title="Aplicar"
                         >

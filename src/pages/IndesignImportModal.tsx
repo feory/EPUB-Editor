@@ -115,7 +115,7 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
                                 <div key={key} className={`flex items-center gap-3 p-2.5 rounded-xl border ${doubt ? 'border-amber-300 bg-amber-50/60' : 'border-border bg-slate-50/50'}`}>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2">
-                                            <span className="shrink-0 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-200 text-text-muted">{isSpan ? 'Carácter' : 'Parágrafo'}</span>
+                                            <span className="shrink-0 text-[11px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-200 text-text-muted">{isSpan ? 'Carácter' : 'Parágrafo'}</span>
                                             <span className="text-sm font-medium text-text-main truncate">{key.slice(key.indexOf('.') + 1)}</span>
                                             <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{e.count}</span>
                                         </div>

@@ -262,14 +262,14 @@ const StyleEditorModalComponent: React.FC<StyleEditorModalProps> = ({ isbn, onCl
             <button
               onClick={handleRestore}
               title="Restaurar CSS original"
-              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all"
+              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"
             >
               <RotateCcw size={20} />
             </button>
             <button
               onClick={handleSave}
               title="Guardar Alterações"
-              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all"
+              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"
             >
               <Save size={20} />
             </button>
@@ -341,12 +341,12 @@ const StyleEditorModalComponent: React.FC<StyleEditorModalProps> = ({ isbn, onCl
                         placeholder="Filtrar linhas..."
                         className="w-full pl-7 pr-7 h-8 rounded-lg border border-border bg-slate-50 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-xs transition-all"
                       />
-                      <button aria-label="Limpar filtro" title="Limpar filtro" onClick={() => { setFilterQuery(''); setFilterOpen(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
+                      <button aria-label="Limpar filtro" title="Limpar filtro" onClick={() => { setFilterQuery(''); setFilterOpen(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-600 transition-colors">
                         <X size={12} />
                       </button>
                     </div>
                   ) : (
-                    <button onClick={() => setFilterOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all" title="Filtrar linhas">
+                    <button onClick={() => setFilterOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all" title="Filtrar linhas">
                       <Search size={16} />
                     </button>
                   )}

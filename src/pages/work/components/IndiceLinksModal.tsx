@@ -43,12 +43,12 @@ export const IndiceLinksModal: React.FC<Props> = ({ isbn, styles, onConfirm, onC
                     Que estilos de parágrafo são <b>subtítulos</b>? As entradas do Índice que não são um capítulo ligam-se a parágrafos com estes estilos. Os títulos (h1, h2, h3) contam sempre.
                 </div>
                 <div className="flex-1 overflow-y-auto px-6 pb-2 space-y-1">
-                    {styles.length === 0 && <p className="text-sm text-slate-400">Este livro não tem parágrafos com estilo.</p>}
+                    {styles.length === 0 && <p className="text-sm text-slate-500">Este livro não tem parágrafos com estilo.</p>}
                     {styles.map(({ cls, count }) => (
                         <label key={cls} className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-slate-100 cursor-pointer text-sm text-slate-700">
                             <input type="checkbox" checked={selected.has(cls)} onChange={() => toggle(cls)} />
                             <span className="font-mono">{cls}</span>
-                            <span className="ml-auto text-xs text-slate-400">{count}</span>
+                            <span className="ml-auto text-xs text-slate-500">{count}</span>
                         </label>
                     ))}
                 </div>

@@ -179,7 +179,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                 items-center/m-auto (eixo cruzado) continuam a centrar horizontalmente quando cabe. */}
             <div className="flex-1 overflow-auto bg-slate-50/40 flex flex-col items-center justify-start p-3 pb-0">
                 {status === 'loading' && (
-                    <div className="flex flex-col items-center gap-3 text-slate-400">
+                    <div className="flex flex-col items-center gap-3 text-slate-500">
                         <Loader2 size={24} className="animate-spin" />
                         <p className="text-sm font-semibold">A carregar PDF...</p>
                     </div>
@@ -188,7 +188,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                     <p className="text-sm text-rose-500">Erro ao carregar o PDF.</p>
                 )}
                 {status === 'missing' && (
-                    <div className="m-auto flex flex-col items-center gap-3 text-slate-400 text-center px-6">
+                    <div className="m-auto flex flex-col items-center gap-3 text-slate-500 text-center px-6">
                         <FileText size={28} />
                         <p className="text-sm font-semibold text-slate-600">Sem PDF guardado</p>
                         <p className="text-xs">Carregue o PDF de impressão deste livro para o ver aqui.</p>

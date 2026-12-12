@@ -42,14 +42,14 @@ function CommentMessage({ comment, currentUserId, currentUserRole, onDelete }: {
             <div>
                 <div className="flex items-baseline gap-2">
                     <span className="text-xs font-bold text-slate-700">{labelOf(comment.user_name, comment.user_email, '—')}</span>
-                    <span className="text-[10px] text-slate-400">{formatTimestamp(comment.created_at)}</span>
+                    <span className="text-[11px] text-slate-500">{formatTimestamp(comment.created_at)}</span>
                 </div>
                 <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{comment.text}</p>
             </div>
             {canDelete && (
                 <button
                     onClick={(e) => { e.stopPropagation(); onDelete(comment.id); }}
-                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-slate-300 hover:text-rose-500 transition-all shrink-0"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-slate-500 hover:text-rose-500 transition-all shrink-0"
                     title="Apagar"
                 >
                     <Trash2 size={13} />
@@ -73,7 +73,7 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
             <div className="p-5 border-b border-border flex items-center justify-between bg-white">
                 <div>
                     <h3 className="font-black text-slate-900 leading-tight">Comentários</h3>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
                         {unresolvedCount} por resolver
                     </p>
                 </div>
@@ -127,7 +127,7 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
                                             onClick={() => onGoTo(thread.anchorId)}
                                         >
                                             {orphan && (
-                                                <span className="inline-block mb-2 px-2 py-0.5 rounded text-[10px] font-black bg-rose-50 text-rose-600 uppercase tracking-wide">
+                                                <span className="inline-block mb-2 px-2 py-0.5 rounded text-[11px] font-black bg-rose-50 text-rose-600 uppercase tracking-wide">
                                                     Texto removido
                                                 </span>
                                             )}

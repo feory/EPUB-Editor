@@ -208,7 +208,7 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
                             className="w-full px-2 py-1.5 text-sm rounded-md border border-slate-300 outline-none focus:border-slate-500"
                         />
                         {findText && (
-                            <div className="text-xs px-0.5 -mt-0.5 text-slate-400">
+                            <div className="text-xs px-0.5 -mt-0.5 text-slate-500">
                                 {matchCount === null ? 'a contar…' : matchCount === 0 ? 'sem ocorrências' : `${matchCount} ocorrência${matchCount === 1 ? '' : 's'}`}
                             </div>
                         )}

@@ -35,7 +35,7 @@ const inline = (text: string, go?: (chapter: number, block?: number) => void, ti
 
 const CASES_SHOWN = 2;
 const STATE_ICON = { ok: '✔', falta: '✘', aviso: '⚠', info: 'ℹ' } as const;
-const STATE_TONE = { ok: 'text-emerald-600', falta: 'text-rose-600', aviso: 'text-amber-600', info: 'text-slate-400' } as const;
+const STATE_TONE = { ok: 'text-emerald-600', falta: 'text-rose-600', aviso: 'text-amber-600', info: 'text-slate-500' } as const;
 
 const OK = <span className="text-emerald-600 w-4 shrink-0 text-center font-bold" aria-label="ok">✔</span>;
 const BAD = <span className="text-rose-600 w-4 shrink-0 text-center font-bold" aria-label="problemas">✘</span>;
@@ -165,7 +165,7 @@ async function openReport(text: string, isbn: string) {
     } catch { win?.close(); }
 }
 
-const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
+const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-all';
 
 export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; onGenerateAlt: () => void; onEditCover: () => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, onGenerateAlt, onEditCover, isbn, readOnly, onClearScope, onClose }) => {
     const [text, setText] = useState('');

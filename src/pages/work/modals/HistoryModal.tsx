@@ -87,7 +87,7 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
                             onClick={() => setActiveTab(tab.id)}
                         >
                             {tab.label}
-                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                            <span className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold ${
                                 activeTab === tab.id ? 'bg-slate-600 text-white' : 'bg-slate-200 text-slate-600'
                             }`}>
                                 {tab.count}
@@ -126,7 +126,7 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
                                         >
                                             <ChevronRight size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
                                             <span>{group.label}</span>
-                                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] normal-case">{group.files.length}</span>
+                                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] normal-case">{group.files.length}</span>
                                         </button>
                                         {!isCollapsed && group.files.map(file => (
                                             <div key={file.filename}>
@@ -146,7 +146,7 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
                                                 <button
                                                     title={file.label ? 'Mudar o nome / desmarcar' : 'Marcar esta versão (fica protegida da limpeza)'}
                                                     onClick={(e) => { e.stopPropagation(); setEditing({ filename: file.filename, value: file.label ?? '' }); }}
-                                                    className={`p-1.5 rounded-lg transition-colors ${file.label ? 'text-amber-500' : 'text-slate-300 hover:text-slate-600'}`}
+                                                    className={`p-1.5 rounded-lg transition-colors ${file.label ? 'text-amber-500' : 'text-slate-500 hover:text-slate-600'}`}
                                                 >
                                                     <Bookmark size={16} fill={file.label ? 'currentColor' : 'none'} />
                                                 </button>
@@ -191,7 +191,7 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
                                         <div className="flex-1 min-w-0">
                                             <div className="text-sm font-bold text-text-main truncate">{formatTimestamp(file.timestamp)}</div>
                                             <div className="text-xs font-medium text-text-muted flex items-center gap-2">
-                                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase tracking-tighter text-[10px]">
+                                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase tracking-tighter text-[11px]">
                                                     {formatFileSize(file.size)}
                                                 </span>
                                                 <span className="truncate opacity-60 font-mono">{file.filename}</span>

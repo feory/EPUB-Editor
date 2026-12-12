@@ -122,7 +122,7 @@ const CompareModalComponent: React.FC<CompareModalProps> = ({ files, formatTimes
                                         >
                                             <ChevronRight size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
                                             <span>{group.label}</span>
-                                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] normal-case">{group.files.length}</span>
+                                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] normal-case">{group.files.length}</span>
                                         </button>
                                         {!isCollapsed && group.files.map(file => (
                                             <button

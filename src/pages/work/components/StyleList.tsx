@@ -77,7 +77,7 @@ export const StyleList: React.FC<{ groups: StyleGroup[]; toolbar?: React.ReactNo
                     <section key={g.title} className="flex flex-col gap-1">
                         <h4>
                             <button type="button" onClick={() => toggleGroup(g.title)} aria-expanded={open} disabled={!!q}
-                                className="w-full flex items-center gap-1 px-1 py-0.5 rounded-md text-[10px] font-bold text-text-muted uppercase tracking-widest hover:text-slate-700 disabled:hover:text-text-muted">
+                                className="w-full flex items-center gap-1 px-1 py-0.5 rounded-md text-[11px] font-bold text-text-muted uppercase tracking-widest hover:text-slate-700 disabled:hover:text-text-muted">
                                 {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                                 <span>{g.title}</span>
                                 {!open && <span className="ml-auto font-normal normal-case tracking-normal tabular-nums">{g.rows.length}</span>}

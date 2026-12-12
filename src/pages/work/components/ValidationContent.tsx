@@ -35,7 +35,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
       {/* EPUB Validation Section */}
       {results && (
         <section className={isSidebar ? 'space-y-3' : 'space-y-4'}>
-          <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+          <h3 className="text-xs font-black text-slate-500 uppercase tracking-[0.2em] flex items-center gap-2">
             <FileText size={14} />
             Conformidade EPUB3
           </h3>
@@ -106,11 +106,11 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm text-rose-900 leading-tight">{rule}</span>
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">
                             {impact}
                           </span>
                           {isNavigable && (
-                            <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-primary uppercase tracking-wider">
+                            <span className="ml-auto flex items-center gap-1 text-[11px] font-bold text-primary uppercase tracking-wider">
                               <Navigation size={9} />
                               Ir ao editor
                             </span>
@@ -120,24 +120,24 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                           {description}
                         </div>
                         {file && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100">
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100">
                             <FileText size={10} className="shrink-0" />
                             <span className="truncate">{file}</span>
                           </div>
                         )}
                         {location && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-white bg-black px-2 py-1 rounded border border-slate-700">
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-white bg-black px-2 py-1 rounded border border-slate-700">
                             <MapPin size={10} className="shrink-0" />
                             <span className="truncate">{location}</span>
                           </div>
                         )}
                         {html && (
                           <div className="space-y-1">
-                            <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                            <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                               <Code size={10} />
                               <span>Código</span>
                             </div>
-                            <pre className="text-[10px] font-mono text-slate-700 bg-slate-50 px-2 py-1.5 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
+                            <pre className="text-[11px] font-mono text-slate-700 bg-slate-50 px-2 py-1.5 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
                               {html}
                             </pre>
                           </div>
@@ -191,11 +191,11 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className={`font-bold text-sm ${textColor} leading-tight`}>{rule}</span>
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${badgeBg} ${badgeText}`}>
+                          <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${badgeBg} ${badgeText}`}>
                             {isBestPractice ? 'Best Practice' : impact}
                           </span>
                           {isNavigable && (
-                            <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-primary uppercase tracking-wider">
+                            <span className="ml-auto flex items-center gap-1 text-[11px] font-bold text-primary uppercase tracking-wider">
                               <Navigation size={9} />
                               Ir ao editor
                             </span>
@@ -205,24 +205,24 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                           {description}
                         </div>
                         {file && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100">
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100">
                             <FileText size={10} className="shrink-0" />
                             <span className="truncate">{file}</span>
                           </div>
                         )}
                         {location && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-white bg-black px-2 py-1 rounded border border-slate-700">
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-white bg-black px-2 py-1 rounded border border-slate-700">
                             <MapPin size={10} className="shrink-0" />
                             <span className="truncate">{location}</span>
                           </div>
                         )}
                         {html && (
                           <div className="space-y-1">
-                            <div className="flex items-center gap-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                            <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
                               <Code size={10} />
                               <span>Código</span>
                             </div>
-                            <pre className="text-[10px] font-mono text-slate-700 bg-slate-50 px-2 py-1.5 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
+                            <pre className="text-[11px] font-mono text-slate-700 bg-slate-50 px-2 py-1.5 rounded border border-slate-100 overflow-x-auto whitespace-pre-wrap break-all">
                               {html}
                             </pre>
                           </div>
@@ -240,7 +240,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
       {/* Footnotes Validation Section */}
       {footnoteResults && (
         <section className={`${isSidebar ? 'space-y-3 pt-3 border-t border-slate-200' : 'space-y-4 pt-4 border-t border-slate-100'}`}>
-          <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+          <h3 className="text-xs font-black text-slate-500 uppercase tracking-[0.2em] flex items-center gap-2">
             <Hash size={14} />
             {isSidebar ? 'Notas de Rodapé' : 'Integridade de Notas'} ({footnoteResults.totalRefs} Refs / {footnoteResults.totalNotes} Notas)
           </h3>
@@ -287,23 +287,23 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                           <span className={`font-bold text-sm leading-tight ${isError ? 'text-rose-900' : 'text-amber-900'}`}>
                             {issue.message}
                           </span>
-                          <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider ${cfg.badgeBg} ${cfg.badgeText}`}>
+                          <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${cfg.badgeBg} ${cfg.badgeText}`}>
                             {cfg.label}
                           </span>
                           {issue.marker && issue.marker !== '?' && (
-                            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-600">
+                            <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-600">
                               [{issue.marker}]
                             </span>
                           )}
                           {isNavigable && (
-                            <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-primary uppercase tracking-wider">
+                            <span className="ml-auto flex items-center gap-1 text-[11px] font-bold text-primary uppercase tracking-wider">
                               <Navigation size={9} />
                               Ir ao editor
                             </span>
                           )}
                         </div>
                         {issue.context && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 truncate">
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 truncate">
                             <Hash size={10} className="shrink-0" />
                             <span className="truncate">...{issue.context}...</span>
                           </div>
@@ -321,7 +321,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
       {/* Links Validation Section */}
       {linkResults && (
         <section className={`${isSidebar ? 'space-y-3 pt-3 border-t border-slate-200' : 'space-y-4 pt-4 border-t border-slate-100'}`}>
-          <h3 className="text-xs font-black text-slate-400 uppercase tracking-[0.2em] flex items-center gap-2">
+          <h3 className="text-xs font-black text-slate-500 uppercase tracking-[0.2em] flex items-center gap-2">
             <Link2 size={14} />
             Links ({linkResults.totalLinks} analisados)
           </h3>
@@ -365,11 +365,11 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                       <div className="flex-1 min-w-0 space-y-1.5">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm text-rose-900 leading-tight">{issue.message}</span>
-                          <span className="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">
+                          <span className="px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-rose-100 text-rose-700">
                             {issue.type === 'spaced-href' ? 'Href' : 'URL'}
                           </span>
                           {isNavigable && (
-                            <span className="ml-auto flex items-center gap-1 text-[9px] font-bold text-primary uppercase tracking-wider">
+                            <span className="ml-auto flex items-center gap-1 text-[11px] font-bold text-primary uppercase tracking-wider">
                               <Navigation size={9} />
                               Ir ao editor
                             </span>
@@ -379,7 +379,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                           {issue.url}
                         </div>
                         {issue.context && (
-                          <div className="flex items-center gap-1.5 text-[10px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 truncate">
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 truncate">
                             <Hash size={10} className="shrink-0" />
                             <span className="truncate">...{issue.context}...</span>
                           </div>

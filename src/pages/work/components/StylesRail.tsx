@@ -35,7 +35,7 @@ export const StylesRail: React.FC<{
                 className={`relative h-9 w-9 flex items-center justify-center rounded-lg transition-colors disabled:opacity-40 disabled:pointer-events-none ${active === panel ? 'bg-slate-700 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
                 {icon}
                 {panel === 'comments' && unresolvedComments > 0 && (
-                    <span className="absolute -top-1 -right-1 px-1 rounded text-[10px] leading-4 font-black bg-amber-100 text-amber-700">{unresolvedComments}</span>
+                    <span className="absolute -top-1 -right-1 px-1 rounded text-[11px] leading-4 font-black bg-amber-100 text-amber-700">{unresolvedComments}</span>
                 )}
             </button>
             {/* Galeria, Comentários e Pré-visualizar formam a primeira secção. */}
@@ -63,7 +63,7 @@ export const StylesRail: React.FC<{
             aria-label={save.lastSaved ? `Guardar, última gravação às ${hhmm(save.lastSaved)}` : 'Guardar'}
             className="w-9 min-h-9 py-1 flex flex-col items-center justify-center gap-0.5 rounded-lg transition-colors text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 disabled:pointer-events-none">
             <Save size={18} />
-            {save.lastSaved && <span className="text-[10px] leading-none tabular-nums">{hhmm(save.lastSaved)}</span>}
+            {save.lastSaved && <span className="text-[11px] leading-none tabular-nums">{hhmm(save.lastSaved)}</span>}
         </button>
     </nav>
 );

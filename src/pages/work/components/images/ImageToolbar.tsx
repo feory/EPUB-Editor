@@ -63,7 +63,7 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
                     />
                     <button
                         onClick={onSearchClose}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-600 transition-colors"
                         title="Fechar pesquisa"
                     >
                         <X size={16} />
@@ -120,21 +120,21 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
                             className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-slate-50 transition-colors ${filter === 'all' ? 'font-bold text-slate-700 bg-slate-100' : 'text-slate-700'}`}
                         >
                             <span>Todas</span>
-                            <span className="text-xs text-slate-400">({imagesCount})</span>
+                            <span className="text-xs text-slate-500">({imagesCount})</span>
                         </button>
                         <button
                             onClick={() => { onFilterChange('used'); onToggleDropdown('filter'); }}
                             className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-slate-50 transition-colors ${filter === 'used' ? 'font-bold text-slate-700 bg-slate-100' : 'text-slate-700'}`}
                         >
                             <span>Usadas</span>
-                            <span className="text-xs text-slate-400">({usedCount})</span>
+                            <span className="text-xs text-slate-500">({usedCount})</span>
                         </button>
                         <button
                             onClick={() => { onFilterChange('unused'); onToggleDropdown('filter'); }}
                             className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-slate-50 transition-colors ${filter === 'unused' ? 'font-bold text-slate-700 bg-slate-100' : 'text-slate-700'}`}
                         >
                             <span>Não usadas</span>
-                            <span className="text-xs text-slate-400">({unusedCount})</span>
+                            <span className="text-xs text-slate-500">({unusedCount})</span>
                         </button>
                     </div>
                 )}
@@ -164,21 +164,21 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
                             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                             <span>Todas as imagens</span>
-                            <span className="text-xs text-slate-400">({imagesCount})</span>
+                            <span className="text-xs text-slate-500">({imagesCount})</span>
                         </button>
                         <button
                             onClick={() => { onExportZip('used'); onToggleDropdown('export'); }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                             <span>Apenas usadas</span>
-                            <span className="text-xs text-slate-400">({usedCount})</span>
+                            <span className="text-xs text-slate-500">({usedCount})</span>
                         </button>
                         <button
                             onClick={() => { onExportZip('unused'); onToggleDropdown('export'); }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                             <span>Apenas não usadas</span>
-                            <span className="text-xs text-slate-400">({unusedCount})</span>
+                            <span className="text-xs text-slate-500">({unusedCount})</span>
                         </button>
                     </div>
                 )}

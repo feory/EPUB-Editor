@@ -73,7 +73,7 @@ export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapt
                         Remover ligação
                     </button>
                 )}
-                {rows.length === 0 && <div className="px-2 py-3 text-slate-400">Sem resultados.</div>}
+                {rows.length === 0 && <div className="px-2 py-3 text-slate-500">Sem resultados.</div>}
                 {rows.map(({ c, i, subs }) => {
                     const expanded = !!query.trim() || open.has(i); // pesquisa expande os capítulos com resultados
                     return (
@@ -84,7 +84,7 @@ export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapt
                                         type="button"
                                         aria-label={expanded ? 'Recolher subtítulos' : 'Expandir subtítulos'}
                                         onClick={() => toggle(i)}
-                                        className="w-6 h-7 shrink-0 text-slate-400 hover:text-slate-700"
+                                        className="w-6 h-7 shrink-0 text-slate-500 hover:text-slate-700"
                                     >{expanded ? '▾' : '▸'}</button>
                                 ) : <span className="w-6 shrink-0" />}
                                 <button type="button" onClick={() => onPick(i)} className="flex-1 min-w-0 text-left truncate py-1.5 pr-2">

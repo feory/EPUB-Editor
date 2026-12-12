@@ -169,11 +169,11 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
             <div className="text-xs font-bold text-text-muted uppercase tracking-widest px-1">Margens de Corte</div>
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white p-3 rounded-xl border border-border shadow-sm">
-                <div className="text-[10px] font-bold text-rose-500 uppercase">Superior</div>
+                <div className="text-[11px] font-bold text-rose-500 uppercase">Superior</div>
                 <div className="text-xl font-black text-text-main">{headerPercentage}%</div>
               </div>
               <div className="bg-white p-3 rounded-xl border border-border shadow-sm">
-                <div className="text-[10px] font-bold text-rose-500 uppercase">Inferior</div>
+                <div className="text-[11px] font-bold text-rose-500 uppercase">Inferior</div>
                 <div className="text-xl font-black text-text-main">{footerMarginPercentage}%</div>
               </div>
             </div>
@@ -200,7 +200,7 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
               {imageSettings.compress && (
                 <>
                   <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-bold uppercase">
+                    <div className="flex justify-between text-[11px] font-bold uppercase">
                       <span className="text-text-muted">Qualidade (JPEG)</span>
                       <span className="text-primary">{Math.round(imageSettings.quality * 100)}%</span>
                     </div>
@@ -214,7 +214,7 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-bold uppercase">
+                    <div className="flex justify-between text-[11px] font-bold uppercase">
                       <span className="text-text-muted">Largura Máxima</span>
                       <span className="text-primary">{imageSettings.maxWidth}px</span>
                     </div>
@@ -264,10 +264,10 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
             {!isLoading && (
               <>
                 <div className={`absolute left-0 right-0 h-1 bg-rose-500 cursor-ns-resize z-40 group transition-all ${isDraggingHeader ? 'bg-rose-600' : 'hover:h-1.5'}`} style={{ top: `${headerY}px` }} onMouseDown={() => handleMouseDown(true)}>
-                  <div className="absolute -top-3 right-4 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Topo ({headerPercentage}%)</div>
+                  <div className="absolute -top-3 right-4 bg-rose-500 text-white text-[11px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Topo ({headerPercentage}%)</div>
                 </div>
                 <div className={`absolute left-0 right-0 h-1 bg-rose-500 cursor-ns-resize z-40 group transition-all ${isDraggingFooter ? 'bg-rose-600' : 'hover:h-1.5'}`} style={{ top: `${footerY}px` }} onMouseDown={() => handleMouseDown(false)}>
-                  <div className="absolute -bottom-3 right-4 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Base ({footerMarginPercentage}%)</div>
+                  <div className="absolute -bottom-3 right-4 bg-rose-500 text-white text-[11px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Base ({footerMarginPercentage}%)</div>
                 </div>
                 <div className="absolute top-0 left-0 right-0 bg-slate-900/40 pointer-events-none border-b border-rose-400" style={{ height: `${headerY}px` }} />
                 <div className="absolute bottom-0 left-0 right-0 bg-slate-900/40 pointer-events-none border-t border-rose-400" style={{ top: `${footerY}px`, height: `${pageHeight - footerY}px` }} />

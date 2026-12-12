@@ -25,7 +25,7 @@ export const Select = <T extends string>({ value, options, onChange }: { value: 
 
 export const Section: React.FC<{ title?: string; children: React.ReactNode }> = ({ title, children }) => (
     <section className="flex flex-col gap-4">
-        {title && <h4 className="text-[10px] font-bold text-text-muted uppercase tracking-widest">{title}</h4>}
+        {title && <h4 className="text-[11px] font-bold text-text-muted uppercase tracking-widest">{title}</h4>}
         {children}
     </section>
 );

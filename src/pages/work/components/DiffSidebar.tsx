@@ -53,7 +53,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
         <div className="border-b border-slate-100">
           <div className="mx-3 my-1">
             {group.items.map((item, ii) => (
-              <p key={`eq-${gi}-${ii}`} className="px-3 py-1.5 text-[11px] text-slate-400 line-clamp-1">
+              <p key={`eq-${gi}-${ii}`} className="px-3 py-1.5 text-[11px] text-slate-500 line-clamp-1">
                 {item.editorText}
               </p>
             ))}
@@ -66,7 +66,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
         <div className="border-b border-slate-100">
           <div className="px-3 pt-2.5 pb-1 flex items-center gap-1.5">
             <Plus size={11} strokeWidth={3} className="text-emerald-600 shrink-0" />
-            <span className="text-[10px] font-black text-emerald-600 uppercase tracking-widest">
+            <span className="text-[11px] font-black text-emerald-600 uppercase tracking-widest">
               {labelInsert} {group.items.length > 1 ? `· ${group.items.length}` : ''}
             </span>
           </div>
@@ -80,7 +80,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
                 <p className="text-[12px] text-slate-700 line-clamp-2 group-hover:text-slate-900">
                   {item.editorText}
                 </p>
-                <span className="text-[10px] text-emerald-500 flex items-center gap-0.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <span className="text-[11px] text-emerald-500 flex items-center gap-0.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                   <ArrowUpRight size={10} /> ir para parágrafo
                 </span>
               </button>
@@ -94,7 +94,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
         <div className="border-b border-slate-100">
           <div className="px-3 pt-2.5 pb-1 flex items-center gap-1.5">
             <Minus size={11} strokeWidth={3} className="text-rose-500 shrink-0" />
-            <span className="text-[10px] font-black text-rose-500 uppercase tracking-widest">
+            <span className="text-[11px] font-black text-rose-500 uppercase tracking-widest">
               {labelDelete} {group.items.length > 1 ? `· ${group.items.length}` : ''}
             </span>
           </div>
@@ -113,7 +113,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
         <div className="border-b border-slate-100">
           <div className="px-3 pt-2.5 pb-1 flex items-center gap-1.5">
             <Paintbrush size={11} className="text-sky-500 shrink-0" />
-            <span className="text-[10px] font-black text-sky-600 uppercase tracking-widest">
+            <span className="text-[11px] font-black text-sky-600 uppercase tracking-widest">
               Formatação {group.items.length > 1 ? `· ${group.items.length}` : ''}
             </span>
           </div>
@@ -125,10 +125,10 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
                 className="w-full text-left px-3 py-1.5 rounded-lg hover:bg-sky-50 transition-colors group focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/20"
               >
                 <p className="text-[12px] text-slate-700 line-clamp-2 group-hover:text-slate-900">{item.editorText}</p>
-                <p className="text-[10px] font-mono text-slate-400 mt-0.5 break-all">
+                <p className="text-[11px] font-mono text-slate-500 mt-0.5 break-all">
                   <span className="text-rose-400">{item.refFormat}</span> → <span className="text-emerald-600">{item.editorFormat}</span>
                 </p>
-                <span className="text-[10px] text-sky-500 flex items-center gap-0.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                <span className="text-[11px] text-sky-500 flex items-center gap-0.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                   <ArrowUpRight size={10} /> ir para parágrafo
                 </span>
               </button>
@@ -143,7 +143,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
         <div className="border-b border-slate-100">
           <div className="px-3 pt-2.5 pb-1 flex items-center gap-1.5">
             <Pencil size={11} className="text-amber-500 shrink-0" />
-            <span className="text-[10px] font-black text-amber-600 uppercase tracking-widest">Modificado</span>
+            <span className="text-[11px] font-black text-amber-600 uppercase tracking-widest">Modificado</span>
           </div>
           <button
             onClick={() => item.editorIndex !== undefined && onGoToItem(item.editorIndex)}
@@ -154,7 +154,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
               ? <CharDiff parts={item.charDiff} />
               : <p className="text-[12px] text-slate-700">{item.editorText}</p>
             }
-            <span className="text-[10px] text-amber-500 flex items-center gap-0.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+            <span className="text-[11px] text-amber-500 flex items-center gap-0.5 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
               <ArrowUpRight size={10} /> ir para parágrafo
             </span>
           </button>
@@ -175,7 +175,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
             <GitCompare size={16} className="text-primary shrink-0" />
             <div className="min-w-0">
               <h3 className="font-black text-slate-900 text-sm leading-tight">Comparação</h3>
-              <p className="text-[10px] font-semibold text-slate-400 truncate max-w-[280px] flex items-center gap-1" title={fileName}>
+              <p className="text-[11px] font-semibold text-slate-500 truncate max-w-[280px] flex items-center gap-1" title={fileName}>
                 {fileName}
                 {isUpdating && <Loader2 size={9} className="animate-spin shrink-0" />}
               </p>
@@ -214,7 +214,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
             </span>
             <button
               onClick={() => setShowEqual(v => !v)}
-              className="ml-auto flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-700 transition-colors"
+              className="ml-auto flex items-center gap-1 text-[11px] text-slate-500 hover:text-slate-700 transition-colors"
             >
               {showEqual ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
               {showEqual ? 'Ocultar iguais' : 'Ver iguais'}
@@ -226,12 +226,12 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
       {/* Body */}
       <div className="flex-1 overflow-hidden bg-slate-50/40">
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-400">
+          <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-500">
             <Loader2 size={24} className="animate-spin" />
             <p className="text-sm font-semibold">A comparar documentos...</p>
           </div>
         ) : groups.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-400 px-8 text-center">
+          <div className="flex flex-col items-center justify-center h-full gap-2 text-slate-500 px-8 text-center">
             <GitCompare size={28} />
             <p className="text-sm font-semibold text-slate-600">{formatOnly ? 'Sem diferenças visíveis' : 'Sem diferenças'}</p>
             <p className="text-xs">{formatOnly

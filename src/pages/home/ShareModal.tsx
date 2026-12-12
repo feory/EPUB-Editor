@@ -97,7 +97,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({ ebook, onClose }) => {
                                     />
                                 </div>
                             ) : (
-                                <button onClick={() => setSearchOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all" title="Pesquisar">
+                                <button onClick={() => setSearchOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all" title="Pesquisar">
                                     <Search size={16} />
                                 </button>
                             )

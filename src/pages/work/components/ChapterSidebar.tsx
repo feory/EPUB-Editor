@@ -89,7 +89,7 @@ const ChapterItem = React.memo<ChapterItemProps>(({
             {chapter.level === 'break' && <EyeOff size={13} className="shrink-0 mt-0.5 text-slate-400" aria-label="Escondido do Índice" />}
         </button>
         {!readOnly && !confirmingDelete && (
-            <span className="absolute left-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover/item:opacity-100 text-slate-300 cursor-grab active:cursor-grabbing transition-all" title="Arrastar para reordenar">
+            <span className="absolute left-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover/item:opacity-100 text-slate-500 cursor-grab active:cursor-grabbing transition-all" title="Arrastar para reordenar">
                 <GripVertical size={14} />
             </span>
         )}
@@ -115,14 +115,14 @@ const ChapterItem = React.memo<ChapterItemProps>(({
                 <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover/item:opacity-100 focus-within:opacity-100">
                     <button
                         onClick={(e) => { e.stopPropagation(); onToggleHidden(index); }}
-                        className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-all"
+                        className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-700 transition-all"
                         title={chapter.level === 'break' ? 'Mostrar no Índice' : 'Esconder do Índice'}
                     >
                         {chapter.level === 'break' ? <Eye size={14} /> : <EyeOff size={14} />}
                     </button>
                     <OverflowMenu
                         iconSize={14}
-                        buttonClassName="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-all"
+                        buttonClassName="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500 hover:text-slate-700 transition-all"
                         items={[
                             { icon: <Edit2 size={14} />, label: 'Editar título', onClick: () => onRequestEdit(index, editValue(chapter)) },
                             ...(moveUp !== null ? [{ icon: <ArrowUp size={14} />, label: 'Mover para cima', onClick: () => onMove(index, moveUp) }] : []),
@@ -238,7 +238,7 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                 <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">
                     Estrutura
                 </h3>
-                <span className="text-[10px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
+                <span className="text-[11px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
                     {chapters.length} Capítulos
                 </span>
                 <button onClick={onToggleSidebar} title="Ocultar Estrutura" aria-label="Ocultar Estrutura" className="-mr-2 p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100 transition-all">

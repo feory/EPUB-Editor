@@ -46,7 +46,7 @@ const AltReviewList: React.FC<{ suggestions: AltSuggestion[]; disabled: boolean;
     );
 };
 
-const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-text-main transition-all';
+const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-text-main transition-all';
 
 /** O assistente da página inicial: responde a qualquer pergunta; com um .epub anexado (📎) faz a Importação InDesign a pedido. */
 export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (file: File) => void; onClose: () => void }> = ({ importing, onImport, onClose }) => {

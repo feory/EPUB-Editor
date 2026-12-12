@@ -42,6 +42,10 @@ typography:
     fontSize: "0.75rem"
     fontWeight: 700
     letterSpacing: "0.05em"
+  micro:
+    fontFamily: "Inter, system-ui, -apple-system, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 400
   small:
     fontFamily: "Inter, system-ui, -apple-system, sans-serif"
     fontSize: "0.75rem"
@@ -155,6 +159,9 @@ Uma só família, sem contraste tipográfico no cromado; a hierarquia faz-se por
 - **Control** (600, 14px): botões e separadores.
 - **Label** (700, 12px, maiúsculas, espaçado): rótulos de campo e de secção.
 - **Small** (400, 12px): itens de menu, metadados, contadores.
+- **Micro** (11px): etiquetas e metadados muito densos. É o mínimo; nada abaixo.
+
+Texto informativo e botões só de ícone usam `slate-500` ou mais escuro (4,5:1). `slate-400` fica para ícones que acompanham um rótulo.
 
 As fontes do editor (Crimson Text, Lora, EB Garamond, Source Serif 4) são do livro e nunca do cromado.
 

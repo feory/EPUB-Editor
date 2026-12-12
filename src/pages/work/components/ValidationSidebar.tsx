@@ -43,7 +43,7 @@ const ValidationSidebarComponent: React.FC<ValidationSidebarProps> = ({
           </div>
           <div>
             <h3 className="font-black text-slate-900 leading-tight">Validação</h3>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
               {totalIssues === 0 ? 'Tudo em ordem' : `${totalIssues} ${totalIssues === 1 ? 'Problema' : 'Problemas'}`}
             </p>
           </div>

@@ -19,7 +19,7 @@ const StatisticsModalComponent: React.FC<StatisticsModalProps> = ({ stats, onClo
             <span className="relative group inline-flex items-center gap-1">
                 Páginas Est.
                 <Info size={12} className="text-text-muted group-hover:text-slate-700 transition-colors" />
-                <span className="absolute left-full bottom-full mb-1 ml-1 w-48 p-2 rounded-lg bg-slate-700 text-white text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
+                <span className="absolute left-full bottom-full mb-1 ml-1 w-48 p-2 rounded-lg bg-slate-700 text-white text-[11px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
                     Estimativa baseada em 250 palavras por página
                 </span>
             </span>

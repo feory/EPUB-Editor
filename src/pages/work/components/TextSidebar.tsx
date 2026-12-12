@@ -27,7 +27,7 @@ interface TextSidebarProps {
 const ICONS: Record<string, React.ReactNode> = {
     bold: <Bold size={15} />, italic: <Italic size={15} />, underline: <Underline size={15} />, strikethrough: <Strikethrough size={15} />,
     superscript: <Superscript size={15} />, subscript: <Subscript size={15} />,
-    'small-caps': <span className="text-[11px] font-semibold">Sc</span>, 'small-text': <span className="text-[10px] font-semibold">a</span>, uppercase: <span className="text-[11px] font-semibold">AA</span>,
+    'small-caps': <span className="text-[11px] font-semibold">Sc</span>, 'small-text': <span className="text-[11px] font-semibold">a</span>, uppercase: <span className="text-[11px] font-semibold">AA</span>,
 };
 
 // Os controlos de formato e aspeto: servem a seleção do texto (escrevem no editor) e o editor de um estilo (escrevem num rascunho).
@@ -99,7 +99,7 @@ const PanelHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
         <div className="flex items-center gap-1">{children}</div>
     </div>
 );
-const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
+const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-all';
 
 // Editar um estilo de caracteres: os mesmos controlos, sobre um rascunho lido das declarações do estilo. As declarações que os
 // controlos não representam (`rest`) mantêm-se ao guardar.

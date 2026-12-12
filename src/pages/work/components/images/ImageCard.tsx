@@ -127,7 +127,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
                     </div>
                     <button
                         onClick={() => onStartRename(image.id)}
-                        className="opacity-0 group-hover/name:opacity-100 focus-visible:opacity-100 p-1 hover:bg-slate-100 text-slate-400 hover:text-primary rounded transition-all"
+                        className="opacity-0 group-hover/name:opacity-100 focus-visible:opacity-100 p-1 hover:bg-slate-100 text-slate-500 hover:text-primary rounded transition-all"
                         title="Renomear"
                     >
                         <Edit2 size={12} />
@@ -136,7 +136,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
             )}
 
             {image.dimensions && (
-                <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                <div className="text-[11px] text-slate-500 flex items-center justify-between">
                     <span>{image.dimensions.width} × {image.dimensions.height}</span>
                     <span>{formatFileSize(image.size)}</span>
                 </div>

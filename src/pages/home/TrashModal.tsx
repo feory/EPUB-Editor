@@ -106,7 +106,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                             ) : (
                                 <button
                                     onClick={() => setConfirmDeleteAll(true)}
-                                    className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-400 hover:text-rose-600 transition-all shrink-0"
+                                    className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-all shrink-0"
                                     title="Eliminar tudo"
                                 >
                                     <Trash2 size={16} />
@@ -128,7 +128,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                                     />
                                 </div>
                             ) : (
-                                <button onClick={() => setSearchOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all shrink-0" title="Pesquisar">
+                                <button onClick={() => setSearchOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all shrink-0" title="Pesquisar">
                                     <Search size={16} />
                                 </button>
                             )

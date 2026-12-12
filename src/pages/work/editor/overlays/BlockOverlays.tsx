@@ -81,7 +81,7 @@ export function BlockOverlays({
                         style={{ position: 'fixed', top: plusMenu.top - 10, left: plusMenu.left, transform: 'translate(-50%, -100%)', zIndex: 111 }}
                         className="w-64 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Inserir bloco</div>
+                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Inserir bloco</div>
                         <div className="grid grid-cols-2 gap-0.5">
                             {([
                                 ['p', 'Parágrafo', Pilcrow], ['h1', 'Título 1', Heading1], ['h2', 'Título 2', Heading2], ['h3', 'Título 3', Heading3],
@@ -149,7 +149,7 @@ export function BlockOverlays({
                         style={{ position: 'fixed', top: styleMenu.top, left: styleMenu.left, zIndex: 1401 }}
                         className="w-72 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Estilos</div>
+                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estilos</div>
                         <div className="grid grid-cols-2 gap-0.5">
                             {[...(styleMenu.kind === 'para' ? MORE_STYLES_PARA : MORE_STYLES_HEAD), ...customParaStyles].map(([format, label]) => (
                                 <button
@@ -216,7 +216,7 @@ export function BlockOverlays({
                     type="button" title="Opções do bloco"
                     onMouseDown={(ev) => ev.preventDefault()} onClick={(ev) => openElementMenu(ev.currentTarget.getBoundingClientRect())}
                     style={{ position: 'fixed', top: menuBtn.top, left: menuBtn.left, zIndex: 100 }}
-                    className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                     <MoreVertical size={14} />
                 </button>
@@ -292,7 +292,7 @@ export function BlockOverlays({
                         style={{ position: 'fixed', top: gridMenu.top, left: gridMenu.left, transform: `translate(-50%, ${gridMenu.up ? '-100%' : '0'})`, zIndex: 111 }}
                         className="w-44 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Adicionar à grelha</div>
+                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Adicionar à grelha</div>
                         {([['col', 'Coluna', Columns2], ['text', 'Texto', Type], ['image', 'Imagem', ImageIcon], ['row', 'Linha', Rows2], ['box', 'Caixa', Square]] as const).map(([kind, label, Icon]) => (
                             <button
                                 key={kind} type="button"

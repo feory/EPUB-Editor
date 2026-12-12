@@ -64,7 +64,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                         <button
                             onClick={actions.add}
                             title="Novo capítulo"
-                            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-all"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-all"
                         >
                             <Plus size={18} />
                         </button>
@@ -96,7 +96,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                                 value={chapter.level}
                                 onChange={e => actions.changeLevel(index, e.target.value as Chapter['level'])}
                                 title="Nível"
-                                className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-400 bg-transparent border border-transparent hover:border-slate-200 rounded-lg px-1 h-6 w-[72px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300"
+                                className="shrink-0 text-[11px] font-bold uppercase tracking-wide text-slate-500 bg-transparent border border-transparent hover:border-slate-200 rounded-lg px-1 h-6 w-[72px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300"
                             >
                                 {LEVEL_OPTIONS.map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                             </select>
@@ -144,21 +144,21 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                                     <button
                                         onClick={() => startEdit(index, chapter.title)}
                                         title="Editar título"
-                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-200 hover:text-slate-700 transition-all"
+                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 transition-all"
                                     >
                                         <Edit2 size={13} />
                                     </button>
                                     <button
                                         onClick={() => actions.duplicate(index)}
                                         title="Duplicar capítulo"
-                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-200 hover:text-slate-700 transition-all"
+                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 transition-all"
                                     >
                                         <Copy size={13} />
                                     </button>
                                     <button
                                         onClick={() => setConfirmDelete(index)}
                                         title="Eliminar capítulo"
-                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-200 hover:text-rose-600 transition-all"
+                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-rose-600 transition-all"
                                     >
                                         <Trash2 size={13} />
                                     </button>
@@ -173,7 +173,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                             className={`h-8 rounded-xl ${dragIndex !== null && overIndex === chapters.length ? 'border-t-2 border-slate-500' : ''}`}
                         />
                     )}
-                    {chapters.length === 0 && <p className="p-6 text-center text-sm text-slate-400">Sem capítulos.</p>}
+                    {chapters.length === 0 && <p className="p-6 text-center text-sm text-slate-500">Sem capítulos.</p>}
                 </div>
             </div>
         </div>
