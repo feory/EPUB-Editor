@@ -1,27 +1,36 @@
 import { classEffects } from '../../../../utils/css-rule';
-import { reviewStyles } from '../../../../services/page-list/style-audit';
+import { diffKey, reviewStyles } from '../../../../services/page-list/style-audit';
 import type { AiTool } from './aiTool';
+import type { StyleGroup } from '../cards';
 
 const EXAMPLES = 8; // por tipo de diferença
+const MAX_EMPHASIS = 30;
 
 /** "O estilo dos parágrafos bate com o PDF?": a indentação, o negrito/itálico, o centrado, a letra pequena e o espaço acima do livro contra os do PDF de impressão. Só lê. */
 export const checkStylesTool: AiTool = {
     name: 'check_styles',
-    async run(_input, { workspace, suggest }) {
+    async run(_input, { workspace, card }) {
         const pdf = await workspace.pdfStyles();
         if (!pdf) return { content: 'Não há PDF de impressão carregado para este livro (ou não foi possível lê-lo): sem ele não se sabe como o livro impresso está formatado. Carrega-o no painel do PDF.', is_error: true };
-        const { diffs, checked, seen } = reviewStyles(workspace.parts().join(''), pdf, undefined, classEffects(workspace.css()));
+        const { diffs, checked, seen } = reviewStyles(workspace.parts().join(''), pdf, undefined, classEffects(workspace.css()), undefined, workspace.ignoredDiffs());
+        const enfase = (await workspace.fidelityAudit())?.emphasis ?? [];
         const grupos: Record<string, { add: string[]; remove: string[]; exemplos: { capitulo: string; pagina: number; texto: string }[]; total: number }> = {};
         for (const d of diffs) {
             const g = (grupos[`${d.kind}: ${d.why}`] ??= { add: d.add, remove: d.remove, exemplos: [], total: 0 });
             g.total++;
             if (g.exemplos.length < EXAMPLES) g.exemplos.push({ capitulo: d.chapter, pagina: d.page, texto: d.text });
         }
-        if (diffs.length) suggest({ label: 'Corrigir estilos pelo PDF', prompt: 'Corrige os estilos pelo PDF', edits: true, direct: 'fix_styles' });
+        const groups = new Map<string, StyleGroup>();
+        for (const d of diffs) {
+            const g = groups.get(d.why) ?? groups.set(d.why, { why: d.why, add: d.add, remove: d.remove, cases: [] }).get(d.why)!;
+            g.cases.push({ key: diffKey(d), page: d.page, text: d.text });
+        }
+        if (diffs.length) card({ kind: 'styles', groups: [...groups.values()] });
         return { content: JSON.stringify({
             resumo: { paragrafosVistos: seen, encontradosNoPdf: checked, comDiferencas: diffs.length },
             diferencas: grupos,
-            nota: 'só se reveem os parágrafos soltos que o PDF confirma; caixas, listas, tabelas, citações, legendas, notas e o Índice ficam de fora. Corrige com preview_rules + operations [{ "type": "fix_styles" }].',
+            enfaseNoTexto: { total: enfase.length, exemplos: enfase.slice(0, MAX_EMPHASIS).map((e) => ({ pagina: e.page, texto: e.text.slice(0, 60), falta: `${e.kind} no ${e.missingIn === 'livro' ? 'livro' : 'PDF'}` })) },
+            nota: '"enfaseNoTexto" é o negrito/itálico dentro do texto, em qualquer bloco (caixas, listas, tabelas, notas…): não há operação que o corrija, é à mão. As "diferencas" só reveem os parágrafos soltos que o PDF confirma. Corrige com preview_rules + operations [{ "type": "fix_styles" }].',
         }) };
     },
 };

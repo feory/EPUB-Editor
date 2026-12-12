@@ -48,10 +48,10 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
     }, [searchExpanded, searchQuery, onSearchClose]);
 
     return (
-    <div className="px-6 min-h-[48px] flex items-center border-b border-border bg-white">
+    <div className="px-6 min-h-[48px] flex items-center border-b border-border bg-surface">
         <div className="flex items-center justify-end gap-2 w-full">
             {!searchExpanded && (
-                <span className="mr-auto text-xs font-bold uppercase text-slate-600">
+                <span className="mr-auto text-xs font-bold text-text-muted">
                     {imagesCount} {imagesCount === 1 ? 'imagem' : 'imagens'}
                 </span>
             )}
@@ -105,7 +105,7 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
             <div className="relative" ref={filterMenuRef}>
                 <button
                     onClick={() => onToggleDropdown('filter')}
-                    className={`w-full flex items-center justify-between gap-2 min-w-[110px] h-8 px-2.5 rounded-lg text-xs font-mono uppercase font-bold transition-all ${
+                    className={`w-full flex items-center justify-between gap-2 min-w-[110px] h-8 px-2.5 rounded-lg text-xs font-bold transition-all ${
                         activeDropdown === 'filter'
                             ? 'bg-slate-200 text-slate-700 shadow-sm'
                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'

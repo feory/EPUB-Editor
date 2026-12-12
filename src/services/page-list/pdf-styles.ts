@@ -7,6 +7,7 @@ import { normalize } from './pdf-text';
 const KEY_LEN = 120;     // chars normalizados guardados por linha (chega para juntar linhas seguidas num parágrafo)
 const MIN_LINES = 8;     // linhas de corpo para confiar nas margens de uma página
 const MIN_GAPS = 5;
+const SAME_X = 2;        // pt: dois x0 são a mesma margem
 const MAX_LEADING = 40;  // pt: acima disto o salto vertical é quebra de coluna/secção, não entrelinha
 
 /** `normalize` que também desfaz as ligaturas do PDF (ﬁ → fi): sem isso uma linha com "ﬁ" nunca casa com o texto do livro. */
@@ -78,13 +79,21 @@ export function pdfStyles(pages: PdfPageText[]): PdfStyles {
     const globalLeft = leftMargin(lines.flat().filter(isBody).map((l) => Math.round(l.x0))) ?? 0;
     const globalRight = mode(lines.flat().filter(isBody).map((l) => Math.round(l.x1))) ?? 0;
     const globalGap = median(lines.flatMap(gaps));
+    const ownLeft = lines.map((page) => {
+        const text = page.filter(isBody);
+        return text.length >= MIN_LINES ? leftMargin(text.map((l) => Math.round(l.x0))) : undefined;
+    });
+    // A margem habitual das páginas pares e das ímpares (espelhadas): numa página de parágrafos de uma linha quase todas começam no recuo, e a
+    // margem "da página" saía o recuo (o check_styles mandava tirar o p-indent). Basta UMA linha encostada à habitual para ser essa a margem.
+    const usual = [0, 1].map((parity) => mode(ownLeft.filter((x, i): x is number => i % 2 === parity && x !== undefined)));
 
     // Páginas com poucas linhas (aberturas, figuras) herdam as margens da página de mesma paridade anterior: o livro tem páginas pares/ímpares espelhadas.
     const out: StylePage[] = [];
     lines.forEach((page, i) => {
         const text = page.filter(isBody);
         const g = gaps(page);
-        const left = text.length >= MIN_LINES ? leftMargin(text.map((l) => Math.round(l.x0))) : undefined;
+        const habitual = usual[i % 2];
+        const left = ownLeft[i] !== undefined && habitual !== undefined && ownLeft[i]! > habitual + SAME_X && page.some((l) => Math.abs(l.x0 - habitual) <= SAME_X) ? habitual : ownLeft[i];
         const right = text.length >= MIN_LINES ? mode(text.map((l) => Math.round(l.x1))) : undefined;
         out.push({
             left: left ?? out[i - 2]?.left ?? globalLeft,

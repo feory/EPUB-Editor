@@ -94,7 +94,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const [req, setReq] = useState<{ busy: boolean | string; error: string }>({ busy: false, error: '' });
     const [onlyDoubts, setOnlyDoubts] = useState(false);
     // Lista compacta: cada estilo numa linha (nome + destino); ▸ abre os pormenores dessa linha.
-    const [compact, setCompact] = useState(false);
+    const [compact, setCompact] = useState(true);
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
     const toggleExpanded = (id: string) => setExpanded(prev => {
         const next = new Set(prev);

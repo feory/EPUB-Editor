@@ -13,6 +13,8 @@ import { MARK } from '../ephemeral';
  * com o skin, cada overlay limita-se a este espaço.
  */
 const GAP = 8;
+const BUTTONS_HEIGHT = 32; // botões de 28px + 4px de folga
+
 function chromeBounds(editor: TinyMCEEditor): { minTop: number; maxBottom: number } {
     const container = editor.getContainer() as HTMLElement | null;
     const header = container?.querySelector('.tox-editor-header') as HTMLElement | null;
@@ -80,7 +82,7 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
         if (!iframe) return null;
         const ir = iframe.getBoundingClientRect(); const r = block.getBoundingClientRect();
         const { minTop, maxBottom } = chromeBounds(editor);
-        const top = Math.max(ir.top + r.top, minTop);
+        const top = Math.max(ir.top + r.top, minTop + BUTTONS_HEIGHT); // os botões ficam por cima da caixa
         // fora da área visível do editor → esconder sem desmontar (preserva o texto escrito)
         const visible = !visibleCheck || (r.bottom > 0 && r.top < ir.height && top >= 0 && top < window.innerHeight);
         return { top, left: ir.left + r.left, width: r.width, height: r.height, maxHeight: Math.max(maxBottom - top, 120), visible };
@@ -153,7 +155,8 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
 
     const replaceOpensAbove = !!box && box.maxHeight - 44 < REPLACE_PANEL_HEIGHT;
     const element = html !== null && box && (
-        <div style={{ position: 'fixed', top: box.top, left: box.left, width: Math.max(box.width, 420), zIndex: 200, visibility: box.visible ? 'visible' : 'hidden' }}>
+        // z 45: acima dos painéis laterais (40), abaixo do assistente (50); a largura encolhe com ele aberto (index.css)
+        <div data-html-edit style={{ position: 'fixed', top: box.top, left: box.left, width: Math.max(box.width, 420), zIndex: 45, visibility: box.visible ? 'visible' : 'hidden', '--html-left': `${box.left}px` } as React.CSSProperties}>
             <div className="relative">
                 <textarea
                     ref={textareaRef}
@@ -165,9 +168,9 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
                         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) confirmSave();
                     }}
                     style={{ height: Math.min(Math.max(box.height + 40, 120), 600, box.maxHeight) }}
-                    className="w-full font-mono text-sm leading-relaxed p-3 pr-24 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 outline-none shadow-xl resize-y"
+                    className="w-full font-mono text-sm leading-relaxed p-3 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 outline-none shadow-xl resize-y"
                 />
-                <div className="absolute top-2 right-2 flex gap-1">
+                <div className="absolute bottom-full right-0 mb-1 flex gap-1">
                     <button title="Substituir" onMouseDown={(e) => e.preventDefault()} onClick={openReplace} className={`flex items-center justify-center w-7 h-7 rounded-md border shadow-sm ${replaceOpen ? 'bg-slate-700 text-white border-slate-700' : 'bg-slate-100 border-slate-300 text-slate-700 hover:bg-slate-200'}`}>
                         <Replace size={15} />
                     </button>
@@ -179,7 +182,7 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
                     </button>
                 </div>
                 {replaceOpen && (
-                    <div className={`absolute right-2 z-10 w-64 p-2.5 rounded-lg border border-slate-300 bg-white shadow-xl flex flex-col gap-1.5 ${replaceOpensAbove ? 'bottom-full mb-2' : 'top-11'}`}>
+                    <div className={`absolute right-2 z-10 w-64 p-2.5 rounded-lg border border-slate-300 bg-white shadow-xl flex flex-col gap-1.5 ${replaceOpensAbove ? 'bottom-full mb-10' : 'top-2'}`}>
                         <div className="flex gap-1">
                             {([['document', 'Documento'], ['chapter', chapterLabel]] as const).map(([scope, label]) => (
                                 <button

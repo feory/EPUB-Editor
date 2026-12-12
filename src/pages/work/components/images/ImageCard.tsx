@@ -39,9 +39,9 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
     return (
     <div
         data-image-id={image.id}
-        className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all group"
+        className="bg-surface rounded-xl border border-border overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all group"
     >
-        <div className="aspect-square bg-slate-100 relative overflow-hidden group/thumb">
+        <div className="aspect-square bg-slate-50 border-b border-border relative overflow-hidden group/thumb">
             {image.loading && (
                 <div className="absolute inset-0 flex items-center justify-center">
                     <Loader2 size={24} className="animate-spin text-primary" />

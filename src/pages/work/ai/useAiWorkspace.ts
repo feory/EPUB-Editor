@@ -8,6 +8,7 @@ import { useLive } from '../../../hooks/useLive';
 import type { useEbookWork } from '../useEbookWork';
 import type { AiWorkspace } from './aiWorkspace';
 import type { AiCssSide } from './aiPlan';
+import { loadIgnored } from './ignoredDiffs';
 import { shareInflight, memoBySignature } from './shareInflight';
 import type { ValidationKind } from '../../../utils/validation-digest';
 import { locateBlocks } from './aiSelection';
@@ -16,6 +17,8 @@ import { auditPageList, pageLinesFromPages } from '../../../services/page-list/a
 import type { PrintPdf } from '../../../services/page-list/print-pdf';
 import { printPdfs } from '../printPdfs';
 import { auditText } from '../../../services/page-list/text-audit';
+import { classEffects } from '../../../utils/css-rule';
+import { auditFidelity } from '../../../services/page-list/fidelity-audit';
 
 type Work = ReturnType<typeof useEbookWork>;
 
@@ -47,6 +50,7 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
             title: () => live.current.work.ebook?.title ?? '',
             parts: () => live.current.work.getBookParts(),
             css: () => live.current.css.get(),
+            ignoredDiffs: () => loadIgnored(live.current.isbn ?? ''),
             language: () => live.current.work.language,
             readOnly: () => live.current.work.readOnly,
             apply: (plan, request, summary) => live.current.work.handleApplyAiPlan(plan, request, live.current.css, summary),
@@ -75,6 +79,7 @@ export function useAiWorkspace({ isbn, work, css }: { isbn: string | undefined; 
             pageLines: () => withPrintPdf(live.current, async (pdf, html) => pageLinesFromPages(await pdf.pages(), html)),
             pdfStyles: () => withPrintPdf(live.current, (pdf) => pdf.styles()),
             textAudit: () => withPrintPdf(live.current, async (pdf, html) => auditText(await pdf.pages(), html)),
+            fidelityAudit: () => withPrintPdf(live.current, async (pdf, html) => auditFidelity(await pdf.pages(), html, classEffects(live.current.css.get()))),
             compressImages: async (opts) => {
                 const { isbn, work } = live.current;
                 if (!isbn || work.readOnly) return null;

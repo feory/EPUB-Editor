@@ -26,7 +26,7 @@ export const BatchActionsBar: React.FC<BatchActionsBarProps> = ({
     onCancelDeleteSelected,
     onClearSelection,
 }) => (
-    <div className="p-3 bg-slate-100 border-b border-slate-200 flex items-center justify-between">
+    <div className="px-6 py-2 bg-slate-50 border-b border-border flex items-center justify-between">
         <span className="text-sm font-bold text-slate-700">
             {selectedCount}/{totalCount}
         </span>

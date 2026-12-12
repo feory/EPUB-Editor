@@ -8,11 +8,31 @@ import { isColumnPlaceholder } from './containers';
 import { isBreakClass } from './chapter-filler';
 import { INDENT_CONTROLLED_CLASSES, SPECIAL_INDENT_CLASSES, TITLE_LIKE_CLASSES, ALINEA_PROTECTED_CLASSES, NO_DROP_CAP_CLASSES } from './editor-classes';
 
-// Ocorrências de uma substring literal (split/join, não RegExp — sem escaping de caracteres
-// especiais). Partilhado pelas várias contagens/substituições do find/replace do editor
-// (useBlockOverlays.ts, useEbookWork.ts) para não repetir a fórmula em cada sítio.
-export const countOccurrences = (haystack: string, needle: string): number =>
-    needle ? haystack.split(needle).length - 1 : 0;
+// Procurar/substituir: texto literal, mas as tags de abertura comparam-se pelo que dizem e não por como se escrevem. A caixa de HTML mostra
+// `style="text-indent: 1.18em;"` e o livro pode ter `style="text-indent:1.18em"` (ou os atributos noutra ordem): literal dava "sem ocorrências".
+const START_TAG = /<[a-z][\w-]*(?:\s+[^\s"'<>/=]+(?:\s*=\s*"[^"]*")?)*\s*\/?>/gi;
+const canonicalTag = (tag: string) => {
+    const attrs = Array.from(tag.matchAll(/\s([^\s"'<>/=]+)(?:\s*=\s*"([^"]*)")?/g), ([, name, value = '']) =>
+        `${name.toLowerCase()}=${name.toLowerCase() === 'style' ? value.split(';').map((d) => d.replace(/\s*:\s*/, ':').trim()).filter(Boolean).join(';') : value}`);
+    return `${/^<([\w-]+)/.exec(tag)![1].toLowerCase()} ${attrs.sort().join(' ')}`;
+};
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Substitui todas as ocorrências de `find` e diz quantas eram. */
+export function replaceOccurrences(haystack: string, find: string, replaceWith: string): { html: string; count: number } {
+    if (!find) return { html: haystack, count: 0 };
+    const wanted = (find.match(START_TAG) ?? []).map(canonicalTag);
+    // o texto entre as tags é literal; cada tag aceita qualquer escrita da mesma tag e confirma-se depois
+    const pattern = find.split(START_TAG).map(escapeRegExp).reduce((acc, literal, i) => `${acc}(<${wanted[i - 1].split(' ')[0]}(?=[\\s/>])[^<>]*>)${literal}`);
+    let count = 0;
+    const html = haystack.replace(new RegExp(pattern, 'g'), (match: string, ...groups: unknown[]) => {
+        if (wanted.some((tag, i) => canonicalTag(groups[i] as string) !== tag)) return match;
+        count++;
+        return replaceWith;
+    });
+    return { html, count };
+}
+export const countOccurrences = (haystack: string, needle: string): number => replaceOccurrences(haystack, needle, '').count;
 
 const EMPTY_HEADING_PATTERN = /<h[1-6][^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/h[1-6]>/gi;
 const DUPLICATE_HEADING_PATTERN = /<(h[12])[^>]*>([^<]+)<\/\1>\s*<\1[^>]*>\2<\/\1>/gi;

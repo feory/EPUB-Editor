@@ -62,8 +62,9 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
 
     // Estilos e figuras contra o PDF
     const pdf = await workspace.pdfStyles();
+    const fidelity = await workspace.fidelityAudit();
     if (pdf) {
-        const { diffs, checked, seen } = reviewStyles(html, pdf, undefined, classEffects(workspace.css()));
+        const { diffs, checked, seen } = reviewStyles(html, pdf, undefined, classEffects(workspace.css()), undefined, workspace.ignoredDiffs());
         counts.estilos = diffs.length;
         const lines = [`${checked} de ${seen} parágrafos soltos encontrados no PDF e comparados (caixas, listas, tabelas, citações, legendas, notas e Índice não se comparam).`];
         for (const [kind, ds] of groupBy(diffs, (d) => d.kind)) {
@@ -71,6 +72,11 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
             for (const d of ds) lines.push(`- [${chapterOf(d.chapter)} · PDF p. ${d.page}] ${quote(d.text)}\n    ${change(d.add, d.remove)} (${d.why})`);
         }
         if (!diffs.length) lines.push('Sem diferenças.');
+        if (fidelity?.emphasis.length) {
+            counts.estilos += fidelity.emphasis.length;
+            lines.push('', `Negrito/itálico dentro do texto, em qualquer bloco (${fidelity.emphasis.length}; corrige-se à mão)`);
+            for (const e of fidelity.emphasis) lines.push(`- [PDF p. ${e.page}] ${quote(e.text)}: falta ${e.kind} no ${e.missingIn === 'livro' ? 'livro' : 'PDF (o livro tem-no a mais; a confirmar)'}`);
+        }
         add('ESTILOS (comparados com o PDF)', lines);
 
         const fig = reviewFigures(html, pdf);
@@ -78,13 +84,32 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
         const figLines = [`${fig.checked} de ${fig.seen} figuras com legenda encontradas no PDF e comparadas (as sem legenda não se comparam).`];
         for (const d of fig.diffs) figLines.push(`- [${chapterOf(d.chapter)} · PDF p. ${d.page}] ${quote(d.caption)}\n    ${d.kind === 'posicao' ? `fora do sítio${d.after ? `: no PDF fica depois de ${quote(d.after)}` : ''}` : 'imagem e legenda trocadas'} (${d.why})${d.fixable ? '' : ' — não se corrige sozinha'}`);
         if (!fig.diffs.length) figLines.push('Sem diferenças.');
+        if (fidelity?.missingImages.length) {
+            counts.figuras += fidelity.missingImages.length;
+            figLines.push('', `Imagens do PDF sem imagem no livro (${fidelity.missingImages.length}; a confirmar)`);
+            for (const m of fidelity.missingImages) figLines.push(`- [PDF p. ${m.page}] depois de ${quote(m.after)}`);
+        }
         add('FIGURAS (comparadas com o PDF)', figLines);
     } else { skipped.push('estilos e figuras'); add('ESTILOS E FIGURAS (comparados com o PDF)', [NO_PDF]); }
+
+    // Texto contra o PDF. O que só o livro tem lista-se mas não conta: tem falsos positivos.
+    const text = await workspace.textAudit();
+    if (text) {
+        counts.textoPdf = text.missing.length + text.missingCells.length + text.moved.length;
+        const lines = [`${text.pdfLines} linhas do PDF comparadas (diagramas que o livro tem como imagem, Índice e ficha técnica não se comparam).`];
+        const block = (title: string, items: string[]) => { if (items.length) lines.push('', `${title} (${items.length})`, ...items); };
+        block('Linhas do PDF que faltam no livro', text.missing.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}`));
+        block('Células de tabelas e colunas que faltam no livro', text.missingCells.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}`));
+        block('Trechos noutra ordem que a do PDF', text.moved.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)} (${m.lines} linhas)`));
+        block('Só no livro, a confirmar (não contam como falha)', text.extra.map((e) => `- [${chapterOf(e.chapter)}] ${quote(e.text.slice(0, 100))}`));
+        if (lines.length === 1) lines.push('Sem diferenças.');
+        add('TEXTO (comparado com o PDF)', lines);
+    } else { skipped.push('texto contra o PDF'); add('TEXTO (comparado com o PDF)', [NO_PDF]); }
 
     // Erros do PDF no texto, em qualquer capítulo: hífen partido ("instabili- dade") e, no Índice Remissivo, palavras coladas. Só o HTML: não precisa do PDF.
     const suspects = textSuspects(html);
     if (suspects.length) {
-        counts.textoPdf = suspects.length;
+        counts.textoPdf += suspects.length;
         add('TEXTO (erros do PDF por rever)', suspects.map((s) => `- [${chapterOf(s.chapter)} · ${s.kind === 'hifen-partido' ? 'hífen partido' : 'palavras coladas'}] ${quote(s.context)}\n    rever ${quote(s.text)}`));
     }
 

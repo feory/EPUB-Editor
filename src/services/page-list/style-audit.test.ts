@@ -137,3 +137,11 @@ test('corrigir duas vezes dá o mesmo: a 2.ª passagem já não encontra nada', 
     expect(once.diffs.length).toBeGreaterThan(2);
     expect(reviewStyles(once.html, pdf).diffs).toEqual([]);
 });
+
+test('margem: numa página de parágrafos de uma linha, o recuo não passa a ser a margem', () => {
+    const page = (xs: number[]) => ({ vpH: 800, items: xs.map((x, i) => ({ str: `linha de corpo numero ${i} da pagina`, transform: [12, 0, 0, 12, x, 700 - i * 14], width: 200 })) });
+    const normal = page([62, 62, 62, 62, 76, 62, 62, 62, 62]);
+    const short = page([76, 62, 76, 76, 76, 76, 76, 76, 62]);
+    const outra = page([90, 90, 90, 90, 90, 90, 90, 90, 90]); // sem nenhuma linha na margem habitual: fica a sua
+    expect(pdfStyles([normal, normal, short, normal, normal, normal, outra]).pages.map((p) => p.left)).toEqual([62, 62, 62, 62, 62, 62, 90]);
+});

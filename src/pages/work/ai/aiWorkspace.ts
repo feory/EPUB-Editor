@@ -12,6 +12,7 @@ import type { RuleBlock, SelectedBlocks } from './aiSelection';
 import type { PageListAudit } from '../../../services/page-list/audit';
 import type { PageLines } from '../../../services/page-list/alignment';
 import type { TextAudit } from '../../../services/page-list/text-audit';
+import type { FidelityAudit } from '../../../services/page-list/fidelity-audit';
 import type { PdfStyles } from '../../../services/page-list/pdf-styles';
 
 export interface AiWorkspace {
@@ -20,6 +21,8 @@ export interface AiWorkspace {
     /** As partes do livro (1:1 com os capítulos) e o CSS, como estão agora. */
     parts(): string[];
     css(): string;
+    /** Os casos de estilo que o utilizador mandou ignorar neste livro (diffKey). */
+    ignoredDiffs(): ReadonlySet<string>;
     language(): string;
     readOnly(): boolean;
     /** Aplica um plano (HTML + CSS juntos, ou nada) e diz o que aconteceu; rejeita se não conseguiu gravar a versão anterior. */
@@ -45,6 +48,8 @@ export interface AiWorkspace {
     pdfStyles(): Promise<PdfStyles | null>;
     /** Compara o texto do livro com o do PDF de impressão (o que falta de cada lado); null sem PDF. */
     textAudit(): Promise<TextAudit | null>;
+    /** O negrito/itálico dentro do texto e as imagens do PDF que o livro não tem (ver auditFidelity); null sem PDF. */
+    fidelityAudit(): Promise<FidelityAudit | null>;
     /** Comprime as imagens do livro no servidor (reduz a largura e recodifica; sem volta atrás); null se não foi possível (modo leitura, ou falhou). */
     compressImages(opts: { maxWidth?: number; quality?: number }): Promise<{ total: number; compressed: number; before: number; after: number; maxWidth: number; quality: number } | null>;
     /** Onde estão os blocos selecionados no editor, nas partes do livro; null se já não se encontram. */

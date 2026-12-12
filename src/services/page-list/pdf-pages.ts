@@ -17,6 +17,7 @@ export interface PdfImageBox { x0: number; y0: number; x1: number; y1: number }
 export interface PdfPageText { vpH: number; items: { str: string; transform: number[]; width?: number; font?: { bold: boolean; italic: boolean } }[]; images?: PdfImageBox[] }
 
 const MIN_IMAGE = 40;       // pt: abaixo disto é filete, ícone ou ornamento, não figura
+const SKEW = 0.1;           // inclinação (c/a da matriz do texto) a partir da qual uma fonte redonda conta como itálico
 const MAX_PAGE_SHARE = 0.9; // fração da página: acima disto é fundo/capa
 
 /** As caixas das imagens de uma lista de operadores do pdfjs (segue save/restore/transform para ter a matriz de cada pintura). `ops` = o `OPS` do pdfjs. */
@@ -43,7 +44,7 @@ export function imageBoxes(fnArray: ArrayLike<number>, argsArray: ArrayLike<unkn
 
 /** Negrito/itálico a partir do nome da fonte do PDF ("Foo-BoldItalic", "Foo Semibold Oblique"…). */
 export function fontStyleOf(name: string): { bold: boolean; italic: boolean } {
-    return { bold: /bold|black|heavy|semibold|demi/i.test(name), italic: /italic|oblique/i.test(name) };
+    return { bold: /bold|black|heavy|semibold|demi/i.test(name), italic: /italic|oblique/i.test(name) || /It(MT)?$/.test(name) }; // "…SansPro-It", "…-BoldIt"
 }
 
 export async function readPdfPages(data: ArrayBuffer): Promise<PdfPageText[]> {
@@ -71,7 +72,9 @@ export async function readPdfPages(data: ArrayBuffer): Promise<PdfPageText[]> {
                 font = fontStyleOf(real ?? '');
                 byFont.set(t.fontName, font);
             }
-            return { str: t.str, transform: t.transform, width: t.width, font };
+            // itálico simulado pela gráfica: fonte redonda inclinada pela matriz
+            const skewed = t.transform[2] / (Math.abs(t.transform[0]) || 1) > SKEW;
+            return { str: t.str, transform: t.transform, width: t.width, font: skewed ? { ...font, italic: true } : font };
         });
         pages.push({ vpH, items, images });
     }

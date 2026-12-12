@@ -3,11 +3,11 @@ import type { AiTool } from './aiTool';
 const MAX_PAGES = 25;     // páginas do PDF listadas
 const PER_PAGE = 3;       // linhas por página
 const EXCERPT = 100;
+const MAX_LISTED = 20;    // células, trechos fora de ordem e blocos só no livro listados
 
 /**
- * "O livro tem o texto do impresso?": as linhas do PDF que faltam no livro, por página (ver auditText). Só lê.
- * De propósito não mostra o que auditText também calcula e dava sobretudo falsos positivos: os blocos só no livro, as páginas de colunas/tabelas
- * (não comparadas) e o provável texto de figuras (diagramas que o livro tem como imagem).
+ * "O livro tem o texto do impresso?": o que falta no livro (linhas e células), o que está noutra ordem e o que só o livro tem (ver auditText).
+ * Só lê. O provável texto de figuras (diagramas que o livro tem como imagem) não se mostra: era ruído.
  */
 export const checkTextTool: AiTool = {
     name: 'check_text',
@@ -17,10 +17,13 @@ export const checkTextTool: AiTool = {
         const porPagina = new Map<number, string[]>();
         for (const m of audit.missing) (porPagina.get(m.page) ?? porPagina.set(m.page, []).get(m.page)!).push(m.text.slice(0, EXCERPT));
         return { content: JSON.stringify({
-            resumo: { linhasDoPdf: audit.pdfLines, linhasQueFaltamNoLivro: audit.missing.length },
+            resumo: { linhasDoPdf: audit.pdfLines, linhasQueFaltamNoLivro: audit.missing.length, celulasQueFaltam: audit.missingCells.length, trechosForaDeOrdem: audit.moved.length, blocosSoNoLivro: audit.extra.length },
+            celulasQueFaltam: audit.missingCells.slice(0, MAX_LISTED).map((c) => ({ paginaPdf: c.page, texto: c.text.slice(0, EXCERPT) })),
+            foraDeOrdem: audit.moved.slice(0, MAX_LISTED).map((m) => ({ paginaPdf: m.page, linhas: m.lines, comeca: m.text.slice(0, EXCERPT) })),
+            soNoLivroAConfirmar: audit.extra.slice(0, MAX_LISTED).map((e) => ({ capitulo: e.chapter, texto: e.text.slice(0, EXCERPT) })),
             faltaNoLivro: [...porPagina].slice(0, MAX_PAGES).map(([paginaPdf, linhas]) => ({ paginaPdf, linhas: linhas.length, exemplos: linhas.slice(0, PER_PAGE) })),
             paginasComFaltas: porPagina.size,
-            nota: 'sem operação que corrija: o texto repõe-se à mão. Só se compara o texto de corpo: páginas com colunas ou tabelas, texto de diagramas (imagens no livro), Índice, ficha técnica e cabeçalhos correntes não entram. Notas de rodapé podem dar falsos positivos. No máximo 200 achados.',
+            nota: 'sem operação que corrija: o texto repõe-se à mão. Texto de diagramas (imagens no livro), Índice, ficha técnica e cabeçalhos correntes não entram. Nas páginas com colunas ou tabelas só se vê se cada pedaço existe no livro (não a ordem). O que está só no livro e as notas de rodapé podem ser falsos positivos. No máximo 200 achados por tipo.',
         }) };
     },
 };

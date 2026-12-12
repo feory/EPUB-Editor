@@ -25,7 +25,7 @@ export type BookOp =
     | { type: 'inline_style_to_class'; style: Record<string, string>; cls: string; scope?: string[] }
     | { type: 'typography'; fixes?: TypographyFix[] }
     | { type: 'fix_page_list'; pages?: PageLines[] } // `pages` não é do modelo: a ferramenta preenche-o a partir do PDF
-    | { type: 'fix_styles'; kinds?: StyleKind[]; pdf?: PdfStyles; css?: string } // idem `pdf`; `css` = o CSS do livro (o que cada classe faz: classEffects)
+    | { type: 'fix_styles'; kinds?: StyleKind[]; only?: string[]; ignored?: string[]; pdf?: PdfStyles; css?: string } // idem `pdf`; `css` = o CSS do livro (o que cada classe faz: classEffects)
     | { type: 'fix_figures'; pdf?: PdfStyles }
     | { type: 'keep_figures_together' };
 
@@ -155,12 +155,13 @@ export const OPS: { [K in BookOp['type']]: OpDef<K> } = {
         validate: (op, at) => {
             const errors: string[] = [];
             if (op.kinds !== undefined && (!Array.isArray(op.kinds) || !op.kinds.length || !op.kinds.every((k) => (STYLE_KINDS as readonly string[]).includes(k)))) errors.push(`${at}: "kinds" tem de ser uma lista de ${STYLE_KINDS.join('/')}`);
+            if (op.only !== undefined && (!Array.isArray(op.only) || !op.only.length || !op.only.every((w) => typeof w === 'string'))) errors.push(`${at}: "only" tem de ser uma lista de grupos`);
             if (!validPdf(op.pdf)) errors.push(NO_PDF(at));
             if (op.css !== undefined && (typeof op.css !== 'string' || op.css.length > 1_000_000)) errors.push(`${at}: "css" inválido`);
             return errors;
         },
         run: (book, op) => {
-            const { html, diffs } = reviewStyles(book.html, op.pdf!, op.kinds, classEffects(op.css ?? ''));
+            const { html, diffs } = reviewStyles(book.html, op.pdf!, op.kinds, classEffects(op.css ?? ''), op.only && new Set(op.only), new Set(op.ignored));
             if (!diffs.length) return { summary: 'O estilo dos parágrafos já bate com o PDF (nos que se encontraram nele)' };
             const NAMES: Record<StyleKind, string> = { indent: 'indentação', emphasis: 'negrito/itálico', center: 'centrado', small: 'letra pequena', spacing: 'espaço acima' };
             const what = STYLE_KINDS.map((k) => [k, diffs.filter((d) => d.kind === k).length] as const).filter(([, n]) => n).map(([k, n]) => `${NAMES[k]} ${n}`).join(', ');

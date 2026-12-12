@@ -10,6 +10,7 @@ import { ImageLightbox } from './images/ImageLightbox';
 import { ImageCropModal } from './images/ImageCropModal';
 import { PanelResizeHandle } from './PanelResizeHandle';
 import { AltReview } from './AltReview';
+import { useEditorFrame } from '../hooks/useEditorFrame';
 import { useAltReview } from '../ai/useAltReview';
 import type { AiWorkspace } from '../ai/aiWorkspace';
 
@@ -54,6 +55,7 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
     }, [altAsk]);
     const { cancel: cancelAlt } = alt;
     useEffect(() => cancelAlt, [cancelAlt]); // fechar a galeria pára a geração: os textos seguintes perdiam-se
+    const frame = useEditorFrame(); // mesma moldura dos outros painéis
     const gallery = useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate, onGoToImage, refreshKey });
 
     const [isDragging, setIsDragging] = useState(false);
@@ -77,8 +79,8 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
     return (
         <>
             <aside
-                style={{ width }}
-                className="fixed right-4 top-[calc(var(--wp-header-h,57px)_+_32px)] bottom-8 bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.05)] border border-border rounded-2xl overflow-hidden flex flex-col z-40 animate-in slide-in-from-right duration-300"
+                style={{ width, ...frame }}
+                className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40"
                 onDragEnter={handleDragEnter}
                 onDragOver={gallery.handleDragOver}
                 onDragLeave={handleDragLeave}
@@ -86,23 +88,27 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
             >
                 <PanelResizeHandle width={width} onResize={onResize} />
                 <div className="px-6 py-4 min-h-[64px] border-b border-border flex items-center justify-between bg-slate-50/50">
-                    <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Galeria</h3>                    <button
+                    <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Galeria</h3>
+                    <button
                         onClick={onClose}
-                        className="flex items-center justify-center w-8 h-8 shrink-0 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all"
+                        aria-label="Fechar"
+                        className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all"
                     >
-                        <X size={18} />
+                        <X size={16} />
                     </button>
                 </div>
 
-                <div role="tablist" className="flex gap-1 px-4 py-2 border-b border-border">
-                    {([['images', 'Imagens'], ['alt', 'Texto alternativo']] as const).map(([id, label]) => (
-                        <button key={id} role="tab" aria-selected={tab === id} onClick={() => onTabChange(id)}
-                            className={`px-3 h-8 rounded-lg text-xs font-bold ${tab === id ? 'bg-slate-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>
-                    ))}
+                <div className="px-4 py-2 border-b border-border">
+                    <div role="tablist" className="flex rounded-lg border border-border p-0.5 bg-slate-50">
+                        {([['images', 'Imagens'], ['alt', 'Texto alternativo']] as const).map(([id, label]) => (
+                            <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onTabChange(id)}
+                                className={`flex-1 px-2 py-1.5 rounded-md text-xs font-bold transition-colors ${tab === id ? 'bg-white shadow-sm text-slate-800' : 'text-text-muted hover:text-slate-700'}`}>{label}</button>
+                        ))}
+                    </div>
                 </div>
 
                 {tab === 'alt' ? (
-                    <div className="flex-1 min-h-0 overflow-y-auto p-5"><AltReview isbn={isbn} alt={alt} readOnly={readOnly} /></div>
+                    <div className="flex-1 min-h-0 flex flex-col"><AltReview isbn={isbn} alt={alt} readOnly={readOnly} /></div>
                 ) : (
                     <>
                 <ImageToolbar

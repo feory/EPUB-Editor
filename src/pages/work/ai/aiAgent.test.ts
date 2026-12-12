@@ -268,3 +268,9 @@ test('ferramentas só de leitura pedidas juntas correm em simultâneo; as outras
     // resultados na ordem pedida
     expect((r.messages.at(-2)!.content as Block[]).map((b) => b.tool_use_id)).toEqual(['0', '1', '2']);
 });
+
+test('resposta que manda para o texto alternativo traz o botão de atalho; as outras não', async () => {
+    const run = (reply: string) => runAgent({ messages: user, send: script(text(reply)).send, workspace: ws(book) });
+    expect((await run('Na Galeria → separador Texto alternativo, carrega em Gerar.')).suggestions).toMatchObject([{ label: 'Gerar texto alternativo', go: 'gerar_alt' }]);
+    expect((await run('Está tudo pronto.')).suggestions).toEqual([]);
+});

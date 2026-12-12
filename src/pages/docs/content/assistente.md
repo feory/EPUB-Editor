@@ -239,7 +239,7 @@ O texto alternativo é uma frase curta que descreve a imagem para quem não a co
 1. Abre a **Galeria** (ícone na barra à direita do editor) e escolhe o separador **Texto alternativo**.
 2. Vês todas as imagens do livro, com o texto atual (ou «sem texto»).
 3. Podes escrever tu o texto, marcar a imagem como **Decorativa** (não precisa de descrição) ou carregar em **Gerar** para a IA sugerir um texto.
-4. Para as imagens todas de uma vez: **Gerar com IA as N sem texto**. A app pede confirmação e diz quantas imagens vão ser enviadas.
+4. Para as imagens todas de uma vez: **Gerar com IA**. A app pede confirmação e diz quantas imagens vão ser enviadas.
 5. Nada fica gravado até carregares em **Guardar**.
 
 > **Privacidade:** para descrever uma imagem, ela e o texto à volta são enviados ao fornecedor de IA configurado. Por isso a app pede a tua confirmação antes de gerar em lote; o botão **Gerar** de uma imagem envia logo essa imagem.

@@ -127,14 +127,14 @@ export function createConversation({ workspace, chat, stored, save }: {
     }
 
     /** Corre a ferramenta no editor e mostra o cartão, sem o modelo (botões do painel). O modelo vê o pedido e o cartão em texto no histórico. */
-    async function direct(ask: string, tool: DirectTool): Promise<boolean> {
+    async function direct(ask: string, tool: DirectTool, only?: string[]): Promise<boolean> {
         if (state.busy) return false;
         const mine = epoch;
         request = ask;
         say('user', ask);
         set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true, step: stepLabel(tool) });
         try {
-            const r = await runDirect(tool, workspace);
+            const r = await runDirect(tool, workspace, only);
             if (mine !== epoch) return true;
             history = compactHistory([...history, { role: 'user', content: ask }, { role: 'assistant', content: r.note }]);
             set({ lines: [...state.lines, { role: 'assistant', text: r.text, ...(r.card && { card: r.card }) }], suggestions: r.suggestions, proposal: r.proposal, report: r.report ?? state.report });
