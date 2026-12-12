@@ -534,6 +534,8 @@ export function WorkPage() {
   };
 
   const toolsMenuProps: ToolsMenuProps = {
+    onOpenComments: () => panels.toggle('comments'),
+    unresolvedComments: comments.unresolvedCount,
     isLoading: work.isLoading,
     onFetchHistory: work.fetchHistory,
     onFileSelect: handleFileUpload,
@@ -677,7 +679,7 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
-            {!isFocusMode && <StylesRail active={sidebars.activePanel} readOnly={work.readOnly} unresolvedComments={comments.unresolvedCount} onToggle={(panel) => {
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} readOnly={work.readOnly} onToggle={(panel) => {
               if (panel === 'box') setBlockTab((t) => ({ tab: 'caixa', n: (t?.n ?? 0) + 1 })); // abre no separador Caixa (fora de uma caixa mostra o bloco)
               if (panel === 'imageGallery') setGalleryTab('images');
               panels.toggle(panel);

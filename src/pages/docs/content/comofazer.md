@@ -188,7 +188,7 @@ Para desfazer uma ligação, usa **Remover ligação** no mesmo painel.
 2. Na barra pequena que aparece, carrega no botão **Comentar**.
 3. Escreve o comentário e carrega em **Comentar**.
 
-Para ver todos os comentários, abre os **Comentários** (ícone na barra à direita do editor). Os colegas podem responder, e tu podes apagar os teus.
+Para ver todos os comentários, abre **Ajustes** → **Comentários** (na barra à direita do editor). Os colegas podem responder, e tu podes apagar os teus.
 
 ## 29. Voltar a uma versão anterior do livro
 

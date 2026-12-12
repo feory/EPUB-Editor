@@ -21,7 +21,7 @@ export const APP_PLACES = {
   toc: place(['Índices', 'Editor do Índice'], { bare: true }),
   css: place(['Ajustes', 'Editor CSS'], { bare: true }),
   fonts: place(['Ajustes', 'Fontes']),
-  comments: place(['barra lateral', 'Comentários']),
+  comments: place(['Ajustes', 'Comentários']),
   compare: place(['Ficheiro', 'Comparação']),
   history: place(['Ficheiro', 'Histórico']),
   shortcuts: place(['Ajuda', 'Atalhos de Teclado'], { inReadOnly: true }),

@@ -69,7 +69,7 @@ As imagens do livro importado são enviadas e guardadas automaticamente; imagens
 
 Ao abrir um livro tens, de cima para baixo e da esquerda para a direita:
 
-- **Barra à direita do editor**: **Galeria**, estilos, **Comentários**, **Ficheiro**, **Índices**, **Ajustes**, **Validações**, **Descarregar EPUB** e **Guardar**.
+- **Barra à direita do editor**: **Galeria**, estilos, **Ficheiro**, **Índices**, **Ajustes**, **Validações**, **Descarregar EPUB** e **Guardar**.
 - **Estrutura** (à esquerda): a lista dos capítulos. Pode ser escondida.
 - **O texto** (ao centro), com uma barra de formatação por cima.
 - **Painéis laterais** (à direita), que abrem consoante o que estás a fazer: bloco, texto, comentários, galeria, validação, IA…
@@ -193,7 +193,7 @@ Para os leitores poderem saltar «para a página 57» como no livro em papel. A 
 
 ## 10. Comentários, histórico e comparação
 
-- **Comentários**: seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
+- **Comentários** (**Ajustes → Comentários**): seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
 - **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados.
 - **Comparação**: compara o livro atual com um **ficheiro** que carregues ou com uma **versão do histórico**. Mostra o que foi acrescentado, removido ou modificado, e assinala quando só a formatação mudou. Clicar numa diferença leva ao parágrafo.
 - **PDF de Impressão**: se importaste a partir de um PDF, podes consultá-lo ao lado do texto e saltar para a página correspondente.
