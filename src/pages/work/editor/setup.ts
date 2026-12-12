@@ -27,7 +27,7 @@ import type { SelectedBlocks } from '../ai/aiSelection';
  * uma entrada aqui + `toggles={{ nome: { on, toggle } }}` no WorkEditor. O WorkEditor despacha `togglechange` quando um `on` muda.
  */
 export const TOGGLE_BUTTONS = {
-    pdfview: { icon: 'document-properties', tooltip: 'Ver PDF' },
+    pdfview: { icon: 'ps-pdf', tooltip: 'Ver PDF' },
     // Modo livre: o PDF e o editor deixam de se acompanhar (scroll de um não move o outro).
     freemode: { icon: 'lock', iconOn: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)' },
     focusmode: { icon: 'fullscreen', tooltip: 'Modo Foco' },

@@ -64,7 +64,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
           <div 
             key={n.id} 
             className={`pointer-events-auto min-w-[320px] p-4 rounded-xl shadow-2xl flex items-center gap-3 bg-surface transition-all duration-300 ${
-              n.isClosing ? 'animate-slide-out' : 'animate-slide-down'
+              n.isClosing ? 'animate-slide-out' : 'animate-slide-up'
             }`}
           >
             <div className="shrink-0 text-slate-500">
