@@ -3,6 +3,7 @@ import { Type, Save } from 'lucide-react';
 import { EDITOR_FONTS, EDITOR_FONT_SIZES } from '../utils/editorFonts';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface FontModalProps {
     value: string;
@@ -16,6 +17,7 @@ const PREVIEW = 'Aa Bb Cc — O voo do flamingo ao amanhecer. 0123456789';
 
 const FontModalComponent: React.FC<FontModalProps> = ({ value, onChange, sizeValue, onChangeSize, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     // Rascunho local — só aplica ao editor após confirmação
     const [draft, setDraft] = useState(value);
     const [draftSize, setDraftSize] = useState(sizeValue);
@@ -28,7 +30,7 @@ const FontModalComponent: React.FC<FontModalProps> = ({ value, onChange, sizeVal
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-lg h-[80vh] overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-lg h-[80vh] overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <Type size={20} className="text-slate-500" />

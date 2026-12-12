@@ -59,7 +59,7 @@ export const InProgressTable: React.FC<InProgressTableProps> = ({
                             </td>
                             <td className="px-6 py-4"><code className="bg-slate-100 px-2 py-1 rounded text-xs font-mono">{ebook.ebook_isbn}</code></td>
                             <td className="px-6 py-4">
-                                <span className="font-semibold text-text-muted group-hover:text-text-main transition-colors">{ebook.title}</span>
+                                <button type="button" className="text-left font-semibold text-text-muted group-hover:text-text-main transition-colors">{ebook.title}</button>
                                 {ownerLabel?.(ebook) && <span className="ml-2 px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-medium text-text-muted">{ownerLabel(ebook)}</span>}
                             </td>
                             <td className="px-6 py-4 text-text-muted">{ebook.author}</td>

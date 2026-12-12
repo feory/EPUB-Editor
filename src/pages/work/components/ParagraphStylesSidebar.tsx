@@ -55,7 +55,7 @@ const NewStyleForm: React.FC<{
     };
     return (
         <form onSubmit={submit} className="flex flex-col gap-2 p-3 rounded-lg border border-border bg-slate-50">
-            <input autoFocus placeholder="Nome (ex.: Epígrafe)" value={draft.name}
+            <input aria-label="Nome do estilo" autoFocus placeholder="Nome (ex.: Epígrafe)" value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value, error: '' })}
                 className="px-2 py-1.5 rounded-md border border-border bg-white text-sm" />
             <TextFields value={draft.props} onChange={(patch) => setDraft({ ...draft, props: { ...draft.props, ...patch }, error: '' })} />

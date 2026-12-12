@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ImageOff, Loader2, Sparkles, X } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { imageSrc } from '../../../utils/book-image';
 import { isDirty, isPending, type useAltReview } from '../ai/useAltReview';
+import { useDialog } from '../../../hooks/useDialog';
 
 type Alt = ReturnType<typeof useAltReview>;
 
@@ -13,13 +14,8 @@ const MAX_ALT = 125; // acima disto os leitores de ecrã começam a cansar: só 
 /** A imagem em grande (clicar fora, Esc ou × fecham). */
 const Zoom: React.FC<{ src: string; onClose: () => void }> = ({ src, onClose }) => {
     useBodyScrollLock();
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [onClose]);
-    return createPortal(
-        <div className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-8" onClick={onClose}>
+    const dialogRef = useDialog(onClose);    return createPortal(
+        <div ref={dialogRef} aria-label="Imagem ampliada" className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-8" onClick={onClose}>
             <button onClick={onClose} aria-label="Fechar" className="absolute top-4 right-4 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white"><X size={24} /></button>
             <img src={src} alt="" onClick={(e) => e.stopPropagation()} className="max-w-full max-h-full object-contain rounded-lg shadow-2xl" />
         </div>, document.body);

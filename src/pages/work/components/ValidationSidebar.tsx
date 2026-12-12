@@ -48,7 +48,7 @@ const ValidationSidebarComponent: React.FC<ValidationSidebarProps> = ({
             </p>
           </div>
         </div>
-        <button
+        <button aria-label="Fechar" title="Fechar"
           onClick={onClose}
           className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"
         >

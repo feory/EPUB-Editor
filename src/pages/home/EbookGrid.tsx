@@ -56,7 +56,9 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                         </div>
                         {/* Info */}
                         <div className="flex flex-col flex-1 px-3 pt-2 pb-1 gap-0.5">
-                            <p className="font-semibold text-base text-text-muted group-hover:text-text-main transition-colors truncate leading-tight">{ebook.title}</p>
+                            {isInProgress && onNavigate
+                                ? <button type="button" onClick={() => onNavigate(ebook.ebook_isbn)} className="text-left font-semibold text-base text-text-muted group-hover:text-text-main transition-colors truncate leading-tight">{ebook.title}</button>
+                                : <p className="font-semibold text-base text-text-muted group-hover:text-text-main transition-colors truncate leading-tight">{ebook.title}</p>}
                             <p className="text-xs text-text-muted truncate">{ebook.author}</p>
                             {ownerLabel?.(ebook) && <p className="text-[11px] text-text-muted truncate" title={ownerLabel(ebook)!}>{ownerLabel(ebook)}</p>}
                         </div>

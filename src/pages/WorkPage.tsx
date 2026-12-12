@@ -69,6 +69,7 @@ import { sanitizeImageFilename } from '../utils/format';
 import { getStoredFont, storeFont, getStoredFontSize, storeFontSize } from './work/utils/editorFonts';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { imageTag } from '../utils/book-image';
+import { useDialog } from '../hooks/useDialog';
 
 const HistoryModal = lazy(() => import('./work/modals/HistoryModal').then(m => ({ default: m.HistoryModal })));
 const CompareModal = lazy(() => import('./work/modals/CompareModal').then(m => ({ default: m.CompareModal })));
@@ -173,6 +174,8 @@ export function WorkPage() {
   const [selectedGrammarIndex, setSelectedGrammarIndex] = useState<number | null>(null);
   const [freedDismissed, setFreedDismissed] = useState(false);
   useBodyScrollLock(grammarChoiceOpen || (work.presence.freed && !freedDismissed));
+  const freedDialogRef = useDialog(() => setFreedDismissed(true));
+  const grammarDialogRef = useDialog(() => setGrammarChoiceOpen(false));
 
   const sidebars = useWorkPageSidebars();
 
@@ -955,7 +958,7 @@ export function WorkPage() {
       {grammarChoiceOpen && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setGrammarChoiceOpen(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
+          <div ref={grammarDialogRef} className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
             <h3 className="text-lg font-bold text-slate-700">Revisão Gramatical</h3>
             <p className="text-sm text-text-muted">Existe uma revisão anterior. O que pretende fazer?</p>
             <div className="flex gap-3">
@@ -979,7 +982,7 @@ export function WorkPage() {
       {work.presence.freed && !freedDismissed && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setFreedDismissed(true)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
+          <div ref={freedDialogRef} className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
             <h3 className="text-lg font-bold text-slate-700">Edição libertada</h3>
             <p className="text-sm text-text-muted">O outro utilizador saiu do projeto. Quer atualizar a página para passar a editar? As alterações dele serão carregadas.</p>
             <div className="flex gap-3">

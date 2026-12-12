@@ -46,6 +46,15 @@ body {
   box-sizing: border-box;
 }
 
+/* Anel de foco do teclado em ardósia, no lugar do azul do browser. Em `base`: os utilitários
+   (`outline-none`, anéis dos campos) continuam a mandar. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #64748b;
+    outline-offset: 2px;
+  }
+}
+
 /* Texto selecionado em toda a aplicação (campos, assistente, ajuda, dicas…): o realce do sistema (no macOS depende da cor de destaque, e em «grafite» é cinzento escuro) escondia o texto, sobretudo nos campos e sobre fundos escuros. Cinza claro com texto escuro lê-se sempre. O texto do editor (TinyMCE) vive noutro documento e não é afetado. */
 ::selection {
   background: #e2e8f0;

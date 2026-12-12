@@ -5,6 +5,7 @@ import { formatFileSize } from '../../../utils/format';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { isAiVersionLabel } from '../../../../shared/ai-contract.js';
+import { useDialog } from '../../../hooks/useDialog';
 
 type HistoryTab = 'history' | 'epub';
 
@@ -20,6 +21,7 @@ interface HistoryModalProps {
 
 const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, onClose, onLoad, onSetLabel, onDownloadEpub, formatTimestamp }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [activeTab, setActiveTab] = useState<HistoryTab>('history');
     // Default: só o grupo mais recente (índice 0) aberto; restantes fechados. `overrides` guarda
     // apenas o que o utilizador alterou à mão (deriva o default do índice → sobrevive ao load async).
@@ -64,7 +66,7 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col h-[80vh]" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col h-[80vh]" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <History size={20} className="text-slate-500" />
@@ -152,7 +154,7 @@ const HistoryModalComponent: React.FC<HistoryModalProps> = ({ files, epubFiles, 
                                             </div>
                                             {editing?.filename === file.filename && (
                                                 <form className="flex items-center gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); saveLabel(); }}>
-                                                    <input autoFocus value={editing.value} maxLength={80} placeholder="Nome (ex.: Antes da revisão)"
+                                                    <input aria-label="Nome da versão" autoFocus value={editing.value} maxLength={80} placeholder="Nome (ex.: Antes da revisão)"
                                                         onChange={(e) => setEditing({ ...editing, value: e.target.value })}
                                                         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(null); } }}
                                                         className="flex-1 px-2.5 py-1.5 rounded-lg border border-border bg-white text-sm" />

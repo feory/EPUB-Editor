@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
-export function PasswordInput({ value, onChange, required = false, placeholder = '••••••••••••' }: {
-    value: string; onChange: (v: string) => void; required?: boolean; placeholder?: string;
+export function PasswordInput({ id, value, onChange, required = false, placeholder = '••••••••••••' }: {
+    id?: string; value: string; onChange: (v: string) => void; required?: boolean; placeholder?: string;
 }) {
     const [show, setShow] = useState(false);
     return (
         <div className="relative">
             <input
+                id={id}
                 type={show ? 'text' : 'password'}
                 required={required}
                 minLength={required ? 12 : undefined}

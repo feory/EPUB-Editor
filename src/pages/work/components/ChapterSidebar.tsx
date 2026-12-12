@@ -1,11 +1,12 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { OverflowMenu } from '../../../components/OverflowMenu';
-import { PanelLeftClose, PanelLeftOpen, Edit2, GripVertical, Trash2, Check, X, Copy, Eye, EyeOff } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Edit2, GripVertical, Trash2, Check, X, Copy, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
-import { subtreeRange } from '../../../utils/toc';
+import { chapterMoveTarget, subtreeRange } from '../../../utils/toc';
 import { UNTITLED_RE, stripHidden, type ChapterLevel } from '../../../utils/chapters';
 import type { ChapterActions } from '../chapterActions';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface Chapter {
     title: string;
@@ -31,6 +32,10 @@ interface ChapterItemProps {
     dropBefore: boolean;
     confirmingDelete: boolean;
     childCount: number;
+    /** Destino de "Mover para cima/baixo"; `null` nos extremos. */
+    moveUp: number | null;
+    moveDown: number | null;
+    onMove: (from: number, to: number) => void;
     onSelectChapter: (index: number) => void;
     onRequestEdit: (index: number, currentTitle: string) => void;
     onRequestDuplicate: (index: number) => void;
@@ -51,7 +56,7 @@ const editValue = (c: Chapter) => UNTITLED_RE.test(c.title) ? '' : c.title;
 // Memoized so each item only re-renders when its own active state / title changes,
 // not on every parent re-render (keystroke). Requires stable callback props.
 const ChapterItem = React.memo<ChapterItemProps>(({
-    chapter, index, isActive, isDragging, dropBefore, confirmingDelete, childCount, onSelectChapter, onRequestEdit,
+    chapter, index, isActive, isDragging, dropBefore, confirmingDelete, childCount, moveUp, moveDown, onMove, onSelectChapter, onRequestEdit,
     onRequestDuplicate, onToggleHidden, onRequestDelete, onConfirmDelete, onCancelDelete, onDragStart, onDragOverItem, onDropItem, onDragEnd, readOnly,
 }) => (
     <div
@@ -107,7 +112,7 @@ const ChapterItem = React.memo<ChapterItemProps>(({
                     </button>
                 </div>
             ) : (
-                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover/item:opacity-100">
+                <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-0.5 opacity-0 group-hover/item:opacity-100 focus-within:opacity-100">
                     <button
                         onClick={(e) => { e.stopPropagation(); onToggleHidden(index); }}
                         className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-all"
@@ -120,6 +125,8 @@ const ChapterItem = React.memo<ChapterItemProps>(({
                         buttonClassName="p-1.5 rounded-lg hover:bg-slate-200 text-slate-400 hover:text-slate-700 transition-all"
                         items={[
                             { icon: <Edit2 size={14} />, label: 'Editar título', onClick: () => onRequestEdit(index, editValue(chapter)) },
+                            ...(moveUp !== null ? [{ icon: <ArrowUp size={14} />, label: 'Mover para cima', onClick: () => onMove(index, moveUp) }] : []),
+                            ...(moveDown !== null ? [{ icon: <ArrowDown size={14} />, label: 'Mover para baixo', onClick: () => onMove(index, moveDown) }] : []),
                             { icon: <Copy size={14} />, label: childCount > 0 ? `Duplicar (+${childCount} sub)` : 'Duplicar', onClick: () => onRequestDuplicate(index) },
                             { icon: <Trash2 size={14} />, label: childCount > 0 ? `Eliminar (+${childCount} sub)` : 'Eliminar', onClick: () => onRequestDelete(index) },
                         ]}
@@ -138,12 +145,13 @@ interface EditTitleModalProps {
 }
 
 export const EditTitleModal: React.FC<EditTitleModalProps> = ({ initialValue, onConfirm, onClose }) => {
+    const dialogRef = useDialog(onClose);
     useBodyScrollLock();
     const [value, setValue] = useState(initialValue);
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <Edit2 size={18} className="text-slate-500" />
@@ -153,11 +161,11 @@ export const EditTitleModal: React.FC<EditTitleModalProps> = ({ initialValue, on
                 </div>
 
                 <div className="p-6">
-                    <input
+                    <input aria-label="Nome do capítulo"
                         autoFocus
                         value={value}
                         onChange={e => setValue(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Enter') onConfirm(value); if (e.key === 'Escape') onClose(); }}
+                        onKeyDown={e => { if (e.key === 'Enter') onConfirm(value); if (e.key === 'Escape') { e.preventDefault(); onClose(); } }}
                         placeholder="Nome do capítulo"
                         className="w-full text-sm text-slate-700 bg-white border border-border rounded-xl px-3 h-11 focus:outline-none focus:ring-2 focus:ring-slate-300"
                     />
@@ -265,6 +273,9 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                             dropBefore={dragIndex !== null && overIndex === index && dragIndex !== index}
                             confirmingDelete={confirmDelete === index}
                             childCount={childCounts[index] ?? 0}
+                            moveUp={chapterMoveTarget(chapters.map((c) => c.level), index, 'up')}
+                            moveDown={chapterMoveTarget(chapters.map((c) => c.level), index, 'down')}
+                            onMove={actions.reorder}
                             onSelectChapter={onSelectChapter}
                             onRequestEdit={handleRequestEdit}
                             onRequestDuplicate={handleRequestDuplicate}

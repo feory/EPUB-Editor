@@ -93,7 +93,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
         <div className="p-3 space-y-2">
             {isRenaming ? (
                 <div className="flex items-center gap-1">
-                    <input
+                    <input aria-label="Novo nome da imagem"
                         type="text"
                         value={newName}
                         onChange={(e) => onNewNameChange(e.target.value)}
@@ -127,7 +127,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
                     </div>
                     <button
                         onClick={() => onStartRename(image.id)}
-                        className="opacity-0 group-hover/name:opacity-100 p-1 hover:bg-slate-100 text-slate-400 hover:text-primary rounded transition-all"
+                        className="opacity-0 group-hover/name:opacity-100 focus-visible:opacity-100 p-1 hover:bg-slate-100 text-slate-400 hover:text-primary rounded transition-all"
                         title="Renomear"
                     >
                         <Edit2 size={12} />

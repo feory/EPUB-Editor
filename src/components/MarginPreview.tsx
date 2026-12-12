@@ -204,7 +204,7 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
                       <span className="text-text-muted">Qualidade (JPEG)</span>
                       <span className="text-primary">{Math.round(imageSettings.quality * 100)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Qualidade (JPEG)" 
                       type="range" 
                       min="0.1" max="1.0" step="0.1" 
                       className="w-full accent-primary"
@@ -218,7 +218,7 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
                       <span className="text-text-muted">Largura Máxima</span>
                       <span className="text-primary">{imageSettings.maxWidth}px</span>
                     </div>
-                    <select 
+                    <select aria-label="Largura máxima" 
                       className="w-full p-2 bg-slate-50 border border-border rounded-lg text-xs font-bold"
                       value={imageSettings.maxWidth}
                       onChange={(e) => setImageSettings({...imageSettings, maxWidth: parseInt(e.target.value)})}
@@ -237,14 +237,14 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
           <div className="space-y-4 pt-4 border-t border-slate-200">
             <div className="text-xs font-bold text-text-muted uppercase tracking-widest px-1">Navegação</div>
             <div className="flex items-center justify-between bg-white p-2 rounded-xl border border-border shadow-sm">
-              <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1 || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
+              <button aria-label="Página anterior" title="Página anterior" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1 || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
                 <ChevronLeft size={20} />
               </button>
               <div className="flex items-center gap-2">
-                <input type="number" min="1" max={totalPages} value={currentPage} onChange={(e) => { const page = parseInt(e.target.value); if (page >= 1 && page <= totalPages) setCurrentPage(page); }} className="w-12 h-10 border border-border rounded-lg text-center font-bold text-text-main focus:border-primary outline-none" disabled={isLoading} />
+                <input aria-label="Página" type="number" min="1" max={totalPages} value={currentPage} onChange={(e) => { const page = parseInt(e.target.value); if (page >= 1 && page <= totalPages) setCurrentPage(page); }} className="w-12 h-10 border border-border rounded-lg text-center font-bold text-text-main focus:border-primary outline-none" disabled={isLoading} />
                 <span className="text-xs font-bold text-text-muted italic">de {totalPages}</span>
               </div>
-              <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
+              <button aria-label="Página seguinte" title="Página seguinte" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
                 <ChevronRight size={20} />
               </button>
             </div>

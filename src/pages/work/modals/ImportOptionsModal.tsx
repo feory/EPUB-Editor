@@ -14,6 +14,7 @@ import { ebooksApi } from '../../../api/ebooks-api';
 import { idmlStyleRequest } from '../../../../shared/idml-styles-contract.js';
 import { aiErrorMessage } from '../ai/aiError';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface ImportOptionsModalProps {
     file: File;
@@ -70,6 +71,7 @@ const CHAR_OPTIONS: { value: CharStyleTarget; label: string }[] = [
 
 const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, fileName, isbn, onConfirm, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [options, setOptions] = useState<ImportOptions>({
         indentAllParagraphs: false,
         topOnBoldParagraphs: false,
@@ -173,7 +175,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className={`relative bg-surface rounded-2xl shadow-2xl w-full ${isEpub ? 'max-w-md' : 'max-w-6xl'} max-h-[95vh] overflow-y-auto animate-in fade-in zoom-in duration-200`} onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className={`relative bg-surface rounded-2xl shadow-2xl w-full ${isEpub ? 'max-w-md' : 'max-w-6xl'} max-h-[95vh] overflow-y-auto animate-in fade-in zoom-in duration-200`} onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <FileUp size={20} />
@@ -311,7 +313,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             </div>
                                             {/* Duas zonas: à direita uma coluna fixa com o destino e as opções, alinhada em todas as linhas. */}
                                             <div className="w-48 shrink-0 flex flex-col justify-center gap-1.5 pl-3 border-l border-border">
-                                                    <select
+                                                    <select aria-label={`Destino de ${s.name}`}
                                                         value={mapping[s.styleId]?.custom ? CUSTOM : mapping[s.styleId]?.target ?? 'auto'}
                                                         onChange={e => setTarget(s.styleId, e.target.value)}
                                                         className="w-full text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
@@ -356,7 +358,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             {/* Indicação para a IA: largura toda da linha, por baixo do destino. */}
                                             {hint?.id === s.styleId && (
                                                 <form className="basis-full flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void suggest(hint); }}>
-                                                    <textarea autoFocus rows={1} value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
+                                                    <textarea aria-label="Indicação para a IA" autoFocus rows={1} value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
                                                         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void suggest(hint); } }}
                                                         placeholder="Indicação para a IA (opcional), ex.: é a assinatura do autor"
                                                         className="flex-1 min-w-0 text-sm rounded-md border border-border bg-white px-2 py-1.5 resize-none" />
@@ -392,7 +394,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             {c.sample && <p className="text-xs text-text-muted truncate">{c.sample}</p>}
                                             {entry?.custom && <p className="text-xs text-emerald-700 truncate" title={entry.custom.body}>.{entry.custom.cls} {'{'} {entry.custom.body} {'}'}</p>}
                                         </div>
-                                        <select
+                                        <select aria-label={`Destino de ${c.name}`}
                                             value={entry?.custom ? CUSTOM : entry?.char ?? 'auto'}
                                             onChange={e => setCharTarget(c, e.target.value)}
                                             className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"

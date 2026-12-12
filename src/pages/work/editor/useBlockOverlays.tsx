@@ -263,9 +263,8 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
     };
 
     // Mover o bloco de topo uma posição para cima/baixo (setas na pega).
-    const moveBlock = (dir: 'up' | 'down') => {
+    const moveBlock = (dir: 'up' | 'down', block: HTMLElement | null = gripBlockRef.current) => {
         const editor = editorRef.current;
-        const block = gripBlockRef.current;
         if (!editor || !block) return;
         const top = topLevelBlock(block, editor.getBody());
         const sib = (dir === 'up' ? top.previousElementSibling : top.nextElementSibling) as HTMLElement | null;
@@ -527,6 +526,13 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             // do arrasto o repõe.
             if (!dragBlockRef.current) miniMenuRef.current?.suppress('grip', overGrip);
         };
+        // Teclado: o mesmo que as setas ▲/▼ da pega (que só se alcançam com o rato).
+        for (const [key, dir, label] of [['38', 'up', 'Mover bloco para cima'], ['40', 'down', 'Mover bloco para baixo']] as const) {
+            editor.addShortcut(`alt+shift+${key}`, label, () => {
+                if (editor.mode.isReadOnly()) return;
+                moveBlock(dir, editor.dom.getParent(editor.selection.getNode(), editor.dom.isBlock) as HTMLElement | null);
+            });
+        }
         editor.on('mousemove', (e: MouseEvent) => { lastX = e.clientX; lastY = e.clientY; updateGrip(); });
         editor.on('NodeChange', updateGrip);
         // Rato sai do editor: sem mousemove a pega ficava visível.

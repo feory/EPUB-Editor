@@ -1,6 +1,7 @@
 import React from 'react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface ShortcutsModalProps {
     onClose: () => void;
@@ -8,6 +9,7 @@ interface ShortcutsModalProps {
 
 const ShortcutsModalComponent: React.FC<ShortcutsModalProps> = ({ onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const shortcuts = [
         // native: atalhos nativos do TinyMCE (Negrito/Itálico/Sublinhado/Desfazer/Refazer) —
         // usam mesmo ⌘ em Mac. Os restantes grupos são registados via editor.addShortcut como
@@ -29,6 +31,7 @@ const ShortcutsModalComponent: React.FC<ShortcutsModalProps> = ({ onClose }) => 
             { keys: ['Ctrl', 'P'], desc: 'Parágrafo Padrão' },
             { keys: ['Ctrl', 'I'], desc: 'Parágrafo indentado' },
             { keys: ['Ctrl', 'T'], desc: 'Parágrafo de Topo (espaço extra)' },
+                { keys: ['Alt', 'Shift', '↑ ↓'], desc: 'Mover o bloco para cima ou para baixo' },
         ]},
         { group: 'Formatação de Capítulos', items: [
             { keys: ['Ctrl', '1'], desc: 'Título Principal (H1)' },
@@ -43,7 +46,7 @@ const ShortcutsModalComponent: React.FC<ShortcutsModalProps> = ({ onClose }) => 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-3xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700">
                         Atalhos de Teclado

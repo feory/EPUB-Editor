@@ -70,7 +70,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
               {n.type === 'info' && <Loader2 className="animate-spin" size={24} />}
             </div>
             <span className="flex-1 font-bold text-sm text-slate-700">{n.message}</span>
-            <button 
+            <button aria-label="Fechar" title="Fechar" 
               onClick={() => hideNotification(n.id)} 
               className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-text-muted transition-colors"
             >

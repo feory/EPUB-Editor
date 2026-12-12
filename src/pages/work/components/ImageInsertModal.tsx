@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { imageSrc } from '../../../utils/book-image';
+import { useDialog } from '../../../hooks/useDialog';
 
 // Inserir imagem (o "+", a grelha, o "/" e a barra): endereço, ficheiro novo ou uma da galeria do livro.
 // Editar uma imagem que já existe continua no diálogo do TinyMCE.
@@ -14,6 +15,7 @@ const TABS: Array<[Tab, string]> = [['upload', 'Upload'], ['galeria', 'Galeria']
 
 export const ImageInsertModal: React.FC<{ isbn: string; onInsert: (choice: ImageChoice) => Promise<void>; onClose: () => void }> = ({ isbn, onInsert, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [tab, setTab] = useState<Tab>('upload');
     const [url, setUrl] = useState('');
     const [file, setFile] = useState<File | null>(null);
@@ -36,12 +38,6 @@ export const ImageInsertModal: React.FC<{ isbn: string; onInsert: (choice: Image
         return () => document.body.classList.remove('ps-image-modal');
     }, []);
 
-    useEffect(() => {
-        const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', esc);
-        return () => document.removeEventListener('keydown', esc);
-    }, [onClose]);
-
     const choice: ImageChoice | null =
         tab === 'geral' ? (url.trim() ? { kind: 'url', src: url.trim(), alt } : null)
         : tab === 'upload' ? (file ? { kind: 'file', file, alt } : null)
@@ -57,7 +53,7 @@ export const ImageInsertModal: React.FC<{ isbn: string; onInsert: (choice: Image
     return (
         <div className="fixed inset-0 z-[1350] flex items-center justify-center p-4">{/* acima da .tox-tinymce-aux (1300): mini-menu e barras do editor ficam por trás */}
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div role="dialog" aria-label="Inserir imagem" className={`relative bg-surface rounded-2xl shadow-2xl w-full ${tab === 'galeria' ? 'max-w-4xl' : 'max-w-2xl'} overflow-hidden flex flex-col transition-[max-width]`}>
+            <div ref={dialogRef} aria-label="Inserir imagem" className={`relative bg-surface rounded-2xl shadow-2xl w-full ${tab === 'galeria' ? 'max-w-4xl' : 'max-w-2xl'} overflow-hidden flex flex-col transition-[max-width]`}>
                 <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-slate-50/50">
                     <h2 className="text-lg font-bold text-slate-700">Inserir imagem</h2>
                     <ModalCloseButton onClick={onClose} />

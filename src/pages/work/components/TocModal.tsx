@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { UNTITLED_RE, type ChapterLevel } from '../../../utils/chapters';
 import type { ChapterActions } from '../chapterActions';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface Chapter {
     title: string;
@@ -22,6 +23,7 @@ const LEVEL_OPTIONS = Object.keys(LEVEL_LABEL) as Chapter['level'][];
 
 const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [overIndex, setOverIndex] = useState<number | null>(null);
     const [editing, setEditing] = useState<{ index: number; value: string } | null>(null);
@@ -46,7 +48,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <ListTree size={18} className="text-slate-500" />
@@ -90,7 +92,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                             } ${LEVEL_INDENT[chapter.level]} ${dragIndex === index ? 'opacity-40' : 'hover:bg-slate-50'}`}
                         >
                             <GripVertical size={15} className="shrink-0 text-slate-300 cursor-grab active:cursor-grabbing" />
-                            <select
+                            <select aria-label="Nível"
                                 value={chapter.level}
                                 onChange={e => actions.changeLevel(index, e.target.value as Chapter['level'])}
                                 title="Nível"
@@ -99,11 +101,11 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                                 {LEVEL_OPTIONS.map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                             </select>
                             {editing?.index === index ? (
-                                <input
+                                <input aria-label="Título do capítulo"
                                     autoFocus
                                     value={editing.value}
                                     onChange={e => setEditing({ index, value: e.target.value })}
-                                    onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') setEditing(null); }}
+                                    onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') { e.preventDefault(); setEditing(null); } }}
                                     onBlur={commitEdit}
                                     className="flex-1 text-sm text-slate-700 bg-white border border-slate-300 rounded-lg px-2 h-8 focus:outline-none focus:ring-2 focus:ring-slate-300"
                                 />
@@ -117,7 +119,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                                 </button>
                             )}
                             {editing?.index === index ? (
-                                <button onMouseDown={(e) => e.preventDefault()} onClick={commitEdit} className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white">
+                                <button aria-label="Confirmar título" title="Confirmar título" onMouseDown={(e) => e.preventDefault()} onClick={commitEdit} className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white">
                                     <Check size={14} />
                                 </button>
                             ) : confirmDelete === index ? (

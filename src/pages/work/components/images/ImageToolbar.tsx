@@ -53,7 +53,7 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
             {searchExpanded ? (
                 <div ref={searchBoxRef} className="relative flex-1 animate-in fade-in slide-in-from-right-2 duration-200">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
+                    <input aria-label="Procurar imagem por nome"
                         ref={searchInputRef}
                         type="text"
                         placeholder="Procurar por nome..."

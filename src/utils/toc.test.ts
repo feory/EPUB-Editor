@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { subtreeRange, moveChapters, renameChapterPart, changeChapterLevel, insertChapterPart, deleteChapterPart } from './toc';
+import { chapterMoveTarget, subtreeRange, moveChapters, renameChapterPart, changeChapterLevel, insertChapterPart, deleteChapterPart } from './toc';
 import { matchChapterBoundary } from './chapters';
 
 type Level = 'h1' | 'h2' | 'h3' | 'break';
@@ -136,4 +136,16 @@ test('changeChapterLevel: âncora de capítulo entre o marcador e o heading tamb
     const out = changeChapterLevel(part, 'h2');
     expect(out.match(/<h[123]/g)).toHaveLength(1);
     expect(out).toContain('<p class="chapter-anchor" id="idx-anchor-1"></p><h2>Cap</h2>');
+});
+
+test('chapterMoveTarget: folhas trocam com o vizinho, h1 salta a subárvore, null nos extremos', () => {
+    const levels = ['break', 'h1', 'h2', 'h1', 'h2', 'h1'] as const;
+    const l = [...levels];
+    expect(chapterMoveTarget(l, 0, 'up')).toBeNull();
+    expect(chapterMoveTarget(l, 2, 'up')).toBe(1);
+    expect(chapterMoveTarget(l, 2, 'down')).toBe(5); // passa a subárvore h1 seguinte (3,4)
+    expect(chapterMoveTarget(l, 3, 'up')).toBe(1);
+    expect(chapterMoveTarget(l, 1, 'up')).toBe(0); // antes do que está antes do 1.º h1
+    expect(chapterMoveTarget(l, 1, 'down')).toBe(5);
+    expect(chapterMoveTarget(l, 5, 'down')).toBeNull();
 });

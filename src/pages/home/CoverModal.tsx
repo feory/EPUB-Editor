@@ -4,6 +4,7 @@ import { CoverCropEditor } from '../../components/CoverCropEditor';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import type { Ebook } from '../../api/ebooks-api';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useDialog } from '../../hooks/useDialog';
 
 interface CoverModalProps {
     isOpen: boolean;
@@ -23,12 +24,13 @@ export const CoverModal: React.FC<CoverModalProps> = ({
     onFileUpload, onCropSave, onCropCancel, onGenerateAutoCover, onRemoveCover,
 }) => {
     useBodyScrollLock(isOpen);
+    const dialogRef = useDialog(() => { if (!cropImageUrl) onClose(); });
     if (!isOpen) return null;
 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => !cropImageUrl && onClose()} />
-            <div className={`relative bg-surface rounded-2xl shadow-2xl w-full overflow-hidden animate-in fade-in zoom-in duration-200 max-w-xl md:max-w-2xl xl:max-w-3xl`}>
+            <div ref={dialogRef} className={`relative bg-surface rounded-2xl shadow-2xl w-full overflow-hidden animate-in fade-in zoom-in duration-200 max-w-xl md:max-w-2xl xl:max-w-3xl`}>
                 <div className="flex items-center justify-between p-6 border-b border-border">
                     <h2 className="text-xl font-bold text-slate-700">
                         {cropImageUrl ? 'Ajuste de Capa' : `Capa: ${ebook.title}`}

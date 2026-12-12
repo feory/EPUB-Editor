@@ -39,7 +39,7 @@ export const EbookCompact: React.FC<EbookCompactProps> = ({
                     >
                         <code className="bg-slate-100 px-1.5 py-0.5 rounded text-xs font-mono text-slate-400 shrink-0 hidden sm:inline-block w-36 text-center">{ebook.ebook_isbn}</code>
                         <div className="flex-1 min-w-0">
-                            <span className="font-semibold text-sm text-text-muted group-hover:text-text-main transition-colors truncate block">{ebook.title}</span>
+                            <button type="button" className="font-semibold text-sm text-text-muted group-hover:text-text-main transition-colors truncate block max-w-full text-left">{ebook.title}</button>
                             <span className="text-xs text-text-muted truncate block">{ebook.author}</span>
                         </div>
                         <div className="flex gap-1 items-center shrink-0" onClick={e => e.stopPropagation()}>

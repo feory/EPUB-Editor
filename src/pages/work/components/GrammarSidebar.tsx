@@ -88,7 +88,7 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
                     <Eraser size={18} />
                 </button>
             )}
-            <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
+            <button aria-label="Fechar" title="Fechar" onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
                 <X size={20} />
             </button>
         </div>
@@ -158,7 +158,7 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
                         <span className={`text-[10px] font-black uppercase tracking-[0.1em] px-2 py-0.5 rounded ${isSpelling ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700'}`}>
                             {isSpelling ? 'Ortografia' : 'Gramática'}
                         </span>
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                             <button
                                 onClick={(e) => { e.stopPropagation(); onResolveIssue(originalIndex); }}
                                 className="w-7 h-7 flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white rounded-full transition-colors shadow-sm"

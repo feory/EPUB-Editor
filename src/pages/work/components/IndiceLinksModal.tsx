@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { DEFAULT_SUBTITLE_STYLES } from '../../../utils/indice-links';
 import { savedSubtitleStyles, saveSubtitleStyles } from '../../../utils/indice-styles';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface Props {
     isbn: string;
@@ -21,6 +22,7 @@ function initialSelection(isbn: string, styles: Props['styles']): Set<string> {
 /** "Criação Links Índice": o utilizador diz que estilos de parágrafo são subtítulos (as entradas do Índice sem capítulo próprio ligam-se a eles). */
 export const IndiceLinksModal: React.FC<Props> = ({ isbn, styles, onConfirm, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [selected, setSelected] = useState(() => initialSelection(isbn, styles));
     const toggle = (cls: string) => setSelected((prev) => { const next = new Set(prev); if (!next.delete(cls)) next.add(cls); return next; });
     const confirm = () => {
@@ -32,7 +34,7 @@ export const IndiceLinksModal: React.FC<Props> = ({ isbn, styles, onConfirm, onC
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2"><BookMarked size={18} className="text-slate-500" />Criação Links Índice</h2>
                     <ModalCloseButton onClick={onClose} />

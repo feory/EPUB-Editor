@@ -158,7 +158,7 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
         // z 45: acima dos painéis laterais (40), abaixo do assistente (50); a largura encolhe com ele aberto (index.css)
         <div data-html-edit style={{ position: 'fixed', top: box.top, left: box.left, width: Math.max(box.width, 420), zIndex: 45, visibility: box.visible ? 'visible' : 'hidden', '--html-left': `${box.left}px` } as React.CSSProperties}>
             <div className="relative">
-                <textarea
+                <textarea aria-label="HTML do bloco"
                     ref={textareaRef}
                     defaultValue={html}
                     spellCheck={false}
@@ -197,7 +197,7 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
                                 </button>
                             ))}
                         </div>
-                        <input
+                        <input aria-label="Procurar"
                             type="text"
                             placeholder="Procurar"
                             value={findText}
@@ -212,7 +212,7 @@ export function useHtmlEdit(editorRef: React.MutableRefObject<TinyMCEEditor | nu
                                 {matchCount === null ? 'a contar…' : matchCount === 0 ? 'sem ocorrências' : `${matchCount} ocorrência${matchCount === 1 ? '' : 's'}`}
                             </div>
                         )}
-                        <input
+                        <input aria-label="Substituir por"
                             type="text"
                             placeholder="Substituir por"
                             value={replaceText}

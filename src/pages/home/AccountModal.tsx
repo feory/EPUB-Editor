@@ -7,6 +7,7 @@ import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import { PasswordInput } from '../../components/PasswordInput';
 import { passwordFormError } from './passwordForm';
+import { useDialog } from '../../hooks/useDialog';
 
 interface AccountModalProps {
     user: AuthUser;
@@ -27,6 +28,7 @@ const passwordError = (err: unknown): string => {
 /** "A minha conta": mesmo aspeto do "Edição do Utilizador" do Painel — nome, email (só leitura) e nova password. */
 export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose, onSaved }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [firstName, setFirstName] = useState(user.first_name ?? '');
     const [lastName, setLastName] = useState(user.last_name ?? '');
     const [currentPassword, setCurrentPassword] = useState('');
@@ -63,7 +65,7 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose, onSav
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <form onSubmit={submit} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
+            <form ref={dialogRef} onSubmit={submit} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
                 <div className="flex items-center justify-between p-6 border-b border-border">
                     <h2 className="text-xl font-bold text-slate-700">A minha conta</h2>
                     <ModalCloseButton onClick={onClose} />
@@ -71,19 +73,19 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose, onSav
                 <div className="p-6 flex flex-col gap-4">
                     <div className="grid grid-cols-2 gap-3">
                         <div className="flex flex-col gap-1.5 min-w-0">
-                            <label className={labelClass}>Nome</label>
-                            <input value={firstName} maxLength={60} autoFocus autoComplete="given-name"
+                            <label htmlFor="conta-nome" className={labelClass}>Nome</label>
+                            <input id="conta-nome" value={firstName} maxLength={60} autoFocus autoComplete="given-name"
                                 onChange={e => { setFirstName(e.target.value); clearError(); }} className={fieldClass} />
                         </div>
                         <div className="flex flex-col gap-1.5 min-w-0">
-                            <label className={labelClass}>Apelido</label>
-                            <input value={lastName} maxLength={60} autoComplete="family-name"
+                            <label htmlFor="conta-apelido" className={labelClass}>Apelido</label>
+                            <input id="conta-apelido" value={lastName} maxLength={60} autoComplete="family-name"
                                 onChange={e => { setLastName(e.target.value); clearError(); }} className={fieldClass} />
                         </div>
                     </div>
                     <div className="flex flex-col gap-1.5">
-                        <label className={labelClass}>Email</label>
-                        <input value={user.email} disabled readOnly className={`${fieldClass} bg-slate-50 text-text-muted`} />
+                        <label htmlFor="conta-email" className={labelClass}>Email</label>
+                        <input id="conta-email" value={user.email} disabled readOnly className={`${fieldClass} bg-slate-50 text-text-muted`} />
                     </div>
                     <div className="flex flex-col gap-1.5">
                         <label className={`${labelClass} flex items-center gap-1.5`}>
@@ -100,8 +102,8 @@ export const AccountModal: React.FC<AccountModalProps> = ({ user, onClose, onSav
                     </div>
                     {newPassword && (
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Password atual</label>
-                            <PasswordInput value={currentPassword} onChange={v => { setCurrentPassword(v); clearError(); }} placeholder="Password atual" />
+                            <label htmlFor="conta-password-atual" className={labelClass}>Password atual</label>
+                            <PasswordInput id="conta-password-atual" value={currentPassword} onChange={v => { setCurrentPassword(v); clearError(); }} placeholder="Password atual" />
                         </div>
                     )}
                     {error && <p className="text-sm text-rose-600" role="alert">{error}</p>}

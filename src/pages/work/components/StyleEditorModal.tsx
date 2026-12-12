@@ -10,6 +10,7 @@ import { foldEffect, unfoldAll } from '@codemirror/language';
 import * as csstree from 'css-tree';
 import { useStyles, DEFAULT_CSS } from '../../../context/StyleContext';
 import { ebooksApi } from '../../../api/ebooks-api';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface CssError {
   line: number;
@@ -192,6 +193,7 @@ const StyleEditorModalComponent: React.FC<StyleEditorModalProps> = ({ isbn, onCl
     setTempCssContext(null);
     onClose();
   };
+  const dialogRef = useDialog(handleCancel);
 
   // Só repõe no editor (e no preview ao vivo) — a base de dados não muda até Guardar; Cancelar desfaz.
   const handleRestore = () => {
@@ -249,7 +251,7 @@ const StyleEditorModalComponent: React.FC<StyleEditorModalProps> = ({ isbn, onCl
   return (
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleCancel} />
-      <div className={`relative bg-surface rounded-2xl shadow-2xl w-full h-[95vh] flex flex-col animate-in fade-in zoom-in duration-200 transition-all ${showPreview ? 'max-w-[1600px]' : 'max-w-3xl xl:max-w-7xl'}`} onClick={e => e.stopPropagation()}>
+      <div ref={dialogRef} className={`relative bg-surface rounded-2xl shadow-2xl w-full h-[95vh] flex flex-col animate-in fade-in zoom-in duration-200 transition-all ${showPreview ? 'max-w-[1600px]' : 'max-w-3xl xl:max-w-7xl'}`} onClick={e => e.stopPropagation()}>
 
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-border">
@@ -330,16 +332,16 @@ const StyleEditorModalComponent: React.FC<StyleEditorModalProps> = ({ isbn, onCl
                   {filterOpen ? (
                     <div ref={filterRef} className="relative w-52 animate-in fade-in slide-in-from-right-2 duration-200">
                       <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                      <input
+                      <input aria-label="Filtrar linhas"
                         type="text"
                         autoFocus
                         value={filterQuery}
                         onChange={e => setFilterQuery(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Escape') { setFilterQuery(''); setFilterOpen(false); } }}
+                        onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); setFilterQuery(''); setFilterOpen(false); } }}
                         placeholder="Filtrar linhas..."
                         className="w-full pl-7 pr-7 h-8 rounded-lg border border-border bg-slate-50 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-xs transition-all"
                       />
-                      <button onClick={() => { setFilterQuery(''); setFilterOpen(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
+                      <button aria-label="Limpar filtro" title="Limpar filtro" onClick={() => { setFilterQuery(''); setFilterOpen(false); }} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
                         <X size={12} />
                       </button>
                     </div>

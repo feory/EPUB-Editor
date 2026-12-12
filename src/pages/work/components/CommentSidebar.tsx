@@ -49,7 +49,7 @@ function CommentMessage({ comment, currentUserId, currentUserRole, onDelete }: {
             {canDelete && (
                 <button
                     onClick={(e) => { e.stopPropagation(); onDelete(comment.id); }}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-rose-500 transition-all shrink-0"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-slate-300 hover:text-rose-500 transition-all shrink-0"
                     title="Apagar"
                 >
                     <Trash2 size={13} />
@@ -77,14 +77,14 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
                         {unresolvedCount} por resolver
                     </p>
                 </div>
-                <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
+                <button aria-label="Fechar" title="Fechar" onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
                     <X size={20} />
                 </button>
             </div>
 
             {draftAnchorId && (
                 <div className="p-4 border-b border-border bg-slate-50/50">
-                    <textarea
+                    <textarea aria-label="Comentário"
                         autoFocus
                         value={draftText}
                         onChange={(e) => setDraftText(e.target.value)}
@@ -161,7 +161,7 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
 
                                         {replyingId === thread.root.id && (
                                             <div className="p-3 border-t border-slate-100 bg-white" onClick={(e) => e.stopPropagation()}>
-                                                <textarea
+                                                <textarea aria-label="Resposta"
                                                     autoFocus
                                                     value={replyText}
                                                     onChange={(e) => setReplyText(e.target.value)}

@@ -144,7 +144,7 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
             </div>
 
             <div className="p-3 border-t border-border flex gap-2">
-                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={state.fileName ? 'O que queres fazer com o EPUB?' : 'Pergunta ao Bruno…'}
+                <textarea aria-label="Mensagem para o Bruno" value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={state.fileName ? 'O que queres fazer com o EPUB?' : 'Pergunta ao Bruno…'}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
                     className="flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
                 <button onClick={() => fileRef.current?.click()} disabled={state.busy} title="Anexar EPUB" aria-label="Anexar EPUB"

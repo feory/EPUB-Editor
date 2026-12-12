@@ -228,7 +228,7 @@ export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, tableOnl
             <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">{tableOnly ? 'Tabela' : 'Edição do Bloco'}</h3>
             <div className="flex items-center gap-1">
                 {canReset && <button onClick={reset} title="Repor" aria-label="Repor" className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-text-main transition-all"><RotateCcw size={16} /></button>}
-                <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"><X size={16} /></button>
+                <button aria-label="Fechar" title="Fechar" onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"><X size={16} /></button>
             </div>
         </div>
         {boxStylesOnly ? (

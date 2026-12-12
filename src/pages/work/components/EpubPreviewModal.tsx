@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { X, Loader2, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface EpubPreviewModalProps {
   epubBlob: Blob | null;
@@ -18,6 +19,7 @@ interface TocItem {
 
 const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, onClose, title }) => {
   useBodyScrollLock();
+  const dialogRef = useDialog(onClose);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showFallback, setShowFallback] = useState(false);
@@ -218,7 +220,7 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
       
-      <div className="relative bg-surface w-full max-w-[1600px] h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-200">
+      <div ref={dialogRef} className="relative bg-surface w-full max-w-[1600px] h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-200">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3 border-b border-border bg-white z-10">
           <div className="flex items-center gap-4">

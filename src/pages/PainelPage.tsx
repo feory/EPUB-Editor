@@ -18,6 +18,7 @@ import { formatFileSize } from '../utils/format';
 import { AiTab } from './painel/AiTab';
 import { AiUsage } from './painel/AiUsage';
 import { aiAdminApi } from '../api/ai-admin-api';
+import { useDialog } from '../hooks/useDialog';
 
 const PAGE_SIZE = 12; // par — enche as 2 colunas do BookTable sem sobrar 1 sozinho
 
@@ -176,7 +177,7 @@ function CollapsibleSearch({ query, onQueryChange, placeholder }: { query: strin
     return (
         <div ref={ref} className="relative w-56 animate-in fade-in slide-in-from-right-2 duration-200">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input
+            <input aria-label={placeholder}
                 type="text"
                 autoFocus
                 placeholder={placeholder}
@@ -295,7 +296,7 @@ function BackupTab() {
                         Agendamento
                     </h2>
                     <div className="flex items-center gap-2 shrink-0">
-                        <input
+                        <input aria-label="Agendamento (cron)"
                             key={schedule ?? ''}
                             ref={scheduleInputRef}
                             type="text"
@@ -519,7 +520,7 @@ function CleanupCard() {
                 </h2>
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <span className="text-xs text-text-muted">Manter últimos</span>
-                    <input
+                    <input aria-label="Manter os últimos, em dias"
                         key={`d${retentionDays}`}
                         ref={retentionInputRef}
                         type="number"
@@ -529,7 +530,7 @@ function CleanupCard() {
                         className="w-16 h-9 px-2 rounded-lg border border-border bg-slate-50 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-sm transition-all text-center"
                     />
                     <span className="text-xs text-text-muted">dias, às</span>
-                    <input
+                    <input aria-label="Agendamento da limpeza (cron)"
                         key={`s${schedule}`}
                         ref={scheduleInputRef}
                         type="text"
@@ -622,7 +623,7 @@ function TrashCard() {
                 </h2>
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     <span className="text-xs text-text-muted">Eliminar após</span>
-                    <input
+                    <input aria-label="Eliminar após, em dias"
                         key={`d${retentionDays}`}
                         ref={retentionInputRef}
                         type="number"
@@ -632,7 +633,7 @@ function TrashCard() {
                         className="w-16 h-9 px-2 rounded-lg border border-border bg-slate-50 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-sm transition-all text-center"
                     />
                     <span className="text-xs text-text-muted">dias, às</span>
-                    <input
+                    <input aria-label="Agendamento da purga (cron)"
                         key={`s${schedule}`}
                         ref={scheduleInputRef}
                         type="text"
@@ -798,11 +799,12 @@ const USERS_PAGE_SIZE = 10;
 const EMPTY_CREATE_USER = { email: '', password: '', role: 'user' as 'admin' | 'user', firstName: '', lastName: '' };
 
 function UserModal({ title, onClose, onSave, children }: { title: string; onClose: () => void; onSave?: () => void; children: React.ReactNode }) {
+    const dialogRef = useDialog(onClose);
     useBodyScrollLock();
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
                 <div className="flex items-center justify-between p-6 border-b border-border">
                     <h2 className="text-xl font-bold text-slate-700">{title}</h2>
                     <ModalCloseButton onClick={onClose} />
@@ -975,7 +977,7 @@ function UsersTab() {
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
                                     {confirmDelete !== u.id && (
-                                        <button onClick={() => openEdit(u)}
+                                        <button aria-label="Editar utilizador" title="Editar utilizador" onClick={() => openEdit(u)}
                                             className="p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100
                                        border border-transparent hover:border-slate-300 transition-colors">
                                             <Pencil size={14} />
@@ -1016,27 +1018,27 @@ function UsersTab() {
                     <form ref={createFormRef} onSubmit={e => { e.preventDefault(); createMutation.mutate(); }} className="flex flex-col gap-4">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1.5">
-                                <label className={labelClass}>Nome</label>
-                                <input value={createForm.firstName} maxLength={60}
+                                <label htmlFor="painel-nome" className={labelClass}>Nome</label>
+                                <input id="painel-nome" value={createForm.firstName} maxLength={60}
                                     onChange={e => setCreateForm(f => ({ ...f, firstName: e.target.value }))}
                                     className={fieldClass} />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <label className={labelClass}>Apelido</label>
-                                <input value={createForm.lastName} maxLength={60}
+                                <label htmlFor="painel-apelido" className={labelClass}>Apelido</label>
+                                <input id="painel-apelido" value={createForm.lastName} maxLength={60}
                                     onChange={e => setCreateForm(f => ({ ...f, lastName: e.target.value }))}
                                     className={fieldClass} />
                             </div>
                         </div>
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Email</label>
-                            <input type="email" required value={createForm.email}
+                            <label htmlFor="painel-email" className={labelClass}>Email</label>
+                            <input id="painel-email" type="email" required value={createForm.email}
                                 onChange={e => setCreateForm(f => ({ ...f, email: e.target.value }))}
                                 className={fieldClass} placeholder="utilizador@exemplo.com" />
                         </div>
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Role</label>
-                            <select value={createForm.role}
+                            <label htmlFor="painel-role" className={labelClass}>Role</label>
+                            <select id="painel-role" value={createForm.role}
                                 onChange={e => setCreateForm(f => ({ ...f, role: e.target.value as 'admin' | 'user' }))}
                                 className={fieldClass}>
                                 <option value="user">Utilizador</option>
@@ -1044,8 +1046,8 @@ function UsersTab() {
                             </select>
                         </div>
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Password <span className="normal-case text-text-muted">(mín. 12 caracteres)</span></label>
-                            <PasswordInput value={createForm.password} onChange={v => setCreateForm(f => ({ ...f, password: v }))} required />
+                            <label htmlFor="painel-password" className={labelClass}>Password <span className="normal-case text-text-muted">(mín. 12 caracteres)</span></label>
+                            <PasswordInput id="painel-password" value={createForm.password} onChange={v => setCreateForm(f => ({ ...f, password: v }))} required />
                         </div>
                     </form>
                 </UserModal>
@@ -1056,27 +1058,27 @@ function UsersTab() {
                     <form ref={editFormRef} onSubmit={e => { e.preventDefault(); updateMutation.mutate(); }} className="flex flex-col gap-4">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="flex flex-col gap-1.5">
-                                <label className={labelClass}>Nome</label>
-                                <input value={editForm.firstName} maxLength={60}
+                                <label htmlFor="painel-nome-2" className={labelClass}>Nome</label>
+                                <input id="painel-nome-2" value={editForm.firstName} maxLength={60}
                                     onChange={e => setEditForm(f => ({ ...f, firstName: e.target.value }))}
                                     className={fieldClass} />
                             </div>
                             <div className="flex flex-col gap-1.5">
-                                <label className={labelClass}>Apelido</label>
-                                <input value={editForm.lastName} maxLength={60}
+                                <label htmlFor="painel-apelido-2" className={labelClass}>Apelido</label>
+                                <input id="painel-apelido-2" value={editForm.lastName} maxLength={60}
                                     onChange={e => setEditForm(f => ({ ...f, lastName: e.target.value }))}
                                     className={fieldClass} />
                             </div>
                         </div>
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Email</label>
-                            <input type="email" required value={editForm.email}
+                            <label htmlFor="painel-email-2" className={labelClass}>Email</label>
+                            <input id="painel-email-2" type="email" required value={editForm.email}
                                 onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))}
                                 className={fieldClass} />
                         </div>
                         <div className="flex flex-col gap-1.5">
-                            <label className={labelClass}>Role</label>
-                            <select value={editForm.role}
+                            <label htmlFor="painel-role-2" className={labelClass}>Role</label>
+                            <select id="painel-role-2" value={editForm.role}
                                 onChange={e => setEditForm(f => ({ ...f, role: e.target.value as 'admin' | 'user' }))}
                                 className={fieldClass}
                                 disabled={editTarget.id === currentUser?.id}>
@@ -1206,7 +1208,7 @@ export function PainelPage() {
 
                 {/* Header */}
                 <div className="flex items-center gap-4">
-                    <button onClick={() => navigate('/')}
+                    <button aria-label="Voltar" title="Voltar" onClick={() => navigate('/')}
                         className="p-2 rounded-lg hover:bg-card-bg border border-transparent hover:border-border transition-colors">
                         <ChevronLeft size={18} className="text-text-muted" />
                     </button>

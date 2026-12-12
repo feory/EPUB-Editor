@@ -1,9 +1,10 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { X } from 'lucide-react';
 import { formatFileSize } from '../../../../utils/format';
 import { useBodyScrollLock } from '../../../../hooks/useBodyScrollLock';
 import type { ImageData } from './useImageGallery';
 import { imageSrc } from '../../../../utils/book-image';
+import { useDialog } from '../../../../hooks/useDialog';
 
 interface ImageLightboxProps {
     image: ImageData;
@@ -13,18 +14,12 @@ interface ImageLightboxProps {
 
 export const ImageLightbox: React.FC<ImageLightboxProps> = ({ image, isbn, onClose }) => {
     useBodyScrollLock();
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-    }, [onClose]);
-
+    const dialogRef = useDialog(onClose);
     return (
-    <div
-        className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-8 animate-in fade-in duration-200"
+    <div ref={dialogRef} aria-label="Imagem ampliada" className="fixed inset-0 bg-black/90 z-50 flex items-center justify-center p-8 animate-in fade-in duration-200"
         onClick={onClose}
     >
-        <button
+        <button aria-label="Fechar"
             onClick={onClose}
             className="absolute top-4 right-4 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors"
         >

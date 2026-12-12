@@ -59,7 +59,7 @@ export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapt
             className="w-80 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
         >
             <div className="shrink-0 p-2 border-b border-slate-100">
-                <input
+                <input aria-label="Pesquisar capítulo ou subtítulo"
                     autoFocus
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
