@@ -22,7 +22,10 @@ export function useWorkPageSidebars() {
         return () => wide.removeEventListener('change', onChange);
     }, []);
 
-    const openPanel = useCallback((panel: Panel) => setActivePanel(panel), []);
+    const openPanel = useCallback((panel: Panel) => {
+        setActivePanel(panel);
+        if (window.innerWidth < WIDE_SCREEN_PX) setIsSidebarOpen(false);
+    }, []);
     const closeAllPanels = useCallback(() => setActivePanel(null), []);
     const togglePanel = useCallback((panel: Panel) => {
         setActivePanel(prev => prev === panel ? null : panel);

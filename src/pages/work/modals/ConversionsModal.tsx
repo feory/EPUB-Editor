@@ -10,9 +10,11 @@ interface ConversionsModalProps {
     onApply: (options: ImportOptions) => void;
     onApplyDropCaps: () => void;
     onClose: () => void;
+    /** Título do capítulo aberto; `null` = Documento Completo. */
+    chapter: string | null;
 }
 
-const ConversionsModalComponent: React.FC<ConversionsModalProps> = ({ onApply, onApplyDropCaps, onClose }) => {
+const ConversionsModalComponent: React.FC<ConversionsModalProps> = ({ onApply, onApplyDropCaps, onClose, chapter }) => {
     useBodyScrollLock();
     const dialogRef = useDialog(onClose);
     const [options, setOptions] = useState<ImportOptions>({
@@ -41,7 +43,9 @@ const ConversionsModalComponent: React.FC<ConversionsModalProps> = ({ onApply, o
 
                 <div className="p-6 flex flex-col gap-4">
                     <p className="text-sm text-text-muted">
-                        Aplicar conversões ao capítulo atual.
+                        {chapter === null
+                            ? <>Aplica as conversões ao <strong>livro inteiro</strong>.</>
+                            : <>Aplica as conversões só ao capítulo <strong>«{chapter}»</strong>. As Capitulares aplicam-se sempre ao livro inteiro.</>}
                     </p>
 
                     {CONVERSION_OPTIONS.map(({ key, label, description }) => (

@@ -232,7 +232,7 @@ Os dados do livro (título, autor, editora, idioma…) editam-se em **Edição d
 
 ## 13. Bruno
 
-Botão redondo no canto inferior direito do editor. Tu pedes em português normal («põe as aspas à portuguesa», «o livro está pronto?»), ele propõe e **só muda alguma coisa depois de carregares em Aplicar**. Tudo fica registado e pode ser revertido.
+Botão com o robô, ao fundo da barra lateral do editor. Tu pedes em português normal («põe as aspas à portuguesa», «o livro está pronto?»), ele propõe e **só muda alguma coisa depois de carregares em Aplicar**. Tudo fica registado e pode ser revertido.
 
 Resumo do que faz: alterar formatação em massa, criar e alterar estilos, apagar estilos sem uso, trocar texto no livro todo, arrumar a tipografia, mexer em títulos de capítulos e no Índice, auditar a formatação, correr as validações e dizer se o livro está pronto para exportar.
 

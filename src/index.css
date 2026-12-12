@@ -30,6 +30,11 @@
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   font-weight: 400;
+}
+
+/* A aplicação é só clara. `html:root` porque o pdf_viewer.css do pdf.js repõe `light dark` em `:root` e é carregado depois
+   (num Mac em modo escuro as caixas por marcar pareciam marcadas). */
+html:root {
   color-scheme: light;
 }
 

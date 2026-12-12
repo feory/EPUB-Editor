@@ -248,7 +248,7 @@ export function createEditorSetup(deps: SetupDeps) {
         editor.addShortcut('meta+p,ctrl+p', 'Parágrafo Padrão', () => editor.execCommand('FormatBlock', false, 'p'));
         // formatter.apply() sozinho não dispara 'Change' — sem isto o React nunca sincroniza
         // a classe aplicada, perdida ao gravar (mesmo motivo de editor.dispatch('Change') em styleAction).
-        editor.addShortcut('meta+i,ctrl+i', 'Com Indentação', undoable(() => editor.formatter.toggle('p-indent')));
+        editor.addShortcut('alt+shift+i', 'Com Indentação', undoable(() => editor.formatter.toggle('p-indent')));
         editor.addShortcut('meta+t,ctrl+t', 'Parágrafo de Topo', undoable(() => editor.formatter.toggle('p-top')));
 
         registerBlockFormats(editor);

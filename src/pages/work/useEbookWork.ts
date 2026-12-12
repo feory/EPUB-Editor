@@ -449,6 +449,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         ),
 
         handleExportEpub: exportHook.handleExport,
+        getLatestHtmlContent,
         handlePreview: exportHook.handlePreview,
         previewBlob: exportHook.previewBlob,
         closePreview: exportHook.closePreview,

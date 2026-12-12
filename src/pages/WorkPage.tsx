@@ -9,6 +9,8 @@ import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
 import { ConversionsModal } from './work/modals/ConversionsModal';
+import { ExportWarningModal } from './work/modals/ExportWarningModal';
+import { exportBlockers } from './work/utils/export-blockers';
 import { PagelistUpdateModal } from './work/modals/PagelistUpdateModal';
 import type { PageAnchor } from '../services/page-list/pdf-text';
 import { EpubMappingModal } from './EpubMappingModal';
@@ -164,6 +166,7 @@ export function WorkPage() {
   const [editorFont, setEditorFont] = useState<string>(getStoredFont);
   const [editorFontSize, setEditorFontSize] = useState<string>(getStoredFontSize);
   const [showConversions, setShowConversions] = useState(false);
+  const [exportWarning, setExportWarning] = useState<{ notes: number; links: number } | null>(null);
   const [showPagelistUpdate, setShowPagelistUpdate] = useState(false);
   const [pdfVersion, setPdfVersion] = useState(0);
   const [showToc, setShowToc] = useState(false);
@@ -187,6 +190,17 @@ export function WorkPage() {
       sidebars.setIsSidebarOpen(false);
     },
   });
+
+  // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
+  const assistant = (inRail = false) => (
+    <AiLauncher inRail={inRail} onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt); }} />
+  );
+
+  const requestExport = () => {
+    const found = exportBlockers(work.getLatestHtmlContent());
+    if (found.notes || found.links) setExportWarning(found);
+    else void work.handleExportEpub();
+  };
 
   const panels = useWorkPanels({ sidebars, diff, versionDiff: work.versionDiff, fullHtml: work.fullHtmlContent });
 
@@ -376,7 +390,7 @@ export function WorkPage() {
       metadata: () => setShowMetadata(true), // a janela da Home, aqui mesmo (sem sair do livro)
       pdfPanel: () => panels.open('printPdf'),
       preview: () => { void work.handlePreview(); },
-      export: () => { void work.handleExportEpub(); },
+      export: () => requestExport(),
       alt: () => openGallery('alt'),
       notes: work.handleValidate,
       links: work.handleValidateLinks,
@@ -622,7 +636,7 @@ export function WorkPage() {
                 onGrammarCheck={handleGrammarCheck}
                 onGrammarClick={(index) => setSelectedGrammarIndex(index)}
                 onSave={work.saveContent}
-                onExport={work.handleExportEpub}
+                onExport={requestExport}
                 grammarCache={work.grammarCache}
                 onImageUploaded={refreshGallery}
                 readOnly={work.readOnly}
@@ -639,7 +653,7 @@ export function WorkPage() {
               label: formatPainter.label,
             }} preview={{
               disabled: work.isLoading || !work.htmlContent, onPreview: work.handlePreview,
-            }} tools={<>
+            }} assistant={assistant(true)} tools={<>
               <ToolsMenu {...toolsMenuProps} />
               <ValidationMenu
                 onValidate={work.handleValidate}
@@ -651,7 +665,7 @@ export function WorkPage() {
                 readOnly={work.readOnly}
               />
               <ExportButton
-                onExport={work.handleExportEpub}
+                onExport={requestExport}
                 isLoading={work.isLoading}
                 htmlContent={work.htmlContent}
               />
@@ -738,10 +752,8 @@ export function WorkPage() {
       {aiOpen && (
         <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} onEditCover={() => { if (work.ebook) void cover.open(work.ebook); }} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
-      {!aiOpen && (
-        // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
-        <AiLauncher onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt); }} />
-      )}
+      {/* No modo foco não há barra lateral: o botão volta a flutuar. */}
+      {!aiOpen && isFocusMode && assistant()}
 
       {sidebars.showTextSidebar && (
         <TextSidebar
@@ -903,11 +915,21 @@ export function WorkPage() {
         </Suspense></ErrorBoundary>
       )}
 
+      {exportWarning && (
+        <ExportWarningModal
+          {...exportWarning}
+          onClose={() => setExportWarning(null)}
+          onReview={() => { if (exportWarning.notes) work.handleValidate(); else void work.handleValidateLinks(); setExportWarning(null); }}
+          onExport={() => { setExportWarning(null); void work.handleExportEpub(); }}
+        />
+      )}
+
       {showConversions && (
         <ConversionsModal
           onApply={(options) => editorRef.current?.applyConversions(options)}
           onApplyDropCaps={work.handleApplyDropCaps}
           onClose={() => setShowConversions(false)}
+          chapter={work.activeChapterIndex === -1 ? null : work.chapters[work.activeChapterIndex]?.title ?? ''}
         />
       )}
 

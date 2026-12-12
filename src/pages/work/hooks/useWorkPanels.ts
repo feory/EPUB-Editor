@@ -13,11 +13,15 @@ import type { useVersionDiff } from './useVersionDiff';
  * Também é dono da largura (partilhada por todos, arrastável, guardada no browser): cada painel recebe `{...panels.frame}`.
  */
 const EDITOR_MIN_GAP = 48; // o mesmo que o px-12 do <main>
-const EDITOR_MIN_SPACE = 600; // o que o painel deixa sempre ao editor (com margens e barra lateral)
+const EDITOR_MIN_SPACE = 820; // o que o painel deixa sempre ao editor (com margens e barra lateral)
+const PANEL_MIN = 400; // o mesmo mínimo da pega de redimensionar
+
+/** Sem largura gravada: cerca de um terço da janela. */
+export const defaultPanelWidth = (windowWidth: number) => Math.min(760, Math.max(PANEL_MIN, Math.round(windowWidth * 0.36)));
 
 /** Largura mostrada do painel: a guardada, sem esmagar o editor; numa janela estreita passa por cima dele. */
 export const panelWidth = (saved: number, windowWidth: number) =>
-    Math.min(saved, windowWidth < NARROW_PX ? windowWidth - 32 : windowWidth - EDITOR_MIN_SPACE);
+    Math.min(saved, windowWidth < NARROW_PX ? windowWidth - 32 : Math.max(PANEL_MIN, windowWidth - EDITOR_MIN_SPACE));
 
 export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     sidebars: ReturnType<typeof useWorkPageSidebars>;
@@ -32,7 +36,7 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     // Largura partilhada por todos os painéis fixos à direita — arrastar um redimensiona todos da mesma forma; gravada p'ra persistir.
     const [width, setWidth] = useState(() => {
         const saved = Number(localStorage.getItem('wp-panel-width'));
-        return saved > 0 ? saved : 760;
+        return saved > 0 ? saved : defaultPanelWidth(window.innerWidth);
     });
     const resize = useCallback((w: number) => {
         setWidth(w);

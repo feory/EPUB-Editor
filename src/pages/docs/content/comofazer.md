@@ -237,7 +237,7 @@ Pergunta ao assistente: *«O livro está pronto?»* Ele verifica os dados do liv
 
 Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 
-1. Abre o assistente (botão redondo no canto inferior direito).
+1. Abre o assistente (botão com o robô, ao fundo da barra lateral).
 2. Escreve o que queres, por exemplo *«Troca "Sr." por "Senhor" em todo o livro.»*
 3. Lê a proposta e carrega em **Aplicar**.
 

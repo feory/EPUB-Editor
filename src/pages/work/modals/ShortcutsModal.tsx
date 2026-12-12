@@ -29,7 +29,7 @@ const ShortcutsModalComponent: React.FC<ShortcutsModalProps> = ({ onClose }) => 
         ]},
         { group: 'Formatação de Parágrafos', items: [
             { keys: ['Ctrl', 'P'], desc: 'Parágrafo Padrão' },
-            { keys: ['Ctrl', 'I'], desc: 'Parágrafo indentado' },
+            { keys: ['Alt', 'Shift', 'I'], desc: 'Parágrafo indentado' },
             { keys: ['Ctrl', 'T'], desc: 'Parágrafo de Topo (espaço extra)' },
                 { keys: ['Alt', 'Shift', '↑ ↓'], desc: 'Mover o bloco para cima ou para baixo' },
         ]},

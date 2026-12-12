@@ -8,7 +8,7 @@ O Bruno é o assistente de IA, um ajudante que vive dentro do editor. Tu dizes-l
 
 ## 1. Como abrir e usar
 
-1. No editor, carrega no botão redondo do **assistente** (canto inferior direito). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo. Com o **botão direito** no mesmo botão aparecem os pedidos frequentes (**Auditoria** e **O que falta?**), que se enviam logo sobre o livro todo.
+1. No editor, carrega no botão do **assistente** (o robô ao fundo da barra lateral). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo. Com o **botão direito** no mesmo botão aparecem os pedidos frequentes (**Auditoria** e **O que falta?**), que se enviam logo sobre o livro todo.
 2. Escreve o que queres numa frase normal, como falarias com um colega. Carrega em **Enter** para enviar.
 3. O assistente responde e, se o pedido implicar alterações, aparece uma caixa **Proposta** com o resumo do que vai mudar.
 4. Lê a proposta. Se estiver bem, carrega em **Aplicar**. Se não, em **Descartar** (nada acontece).

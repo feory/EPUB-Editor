@@ -26,9 +26,10 @@ export const StylesRail: React.FC<{
     painter: { on: boolean; canLoad: boolean; label: string; onToggle: () => void };
     preview: { disabled: boolean; onPreview: () => void };
     tools: React.ReactNode;
+    assistant: React.ReactNode;
     save: { disabled: boolean; lastSaved: Date | null; onSave: () => void };
-}> = ({ active, onToggle, readOnly, unresolvedComments, painter, preview, tools, save }) => (
-    <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 has-[[aria-expanded=true]]:z-[105] shrink-0 -ml-2 flex flex-col gap-1 p-1 rounded-xl border border-border bg-surface shadow-sm">
+}> = ({ active, onToggle, readOnly, unresolvedComments, painter, preview, tools, assistant, save }) => (
+    <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 has-[[aria-expanded=true]]:z-[105] shrink-0 -ml-2 flex flex-col gap-1 [@media(max-height:700px)]:gap-0.5 p-1 rounded-xl border border-border bg-surface shadow-sm">
         {BUTTONS.map(([panel, label, icon]) => (
             <React.Fragment key={panel}>
             <button type="button" onClick={() => onToggle(panel)} disabled={readOnly && (panel === 'imageGallery' || panel === 'comments')} title={label} aria-label={label} aria-pressed={active === panel}
@@ -65,5 +66,6 @@ export const StylesRail: React.FC<{
             <Save size={18} />
             {save.lastSaved && <span className="text-[11px] leading-none tabular-nums">{hhmm(save.lastSaved)}</span>}
         </button>
+        {assistant}
     </nav>
 );

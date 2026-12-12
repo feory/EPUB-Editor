@@ -8,6 +8,13 @@ import type { LinkReport } from '../../../services/validation/link-validator';
 /** Onde está o problema no EPUB exportado: ficheiro (`sectionN.xhtml`) e o HTML do elemento (pode não ter texto, ex. imagem). */
 export interface IssueTarget { file?: string; html?: string }
 
+const NOTE_GROUPS = [
+  { type: 'orphan-ref', title: 'Referências sem nota', hint: 'O número está no texto mas falta a nota.', box: 'border-rose-200', text: 'text-rose-900' },
+  { type: 'broken-link', title: 'Notas sem número', hint: 'Começa cada nota pelo seu número.', box: 'border-rose-200', text: 'text-rose-900' },
+  { type: 'orphan-note', title: 'Notas sem referência', hint: 'A nota existe mas o número não está no texto.', box: 'border-amber-200', text: 'text-amber-900' },
+  { type: 'sequence-gap', title: 'Falhas na numeração', hint: 'Há números em falta.', box: 'border-amber-200', text: 'text-amber-900' },
+] as const;
+
 const extractTextFromHtml = (html: string): string =>
   html.replace(/<[^>]+>/g, '').trim();
 
@@ -261,55 +268,30 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
             </div>
           ) : (
             <div className="space-y-3">
-              {footnoteResults.issues.map((issue, i) => {
-                const isError = issue.type === 'orphan-ref' || issue.type === 'broken-link';
-                const typeConfig: Record<string, { label: string; borderColor: string; iconBg: string; iconColor: string; badgeBg: string; badgeText: string }> = {
-                  'orphan-ref': { label: 'Ref. Sem Nota', borderColor: 'border-rose-200', iconBg: 'bg-rose-100', iconColor: 'text-rose-600', badgeBg: 'bg-rose-100', badgeText: 'text-rose-700' },
-                  'orphan-note': { label: 'Nota Sem Ref.', borderColor: 'border-amber-200', iconBg: 'bg-amber-100', iconColor: 'text-amber-600', badgeBg: 'bg-amber-100', badgeText: 'text-amber-700' },
-                  'sequence-gap': { label: 'Sequência', borderColor: 'border-amber-200', iconBg: 'bg-amber-100', iconColor: 'text-amber-600', badgeBg: 'bg-amber-100', badgeText: 'text-amber-700' },
-                  'broken-link': { label: 'Ligação Inválida', borderColor: 'border-rose-200', iconBg: 'bg-rose-100', iconColor: 'text-rose-600', badgeBg: 'bg-rose-100', badgeText: 'text-rose-700' },
-                };
-                const cfg = typeConfig[issue.type] ?? typeConfig['orphan-ref'];
-                const isNavigable = !!(onGoToIssue && issue.context);
+              {NOTE_GROUPS.map(({ type, title, hint, box, text }) => {
+                const issues = footnoteResults.issues.filter((i) => i.type === type);
+                if (!issues.length) return null;
                 return (
-                  <div
-                    key={i}
-                    className={`bg-white border ${cfg.borderColor} rounded-xl p-3 shadow-sm transition-all ${isNavigable ? 'cursor-pointer hover:border-primary hover:shadow-md' : ''}`}
-                    onClick={() => { if (isNavigable) onGoToIssue!(issue.context!); }}
-                    title={isNavigable ? 'Clique para ir ao local no editor' : undefined}
-                  >
-                    <div className="flex items-start gap-2.5">
-                      <div className={`w-6 h-6 rounded-lg ${cfg.iconBg} flex items-center justify-center shrink-0`}>
-                        <AlertCircle size={14} className={cfg.iconColor} />
-                      </div>
-                      <div className="flex-1 min-w-0 space-y-1.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`font-bold text-sm leading-tight ${isError ? 'text-rose-900' : 'text-amber-900'}`}>
-                            {issue.message}
-                          </span>
-                          <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${cfg.badgeBg} ${cfg.badgeText}`}>
-                            {cfg.label}
-                          </span>
-                          {issue.marker && issue.marker !== '?' && (
-                            <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-600">
-                              [{issue.marker}]
-                            </span>
-                          )}
-                          {isNavigable && (
-                            <span className="ml-auto flex items-center gap-1 text-[11px] font-bold text-primary uppercase tracking-wider">
-                              <Navigation size={9} />
-                              Ir ao editor
-                            </span>
-                          )}
-                        </div>
-                        {issue.context && (
-                          <div className="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 bg-slate-50 px-2 py-1 rounded border border-slate-100 truncate">
-                            <Hash size={10} className="shrink-0" />
-                            <span className="truncate">...{issue.context}...</span>
-                          </div>
-                        )}
-                      </div>
+                  <div key={type} className={`bg-white border ${box} rounded-xl shadow-sm overflow-hidden`}>
+                    <div className="p-3 border-b border-border">
+                      <div className={`font-bold text-sm leading-tight ${text}`}>{title} ({issues.length})</div>
+                      <p className="text-xs text-slate-600 mt-1">
+                        {type === 'orphan-ref' && footnoteResults.totalNotes === 0
+                          ? 'O livro não tem nenhuma nota reconhecida. Aplica o estilo «Nota de Rodapé» aos parágrafos das notas.'
+                          : hint}
+                      </p>
                     </div>
+                    <ul className="max-h-72 overflow-y-auto divide-y divide-border">
+                      {issues.map((issue, i) => (
+                        <li key={i}>
+                          <button type="button" disabled={!onGoToIssue || !issue.context} onClick={() => onGoToIssue!(issue.context!)}
+                            title={issue.message} className="w-full flex items-center gap-2 px-3 py-2 text-left text-xs hover:bg-slate-50">
+                            <span className="shrink-0 font-bold text-slate-600">[{issue.marker}]</span>
+                            <span className="truncate text-slate-500">{issue.context ? `…${issue.context}…` : issue.message}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 );
               })}

@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { placeLabel } from '../../../../shared/app-places.js';
 import { Download, Loader2, AlertTriangle, Hash, Shield, Accessibility, Link2 } from 'lucide-react';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
+import { fitInViewport } from '../hooks/fitInViewport';
 
 /** Ícone da barra lateral que abre um menu para a esquerda. */
 const RailMenu: React.FC<{ label: string; icon: React.ReactNode; disabled?: boolean; title?: string; children: (close: () => void) => React.ReactNode }> = ({ label, icon, disabled, title, children }) => {
@@ -17,7 +18,7 @@ const RailMenu: React.FC<{ label: string; icon: React.ReactNode; disabled?: bool
         {icon}
       </button>
       {open && (
-        <div className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
+        <div ref={fitInViewport} className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
           {children(close)}
         </div>
       )}
