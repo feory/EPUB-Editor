@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Draft } from '../../../utils/local-draft';
 import type { HistoryFile } from '../../../api/ebooks-api';
-import type { useWorkPageSidebars, Panel } from './useWorkPageSidebars';
+import { NARROW_PX, type useWorkPageSidebars, type Panel } from './useWorkPageSidebars';
 import type { useDiffComparison } from './useDiffComparison';
 import type { useVersionDiff } from './useVersionDiff';
 
@@ -13,6 +13,11 @@ import type { useVersionDiff } from './useVersionDiff';
  * Também é dono da largura (partilhada por todos, arrastável, guardada no browser): cada painel recebe `{...panels.frame}`.
  */
 const EDITOR_MIN_GAP = 48; // o mesmo que o px-12 do <main>
+const EDITOR_MIN_SPACE = 600; // o que o painel deixa sempre ao editor (com margens e barra lateral)
+
+/** Largura mostrada do painel: a guardada, sem esmagar o editor; numa janela estreita passa por cima dele. */
+export const panelWidth = (saved: number, windowWidth: number) =>
+    Math.min(saved, windowWidth < NARROW_PX ? windowWidth - 32 : windowWidth - EDITOR_MIN_SPACE);
 
 export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     sidebars: ReturnType<typeof useWorkPageSidebars>;
@@ -69,21 +74,23 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
         void compareDraft(draft, fullHtml);
     }, [closeDiffSidebar, closeAllPanels, compareDraft, fullHtml]);
 
-    const reserveSpace = windowWidth >= 1600 + width + 20 + 96;
+    const shown = panelWidth(width, windowWidth);
+    const overlay = windowWidth < NARROW_PX;
+    const reserveSpace = windowWidth >= 1600 + shown + 20 + 96;
     const anyOpen = !!activePanel || diff.showDiffSidebar || versionDiff.open;
-    const panelPad = width + 24; // painel a 16px da direita + 8px até à barra lateral (como da barra ao editor)
+    const panelPad = shown + 24; // painel a 16px da direita + 8px até à barra lateral (como da barra ao editor)
 
     return {
         open, toggle, closeAll, compareFile, compareHistory, compareWithDraft,
         /** Fecha o painel aberto (o X de cada painel). */
         close: closeAllPanels,
-        width,
+        width: shown,
         /** O que cada painel recebe: a largura partilhada e o arrastar. */
-        frame: { width, onResize: resize },
+        frame: { width: shown, onResize: resize },
         reserveSpace,
         anyOpen,
         /** Padding direito do <main> (px), ou undefined sem painel nem reserva: com painel, o espaço dele; senão o que o arrasto deixou. */
-        rightPad: anyOpen ? panelPad : reserveSpace ? Math.min(editorGap, panelPad) : undefined,
+        rightPad: anyOpen ? (overlay ? undefined : panelPad) : reserveSpace ? Math.min(editorGap, panelPad) : undefined,
         /** Pega no limite direito do editor: só existe sem painel aberto, com o espaço reservado. */
         editorHandle: !anyOpen && reserveSpace ? { width: Math.min(editorGap, panelPad), onResize: resizeEditor, min: EDITOR_MIN_GAP, max: panelPad } : null,
     };

@@ -16,13 +16,16 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, st
     <nav className="bg-surface border-b border-border px-6 py-2.5 shadow-sm relative">
 
         {/* Left: Back — centrado no painel Estrutura; fechado, na margem esquerda do conteúdo (contentor do <main>: 1800px, px-6) */}
-        <div
+        <button
+          type="button"
+          aria-label="Voltar"
+          title="Voltar"
           className="absolute top-1/2 -translate-y-1/2 flex items-center font-bold text-primary cursor-pointer select-none hover:text-primary-hover transition-colors"
           style={structureCenter ? { left: structureCenter, translate: '-50% -50%' } : { left: 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem)' }}
           onClick={() => navigate('/')}
         >
           <ArrowLeft size={18} />
-        </div>
+        </button>
 
       {/* As ações vivem na barra lateral (StylesRail); aqui só a altura da barra. */}
       <div className="h-9" />

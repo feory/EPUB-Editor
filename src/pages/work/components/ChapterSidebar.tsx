@@ -231,8 +231,8 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
 
     return (
     <>
-        <aside className={`bg-surface rounded-2xl border border-border shadow-sm overflow-hidden sticky top-[calc(var(--wp-header-h,89px)_+_32px)] max-h-[calc(100vh-var(--wp-header-h,89px)-63px)] flex flex-col transition-opacity duration-300 ${
-            isFocusMode ? 'w-0 opacity-0 -ml-8 pointer-events-none' : isSidebarOpen ? 'w-[330px] opacity-100 -mr-2' : 'w-0 opacity-0 -ml-8 pointer-events-none'
+        <aside data-structure={isSidebarOpen && !isFocusMode ? 'open' : undefined} className={`bg-surface rounded-2xl border border-border shadow-sm overflow-hidden sticky top-[calc(var(--wp-header-h,89px)_+_32px)] max-h-[calc(100vh-var(--wp-header-h,89px)-63px)] flex flex-col transition-opacity duration-300 ${
+            isFocusMode ? 'w-0 opacity-0 -ml-8 pointer-events-none' : isSidebarOpen ? 'w-[330px] opacity-100 -mr-2 max-lg:fixed max-lg:left-4 max-lg:z-40 max-lg:shadow-xl' : 'w-0 opacity-0 -ml-8 pointer-events-none'
         }`}>
             <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between gap-2 whitespace-nowrap">
                 <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">

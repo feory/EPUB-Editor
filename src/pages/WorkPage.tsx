@@ -58,7 +58,7 @@ import { DiffSidebar } from './work/components/DiffSidebar';
 import { PrintPdfSidebar } from './work/components/PrintPdfSidebar';
 import { useDiffComparison } from './work/hooks/useDiffComparison';
 import { useWorkPanels } from './work/hooks/useWorkPanels';
-import { useWorkPageSidebars } from './work/hooks/useWorkPageSidebars';
+import { NARROW_PX, useWorkPageSidebars } from './work/hooks/useWorkPageSidebars';
 import { useChapterNavigator } from './work/hooks/useChapterNavigator';
 import { useGrammarAvailable } from './work/hooks/useGrammarAvailable';
 import { useNotification } from '../context/NotificationContext';
@@ -189,6 +189,14 @@ export function WorkPage() {
   });
 
   const panels = useWorkPanels({ sidebars, diff, versionDiff: work.versionDiff, fullHtml: work.fullHtmlContent });
+
+  // Em janela estreita a Estrutura está por cima do editor: escolhido o capítulo, sai da frente.
+  const { setActiveChapterIndex } = work;
+  const { setIsSidebarOpen } = sidebars;
+  const handleSelectChapter = useCallback((index: number) => {
+    setActiveChapterIndex(index);
+    if (window.innerWidth < NARROW_PX) setIsSidebarOpen(false);
+  }, [setActiveChapterIndex, setIsSidebarOpen]);
 
   const handleToggleSidebar = useCallback(() => {
     sidebars.setIsSidebarOpen(v => !v);
@@ -567,7 +575,7 @@ export function WorkPage() {
               isFocusMode={isFocusMode}
               isSidebarOpen={sidebars.isSidebarOpen}
               onToggleSidebar={handleToggleSidebar}
-              onSelectChapter={work.setActiveChapterIndex}
+              onSelectChapter={handleSelectChapter}
               actions={work.chapterActions}
               readOnly={work.readOnly}
             />

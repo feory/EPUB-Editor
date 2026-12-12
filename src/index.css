@@ -284,6 +284,11 @@ html:not(.pdf-open) .tox [data-mce-name="freemode"] {
 /* Diálogo "Inserir imagem" aberto (ImageInsertModal): mini-menus do editor desligados. */
 body.ps-image-modal .tox-tinymce-aux .tox-pop { display: none !important; }
 
+/* Janela estreita: a Estrutura fica por cima do editor e o mini-menu (z 1300) passava-lhe à frente. */
+@media (width < 1024px) {
+  body:has([data-structure="open"]) .tox-tinymce-aux .tox-pop { display: none !important; }
+}
+
 /* Caixa de HTML com o assistente aberto (420px a 24px da direita): acaba antes dele para os botões não ficarem tapados. */
 body:has([data-ai-sidebar]) [data-html-edit] {
   max-width: max(320px, calc(100vw - var(--html-left) - 452px));
