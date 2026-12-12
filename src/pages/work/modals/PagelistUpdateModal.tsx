@@ -53,7 +53,7 @@ const PagelistUpdateModalComponent: React.FC<PagelistUpdateModalProps> = ({ isbn
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <RefreshCw size={18} className="text-slate-500" />
-                        Atualização Pagelist
+                        Numeração de Páginas
                     </h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>

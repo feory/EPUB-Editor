@@ -1,4 +1,4 @@
-// Os estilos que o utilizador escolheu como "subtítulo" neste livro (diálogo "Criação Links Índice"). Valem para o lote,
+// Os estilos que o utilizador escolheu como "subtítulo" neste livro (diálogo "Ligações do Índice"). Valem para o lote,
 // para o "Ligar a…" e para a lista de verificação.
 const key = (isbn: string) => `indice-subtitle-styles:${isbn}`;
 

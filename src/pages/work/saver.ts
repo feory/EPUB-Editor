@@ -32,6 +32,8 @@ export interface SaverDeps {
     /** `exit` = falhou a gravar na saída da app (não há UI para avisar). */
     onFailed(notify: boolean, exit: boolean, error?: unknown): void;
     onBusy?(busy: boolean): void;
+    /** Há texto que o servidor ainda não tem (avisado quando o texto assenta e depois de gravar). */
+    onDirty?(dirty: boolean): void;
     autosaveMs?: number;
     draftDelayMs?: number;
 }
@@ -67,6 +69,7 @@ export function createSaver(deps: SaverDeps) {
             // Com edição nova a meio, só o rascunho deste mesmo texto cai — o novo escreve-se a seguir.
             void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
             deps.onSaved(content, notify);
+            deps.onDirty?.(pending() !== null);
         } catch (error) {
             failed = true;
             deps.onFailed(notify, exit, error);
@@ -110,10 +113,11 @@ export function createSaver(deps: SaverDeps) {
         /** O texto mudou: (re)agenda o rascunho local para quando assentar. */
         contentChanged() {
             clearTimeout(draftTimer);
-            if (holdDrafts || deps.readOnly()) return;
+            if (deps.readOnly()) return;
             draftTimer = setTimeout(() => {
                 const content = pending();
-                if (content) void deps.drafts.save(isbn, content);
+                deps.onDirty?.(content !== null);
+                if (content && !holdDrafts) void deps.drafts.save(isbn, content); // com a oferta aberta, escrever apagava o rascunho
             }, deps.draftDelayMs ?? 2000);
         },
 

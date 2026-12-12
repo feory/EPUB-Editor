@@ -79,7 +79,7 @@ export function BlockOverlays({
                     <div className="fixed inset-0 z-[110]" onMouseDown={(e) => { e.preventDefault(); closePlusMenu(); }} />
                     <div
                         style={{ position: 'fixed', top: plusMenu.top - 10, left: plusMenu.left, transform: 'translate(-50%, -100%)', zIndex: 111 }}
-                        className="w-64 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
+                        className="w-80 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
                         <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Inserir bloco</div>
                         <div className="grid grid-cols-2 gap-0.5">
@@ -213,7 +213,7 @@ export function BlockOverlays({
             {!readOnly && menuBtn && (
                 // preventDefault no mousedown: o editor não perde o foco (senão o anel e o botão desapareciam antes do clique)
                 <button
-                    type="button" title="Opções do bloco"
+                    type="button" title="Opções do bloco (Alt+Shift+M)" aria-label="Opções do bloco" data-block-menu
                     onMouseDown={(ev) => ev.preventDefault()} onClick={(ev) => openElementMenu(ev.currentTarget.getBoundingClientRect())}
                     style={{ position: 'fixed', top: menuBtn.top, left: menuBtn.left, zIndex: 100 }}
                     className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors"
@@ -312,6 +312,8 @@ export function BlockOverlays({
                     <div className="fixed inset-0 z-[110]" onMouseDown={(e) => { e.preventDefault(); closeElementMenu(); }} />
                     <div
                         ref={openUpIfClipped(elMenu.top)}
+                        data-element-menu role="group" aria-label="Opções do bloco"
+                        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeElementMenu(); document.querySelector<HTMLIFrameElement>('.tox-edit-area__iframe')?.contentWindow?.focus(); } }}
                         style={{ position: 'fixed', top: elMenu.top, left: elMenu.left, maxHeight: `calc(100vh - ${elMenu.top}px - 8px)`, zIndex: 111 }}
                         className="w-60 overflow-y-auto p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >

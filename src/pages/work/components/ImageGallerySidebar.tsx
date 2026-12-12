@@ -160,7 +160,7 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
                             <h4 className="font-bold text-slate-900">Nenhuma imagem</h4>
                             <p className="text-sm leading-relaxed">
                                 {gallery.images.size === 0
-                                    ? 'Carregue imagens ou importe um documento com imagens.'
+                                    ? 'Carrega imagens ou importa um documento com imagens.'
                                     : 'Nenhuma imagem corresponde à sua pesquisa.'}
                             </p>
                         </div>

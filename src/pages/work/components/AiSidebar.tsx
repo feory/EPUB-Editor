@@ -321,7 +321,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
             <div className="p-3 border-t border-border flex gap-2">
                 <textarea aria-label="Mensagem para o Bruno" ref={inputRef} value={text} onChange={(e) => { setText(e.target.value); setRecall(null); }} rows={1} placeholder={ai.scoped ? (ai.scoped.texts.length === 1 ? 'O que queres alterar neste bloco?' : 'O que queres alterar nestes blocos?') : 'O que queres alterar no livro?'}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } else browse(e); }}
-                    className="flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
+                    className="placeholder:text-slate-500 flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
                 <button onClick={submit} disabled={ai.busy || !text.trim()} aria-label="Enviar" className="self-center shrink-0 h-[38px] w-11 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
             </div>
         </aside>

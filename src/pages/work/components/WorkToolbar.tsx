@@ -8,9 +8,10 @@ interface WorkToolbarProps {
   editorRightInset?: number;
   /** Centro (CSS `left`) do painel Estrutura, quando aberto: a seta de saída fica centrada nele. */
   structureCenter?: string;
+  title: string;
 }
 
-const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, structureCenter }) => {
+const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, structureCenter, title }) => {
   const navigate = useNavigate();
   return (
     <nav className="bg-surface border-b border-border px-6 py-2.5 shadow-sm relative">
@@ -28,6 +29,7 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, st
         </button>
 
       {/* As ações vivem na barra lateral (StylesRail); aqui só a altura da barra. */}
+      <h1 className="sr-only">{title}</h1>
       <div className="h-9" />
 
       {/* Avisos (partilhas e comentários) — alinhados com o limite direito do editor (o espelho da seta à esquerda). Com o painel

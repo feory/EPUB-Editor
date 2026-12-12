@@ -101,7 +101,7 @@ export function HomePage() {
     const createEbookMutation = useMutation({
         mutationFn: (data: Omit<Ebook, 'status'>) => ebooksApi.create(data),
         onSuccess: (_, variables) => { forgetEbookCache(variables.ebook_isbn); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); setIsModalOpen(false); navigate(`/work/${variables.ebook_isbn}`); },
-        onError: () => { showNotification('error', 'Erro ao criar ebook. Verifique se o ISBN já existe.'); },
+        onError: () => { showNotification('error', 'Erro ao criar ebook. Verifica se o ISBN já existe.'); },
     });
 
     // Importar EPUB → cria ebook Em Progresso + metadados do OPF + conteúdo/imagens, e abre o editor.

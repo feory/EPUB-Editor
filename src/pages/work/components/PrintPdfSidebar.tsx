@@ -191,7 +191,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                     <div className="m-auto flex flex-col items-center gap-3 text-slate-500 text-center px-6">
                         <FileText size={28} />
                         <p className="text-sm font-semibold text-slate-600">Sem PDF guardado</p>
-                        <p className="text-xs">Carregue o PDF de impressão deste livro para o ver aqui.</p>
+                        <p className="text-xs">Carrega o PDF de impressão deste livro para o ver aqui.</p>
                         <button
                             onClick={() => fileInputRef.current?.click()}
                             disabled={uploading}

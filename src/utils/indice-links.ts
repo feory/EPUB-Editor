@@ -78,7 +78,7 @@ function headingPrefixLength(part: string): number {
     return h ? marker.raw.length + h[0].length : 0;
 }
 
-/** Estilos que a ligação em lote trata como subtítulo por omissão (o utilizador escolhe os seus no diálogo de "Criação Links Índice"). */
+/** Estilos que a ligação em lote trata como subtítulo por omissão (o utilizador escolhe os seus no diálogo de "Ligações do Índice"). */
 export const DEFAULT_SUBTITLE_STYLES: readonly string[] = ['p-bold', 'p-italic', 'p-bold-italic', 'p-uppercase'];
 
 /** `<p class="… estilo …">…</p>` para qualquer um de `styles` (classe inteira: `p-sub` não apanha `p-sub-2`). Sem estilos, não casa com nada. */

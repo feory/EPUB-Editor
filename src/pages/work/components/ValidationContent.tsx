@@ -104,7 +104,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                     key={`err-${i}`}
                     className={`bg-white border border-rose-200 rounded-xl p-3 shadow-sm transition-all ${isNavigable ? 'cursor-pointer hover:border-primary hover:shadow-md' : ''}`}
                     onClick={() => { if (isNavigable) onGoToIssue!(extractTextFromHtml(html!), { file, html }); }}
-                    title={isNavigable ? 'Clique para ir ao local no editor' : undefined}
+                    title={isNavigable ? 'Clica para ir ao local no editor' : undefined}
                   >
                     <div className="flex items-start gap-2.5">
                       <div className="w-6 h-6 rounded-lg bg-rose-100 flex items-center justify-center shrink-0">
@@ -185,7 +185,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                     key={`warn-${i}`}
                     className={`bg-white border ${borderColor} rounded-xl p-3 shadow-sm transition-all ${isNavigable ? 'cursor-pointer hover:border-primary hover:shadow-md' : ''}`}
                     onClick={() => { if (isNavigable) onGoToIssue!(extractTextFromHtml(html!), { file, html }); }}
-                    title={isNavigable ? 'Clique para ir ao local no editor' : undefined}
+                    title={isNavigable ? 'Clica para ir ao local no editor' : undefined}
                   >
                     <div className="flex items-start gap-2.5">
                       <div className={`w-6 h-6 rounded-lg ${bgColor} flex items-center justify-center shrink-0`}>
@@ -338,7 +338,7 @@ export const ValidationContent: React.FC<ValidationContentProps> = ({
                     key={i}
                     className={`bg-white border border-rose-200 rounded-xl p-3 shadow-sm transition-all ${isNavigable ? 'cursor-pointer hover:border-primary hover:shadow-md' : ''}`}
                     onClick={() => { if (isNavigable) onGoToIssue!(issue.context); }}
-                    title={isNavigable ? 'Clique para ir ao local no editor' : undefined}
+                    title={isNavigable ? 'Clica para ir ao local no editor' : undefined}
                   >
                     <div className="flex items-start gap-2.5">
                       <div className="w-6 h-6 rounded-lg bg-rose-100 flex items-center justify-center shrink-0">

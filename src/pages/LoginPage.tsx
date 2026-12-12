@@ -32,7 +32,7 @@ export function LoginPage() {
       if (status === 429) {
         const retryAfter = axiosErr.response?.headers?.['retry-after'];
         const minutes = retryAfter ? Math.ceil(Number(retryAfter) / 60) : 15;
-        setError(`Demasiadas tentativas. Tente novamente em ${minutes} min.`);
+        setError(`Demasiadas tentativas. Tenta novamente em ${minutes} min.`);
       } else if (status === 401) {
         setError('Email ou password incorretos.');
       } else {

@@ -29,7 +29,7 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     versionDiff: ReturnType<typeof useVersionDiff>;
     fullHtml: string;
 }) {
-    const { openPanel, togglePanel, closeAllPanels, activePanel } = sidebars;
+    const { openPanel, togglePanel, closeAllPanels, activePanel, restoreSidebar, setIsSidebarOpen } = sidebars;
     const { closeDiffSidebar, handleCompareFile } = diff;
     const { close: closeVersions, compareWithEditor, compareDraft } = versionDiff;
 
@@ -70,18 +70,19 @@ export function useWorkPanels({ sidebars, diff, versionDiff, fullHtml }: {
     // handleCompareFile fecha os painéis sozinho (onOpen do useDiffComparison).
     const compareFile = useCallback((file: File) => { closeVersions(); handleCompareFile(file); }, [closeVersions, handleCompareFile]);
     const compareHistory = useCallback((file: HistoryFile) => {
-        closeDiffSidebar(); closeAllPanels();
+        closeDiffSidebar(); closeAllPanels(); setIsSidebarOpen(false);
         void compareWithEditor(file, fullHtml);
-    }, [closeDiffSidebar, closeAllPanels, compareWithEditor, fullHtml]);
+    }, [closeDiffSidebar, closeAllPanels, setIsSidebarOpen, compareWithEditor, fullHtml]);
     const compareWithDraft = useCallback((draft: Draft) => {
-        closeDiffSidebar(); closeAllPanels();
+        closeDiffSidebar(); closeAllPanels(); setIsSidebarOpen(false);
         void compareDraft(draft, fullHtml);
-    }, [closeDiffSidebar, closeAllPanels, compareDraft, fullHtml]);
+    }, [closeDiffSidebar, closeAllPanels, setIsSidebarOpen, compareDraft, fullHtml]);
 
     const shown = panelWidth(width, windowWidth);
     const overlay = windowWidth < NARROW_PX;
     const reserveSpace = windowWidth >= 1600 + shown + 20 + 96;
     const anyOpen = !!activePanel || diff.showDiffSidebar || versionDiff.open;
+    useEffect(() => { if (!anyOpen) restoreSidebar(); }, [anyOpen, restoreSidebar]);
     const panelPad = shown + 24; // painel a 16px da direita + 8px até à barra lateral (como da barra ao editor)
 
     return {

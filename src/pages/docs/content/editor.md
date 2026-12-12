@@ -59,7 +59,7 @@ Ao importar para o livro aberto, há opções como:
 - união de parágrafos partidos;
 - converter listas em diálogo (travessão).
 
-Em **Ferramentas → Auxílio → Conversões** aplicas estas mesmas arrumações ao texto que já lá está.
+Em **Ferramentas → Livro e índice → Conversões** aplicas estas mesmas arrumações ao texto que já lá está.
 
 As imagens do livro importado são enviadas e guardadas automaticamente; imagens EPS e PDF são convertidas.
 
@@ -173,20 +173,20 @@ A **Galeria** (ícone na barra à direita do editor) mostra todas as imagens do 
 Marca-se o texto da nota com o estilo «Nota de Rodapé». No EPUB exportado ficam como notas clicáveis, com ligação de ida e de volta.
 
 ### Índice (sumário)
-- **Criação Links Índice**: liga automaticamente cada linha do Índice ao capítulo com o mesmo título.
+- **Ligações do Índice**: liga automaticamente cada linha do Índice ao capítulo com o mesmo título.
 - **Ligar a…**: para as entradas que o automático não apanha, escolhes tu o capítulo ou subtítulo (com pesquisa), no mini-menu do editor.
 - **Âncoras**: podes marcar um ponto qualquer do texto como destino de uma ligação.
 - **Remover ligação** ou **Remover âncora** quando já não fizerem falta.
-- **Editor de TOC** (Ferramentas): ajustar o Índice de navegação do EPUB.
+- **Editor do Índice** (Ferramentas): ajustar o Índice de navegação do EPUB.
 
 ### Índice remissivo
-- **Limpeza de Índice Remissivo**: remove os números de páginas do índice remissivo importado.
-- **Ligação e Recuos do Índice Remissivo**: liga cada número de página ao marcador dessa página e, se o livro tiver PDF de impressão, lê dele o recuo de cada entrada: entrada principal (`p-indice`) ou subentrada (`p-indice-sub`). Sem PDF, só liga as páginas. Podes repetir à vontade.
+- **Limpar Índice Remissivo**: remove os números de páginas do índice remissivo importado.
+- **Ligar Índice Remissivo**: liga cada número de página ao marcador dessa página e, se o livro tiver PDF de impressão, lê dele o recuo de cada entrada: entrada principal (`p-indice`) ou subentrada (`p-indice-sub`). Sem PDF, só liga as páginas. Podes repetir à vontade.
 
 ### Lista de páginas (page-list)
 Para os leitores poderem saltar «para a página 57» como no livro em papel. A aplicação:
 - deteta os números de página no PDF importado e **marca os fins de página** no texto;
-- permite **Ferramentas → Auxílio → Atualização Pagelist** quando o livro muda;
+- permite **Ferramentas → Livro e índice → Numeração de Páginas** quando o livro muda;
 - exporta a lista no EPUB.
 
 ---

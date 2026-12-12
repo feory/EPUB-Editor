@@ -172,7 +172,7 @@ Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que fa
 
 **Automático** (para o livro todo):
 
-1. Abre **Ferramentas** → **Criação Links Índice**.
+1. Abre **Ferramentas** → **Livro e índice** → **Ligações do Índice**.
 
 **À mão**, para uma entrada que o automático não apanhou:
 

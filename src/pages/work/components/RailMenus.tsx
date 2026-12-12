@@ -13,12 +13,12 @@ const RailMenu: React.FC<{ label: string; icon: React.ReactNode; disabled?: bool
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" onClick={() => setOpen(!open)} disabled={disabled} title={title ?? label} aria-label={label} aria-haspopup="true" aria-expanded={open}
+      <button type="button" onClick={() => setOpen(!open)} disabled={disabled} title={title} data-tip={title ? undefined : label} aria-label={label} aria-expanded={open}
         className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors disabled:opacity-40 disabled:pointer-events-none ${open ? 'bg-slate-700 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
         {icon}
       </button>
       {open && (
-        <div ref={fitInViewport} className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
+        <div ref={fitInViewport} role="group" aria-label={label} className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
           {children(close)}
         </div>
       )}
@@ -84,7 +84,7 @@ export const ValidationMenu: React.FC<{
 );
 
 export const ExportButton: React.FC<{ onExport: () => void; isLoading: boolean; htmlContent: string }> = ({ onExport, isLoading, htmlContent }) => (
-  <button type="button" onClick={() => onExport()} disabled={isLoading || !htmlContent} title={placeLabel('export')} aria-label={placeLabel('export')}
+  <button type="button" onClick={() => onExport()} disabled={isLoading || !htmlContent} data-tip={placeLabel('export')} aria-label={placeLabel('export')}
     className="h-9 w-9 flex items-center justify-center rounded-lg transition-colors disabled:opacity-40 disabled:pointer-events-none text-slate-500 hover:bg-slate-100 hover:text-slate-800">
     {isLoading ? <Loader2 size={18} className="animate-spin" /> : <Download size={18} />}
   </button>

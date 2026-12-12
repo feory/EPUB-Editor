@@ -32,6 +32,7 @@ const ShortcutsModalComponent: React.FC<ShortcutsModalProps> = ({ onClose }) => 
             { keys: ['Alt', 'Shift', 'I'], desc: 'Parágrafo indentado' },
             { keys: ['Ctrl', 'T'], desc: 'Parágrafo de Topo (espaço extra)' },
                 { keys: ['Alt', 'Shift', '↑ ↓'], desc: 'Mover o bloco para cima ou para baixo' },
+                { keys: ['Alt', 'Shift', 'M'], desc: 'Opções do bloco' },
         ]},
         { group: 'Formatação de Capítulos', items: [
             { keys: ['Ctrl', '1'], desc: 'Título Principal (H1)' },

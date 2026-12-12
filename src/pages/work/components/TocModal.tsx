@@ -52,11 +52,11 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <ListTree size={18} className="text-slate-500" />
-                        Editor de TOC
+                        Editor do Índice
                         <span className="group relative inline-flex cursor-help">
                             <Info size={15} className="text-slate-400" />
                             <span className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 w-64 rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-normal normal-case tracking-normal text-slate-700 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 z-50">
-                                Arraste para reodernação.
+                                Arrasta para reordenar.
                             </span>
                         </span>
                     </h2>

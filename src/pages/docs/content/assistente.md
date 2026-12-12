@@ -154,7 +154,7 @@ Se o EPUB está pesado, o assistente reduz as imagens: as que forem **mais larga
 - *«Reduz as imagens para 1200 px de largura.»*
 - *«O ebook está pesado.»* → o assistente explica o que faria e **pergunta** se queres, antes de mexer.
 
-> **Atenção:** é a única coisa que o assistente faz **sem Aplicar e sem Reverter**: os ficheiros das imagens são substituídos no servidor e **não se desfaz**. Por isso ele só comprime quando lho pedes. Fazer isto também está em Ferramentas → Auxílio → Compressão de Imagens.
+> **Atenção:** é a única coisa que o assistente faz **sem Aplicar e sem Reverter**: os ficheiros das imagens são substituídos no servidor e **não se desfaz**. Por isso ele só comprime quando lho pedes. Fazer isto também está em Ferramentas → Livro e índice → Compressão de Imagens.
 
 ---
 

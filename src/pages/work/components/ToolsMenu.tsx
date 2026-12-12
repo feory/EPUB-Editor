@@ -2,7 +2,7 @@ import { fitInViewport } from '../hooks/fitInViewport';
 import React, { useRef, useState } from 'react';
 import { placeLabel } from '../../../../shared/app-places.js';
 import {
-  FileUp, History, Keyboard, Hash, ChevronRight, Palette, GitCompare, ListX, Wand2, Link, Wrench, Type, ListTree, RefreshCw, BookMarked, ImageDown
+  FileUp, History, Keyboard, Hash, ChevronRight, Palette, GitCompare, ListX, Wand2, Link, Wrench, Sparkles, Type, ListTree, RefreshCw, BookMarked, ImageDown
 } from 'lucide-react';
 import { useMenuDismiss } from '../hooks/useMenuDismiss';
 
@@ -30,7 +30,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
   onFileSelect, isLoading, onOpenCompare, onFetchHistory, onEditToc, readOnly, onUpdatePageList, onConversions, onCompressImages, onLinkIndiceEntries, onShowStats, onCleanIndex, onFormatIndex, onShowFonts, onShowStyleEditor, onShowShortcuts
 }) => {
   const [open, setOpen] = useState(false);
-  // Submenus aninhados (Auxílio/Estilos) — clicáveis, não só hover, para teclado/leitor de ecrã (ver DESIGN.md).
+  // Submenus aninhados (Livro e índice/Estilos) — clicáveis, não só hover, para teclado/leitor de ecrã (ver DESIGN.md).
   const [subMenu, setSubMenu] = useState<'aux' | 'estilos' | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   // Escape fecha o mais interno primeiro (submenu), só depois o menu.
@@ -40,13 +40,13 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" onClick={toggle} disabled={readOnly} title={title ?? 'Ferramentas'} aria-label="Ferramentas" aria-haspopup="true" aria-expanded={open}
+      <button type="button" onClick={toggle} disabled={readOnly} title={title} data-tip={title ? undefined : 'Ferramentas'} aria-label="Ferramentas" aria-expanded={open}
         className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors disabled:opacity-40 disabled:pointer-events-none ${open ? 'bg-slate-700 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
         <Wrench size={18} />
       </button>
 
             {open && (
-              <div ref={fitInViewport} className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
+              <div ref={fitInViewport} role="group" aria-label="Ferramentas" className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
                 <label className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 cursor-pointer transition-colors">
                   <FileUp size={16} className="text-slate-400" />
                   <span>Importação</span>
@@ -78,16 +78,16 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                 <div className="relative">
                   <button
                     onClick={() => setSubMenu(subMenu === 'aux' ? null : 'aux')}
-                    aria-haspopup="true"
+                   
                     aria-expanded={subMenu === 'aux'}
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                   >
-                    <Wrench size={16} className="text-slate-400" />
-                    <span className="flex-1 text-left">Auxílio</span>
+                    <Sparkles size={16} className="text-slate-400" />
+                    <span className="flex-1 text-left">Livro e índice</span>
                     <ChevronRight size={14} className={`text-slate-400 transition-transform duration-200 ${subMenu === 'aux' ? '-rotate-90' : ''}`} />
                   </button>
                   {subMenu === 'aux' && (
-                  <div ref={fitInViewport} className="absolute right-full bottom-0 mr-1 w-56 bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
+                  <div ref={fitInViewport} className="absolute right-full bottom-0 mr-1 w-max min-w-56 whitespace-nowrap bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
                     <button
                       onClick={() => { onUpdatePageList(); setOpen(false); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
@@ -129,7 +129,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                     >
                       <ListX size={16} className="text-slate-400 shrink-0" />
-                      <span className="flex-1 text-left">Limpeza de Índice Remissivo</span>
+                      <span className="flex-1 text-left">Limpar Índice Remissivo</span>
                     </button>
                     <button
                       onClick={() => { onFormatIndex(); setOpen(false); }}
@@ -137,7 +137,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors disabled:opacity-50"
                     >
                       <Link size={16} className="text-slate-400 shrink-0" />
-                      <span className="flex-1 text-left">Ligação e Recuos do Índice Remissivo</span>
+                      <span className="flex-1 text-left">Ligar Índice Remissivo</span>
                     </button>
                   </div>
                   )}
@@ -146,7 +146,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                 <div className="relative">
                   <button
                     onClick={() => setSubMenu(subMenu === 'estilos' ? null : 'estilos')}
-                    aria-haspopup="true"
+                   
                     aria-expanded={subMenu === 'estilos'}
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"
                   >
@@ -155,7 +155,7 @@ export const ToolsMenu: React.FC<ToolsMenuProps> = ({
                     <ChevronRight size={14} className={`text-slate-400 transition-transform duration-200 ${subMenu === 'estilos' ? '-rotate-90' : ''}`} />
                   </button>
                   {subMenu === 'estilos' && (
-                  <div ref={fitInViewport} className="absolute right-full bottom-0 mr-1 w-56 bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
+                  <div ref={fitInViewport} className="absolute right-full bottom-0 mr-1 w-max min-w-56 whitespace-nowrap bg-white border border-border rounded-xl shadow-xl py-2 z-[110]">
                     <button
                       onClick={() => { onShowFonts(); setOpen(false); }}
                       className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-200 transition-colors"

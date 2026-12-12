@@ -1,4 +1,4 @@
-// Operações puras do Editor de TOC: reordenar (por subárvore) e renomear capítulos.
+// Operações puras do Editor do Índice: reordenar (por subárvore) e renomear capítulos.
 // Trabalham sobre as `parts` do split de capítulos (1:1 com `chapters[]`), sem tocar no DOM.
 
 import { decodeEntities } from './entities';

@@ -95,6 +95,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     // --- Save --- (regras no saver.ts; aqui só se liga ao React, à cache e às notificações)
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [unsaved, setUnsaved] = useState(false);
     const [draft, setDraft] = useState<Draft | null>(null);
     // Gravar usa SEMPRE o getter "latest" (inclui a edição ainda presa no debounce) — não o
     // getSyncedHtmlContent, que só vê o que já passou pelo reducer.
@@ -110,6 +111,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         drafts,
         readOnly: () => live.current.readOnly,
         onBusy: setIsSaving,
+        onDirty: setUnsaved,
         onSaved: (content, notify) => {
             // Cache a staleTime: Infinity — sem isto reentrar no editor recarregava o texto antigo.
             queryClient.setQueryData(['ebook-content', isbn], { content, source: 'saved' });
@@ -264,7 +266,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     const handleApplyDropCaps = useCallback(() => applyEdit(bookEdit.applyDropCaps(getBook())), [applyEdit, getBook]);
     const handleLinkIndiceEntries = useCallback((subtitleStyles?: readonly string[]) => applyEdit(bookEdit.linkIndice(getBook(), subtitleStyles)), [applyEdit, getBook]);
     const handleFormatIndex = useCallback((pages: PdfPageText[] | null) => applyEdit(bookEdit.formatIndex(getBook(), pages)), [applyEdit, getBook]);
-    const getParagraphStyles = useCallback(() => listParagraphStyles(getBook().parts), [getBook]); // para o diálogo de "Criação Links Índice"
+    const getParagraphStyles = useCallback(() => listParagraphStyles(getBook().parts), [getBook]); // para o diálogo de "Ligações do Índice"
     // Mini-menu do editor ("Ligar a…"): uma entrada, ou null no alvo = remover a ligação.
     const handleLinkIndiceEntryManual = useCallback((pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) =>
         applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex, savedSubtitleStyles(isbn ?? '') ?? undefined)), [applyEdit, getBook, isbn]);
@@ -362,6 +364,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         isLoadingChapter: contentState.isLoadingChapter,
         isLargeBook: chapterSync.isLargeBook,
         lastSaved,
+        unsaved,
 
         readOnly,
         presence,

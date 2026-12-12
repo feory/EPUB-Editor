@@ -533,6 +533,11 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
                 moveBlock(dir, editor.dom.getParent(editor.selection.getNode(), editor.dom.isBlock) as HTMLElement | null);
             });
         }
+        editor.addShortcut('alt+shift+m', 'Menu do bloco', () => {
+            document.querySelector<HTMLButtonElement>('[data-block-menu]')?.click();
+            // O menu monta no render seguinte; o foco passa para a 1.ª opção.
+            setTimeout(() => document.querySelector<HTMLButtonElement>('[data-element-menu] button')?.focus(), 50);
+        });
         editor.on('mousemove', (e: MouseEvent) => { lastX = e.clientX; lastY = e.clientY; updateGrip(); });
         editor.on('NodeChange', updateGrip);
         // Rato sai do editor: sem mousemove a pega ficava visível.

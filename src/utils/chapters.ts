@@ -159,7 +159,7 @@ export const isExplicitH1Part = (content: string): boolean => matchChapterMarker
  */
 export function insertChapterMarkers(html: string): string {
     // Só h1/h2 continuam a auto-promover a capítulo no import — h3 fica disponível como nível
-    // (via Editor de TOC), mas não se torna quebra sozinho só por aparecer no documento
+    // (via Editor do Índice), mas não se torna quebra sozinho só por aparecer no documento
     // (continua a poder ser um subtítulo normal dentro do corpo).
     // Um marcador `[hidden]` também conta: o heading que se lhe segue não ganha outro marcador.
     if (/class=["'][^"']*chapter-break-h[12][^"']*["']|data-title=["'][^"']*\[hidden\]/i.test(html)) return html;

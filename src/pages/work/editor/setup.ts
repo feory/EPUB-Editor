@@ -341,7 +341,8 @@ export function createEditorSetup(deps: SetupDeps) {
         // que só faz dropdowns de 1 coluna). Fica no canto esquerdo do mini-menu (1º item).
         ([['psmorepara', 'para'], ['psmorehead', 'head']] as const).forEach(([name, kind]) => {
             editor.ui.registry.addButton(name, {
-                icon: 'ps-vdots',
+                icon: 'more-drawer',
+                tooltip: 'Mais estilos',
                 onAction: () => openStyleMenu(kind),
             });
         });
@@ -479,6 +480,14 @@ export function createEditorSetup(deps: SetupDeps) {
             },
         });
 
+        // Teclas da página que o iframe não propaga: Esc (fecha painel / sai do Modo Foco) e Ctrl+Shift+F.
+        editor.on('keydown', (e) => {
+            const focusKey = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f';
+            if (e.isDefaultPrevented() || (e.key !== 'Escape' && !focusKey)) return;
+            const forwarded = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, cancelable: true });
+            if (!document.dispatchEvent(forwarded)) e.preventDefault();
+        });
+
         // Barra de estado: mostrar o CSS do bloco selecionado (seletor de classes
         // + style inline, e o código inline dos elementos em linha sob o cursor — cssInfo.ts) à esquerda do element-path. ponytail: injeta um elemento
         // próprio na .tox-statusbar e atualiza-o no NodeChange (o element-path do
@@ -488,7 +497,7 @@ export function createEditorSetup(deps: SetupDeps) {
             if (!cssInfoEl) return;
             const node = editor.selection.getNode();
             const block = blockOf(node);
-            const text = block && /^(P|H[1-6])$/.test(block.nodeName) ? blockCssInfo(block, node) : '';
+            const text = block && /^(P|H[1-6])$/.test(block.nodeName) && !isBreakClass(block.className) ? blockCssInfo(block, node) : '';
             cssInfoEl.textContent = text;
             cssInfoEl.title = text || 'CSS do bloco selecionado'; // a barra corta com reticências: o texto inteiro vê-se ao passar o rato
         };
@@ -563,7 +572,7 @@ export function createEditorSetup(deps: SetupDeps) {
             },
         });
         // "Ligar a…" no mini-menu do Índice: abre o painel React (overlays/IndiceLinkPanel.tsx) com
-        // capítulos e subtítulos — cobre as entradas que o automático (Criação Links Índice, ver
+        // capítulos e subtítulos — cobre as entradas que o automático (Ligações do Índice, ver
         // indice-links.ts) não apanha, ex. título da entrada e do capítulo não batem por texto. Só
         // ativo dentro do capítulo classificado como Índice; chapters/activeChapterIndex vêm por
         // ref porque este setup() só corre uma vez, no mount.

@@ -19,7 +19,7 @@ function initialSelection(isbn: string, styles: Props['styles']): Set<string> {
     return new Set((savedSubtitleStyles(isbn) ?? DEFAULT_SUBTITLE_STYLES).filter((c) => present.has(c)));
 }
 
-/** "Criação Links Índice": o utilizador diz que estilos de parágrafo são subtítulos (as entradas do Índice sem capítulo próprio ligam-se a eles). */
+/** "Ligações do Índice": o utilizador diz que estilos de parágrafo são subtítulos (as entradas do Índice sem capítulo próprio ligam-se a eles). */
 export const IndiceLinksModal: React.FC<Props> = ({ isbn, styles, onConfirm, onClose }) => {
     useBodyScrollLock();
     const dialogRef = useDialog(onClose);
@@ -36,7 +36,7 @@ export const IndiceLinksModal: React.FC<Props> = ({ isbn, styles, onConfirm, onC
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
             <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
-                    <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2"><BookMarked size={18} className="text-slate-500" />Criação Links Índice</h2>
+                    <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2"><BookMarked size={18} className="text-slate-500" />Ligações do Índice</h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>
                 <div className="p-6 pb-3 text-sm text-slate-600">

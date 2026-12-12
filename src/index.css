@@ -304,3 +304,23 @@ body.ps-image-modal .tox-tinymce-aux .tox-pop { display: none !important; }
 body:has([data-ai-sidebar]) [data-html-edit] {
   max-width: max(320px, calc(100vw - var(--html-left) - 452px));
 }
+
+/* Dica imediata dos botões só de ícone da barra lateral do editor. */
+nav [data-tip] { position: relative; }
+nav [data-tip]:not([aria-expanded="true"]):hover::after,
+nav [data-tip]:not([aria-expanded="true"]):focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 110;
+}

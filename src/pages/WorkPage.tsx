@@ -101,7 +101,7 @@ export function WorkPage() {
   const work = useEbookWork(isbn, editorRef);
   const { user } = useAuth();
   const comments = useComments(isbn);
-  // "Ligação e Recuos do Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
+  // "Ligar Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
   const handleFormatIndex = async () => {
     const entry = isbn ? await printPdfs.get(isbn).catch(() => null) : null;
     work.handleFormatIndex(entry ? await entry.pdf.pages().catch(() => null) : null);
@@ -230,6 +230,8 @@ export function WorkPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isFocusMode) setIsFocusMode(false);
+      // Esc fecha o painel lateral, salvo com um menu ou diálogo aberto (esse fecha-se primeiro).
+      else if (e.key === 'Escape' && !e.defaultPrevented && panels.anyOpen && !document.querySelector('[role=dialog], [role=menu], nav [aria-expanded=true], .tox [aria-expanded=true]')) panels.closeAll();
       if (e.key === 'F' && e.shiftKey && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         handleToggleFocusMode();
@@ -237,7 +239,7 @@ export function WorkPage() {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isFocusMode, handleToggleFocusMode]);
+  }, [isFocusMode, handleToggleFocusMode, panels]);
 
   // Auto-open validation sidebar when results arrive; close it when they clear
   // (e.g. another validator returns no errors) so the reserved space is released.
@@ -280,7 +282,7 @@ export function WorkPage() {
   const processFile = useCallback((file: File) => {
     const format = detectFormat(file);
     if (!format) {
-      showNotification('error', 'Formato não suportado. Use PDF, DOCX, IDML/ZIP, EPUB ou HTML.');
+      showNotification('error', 'Formato não suportado. Usa PDF, DOCX, IDML/ZIP, EPUB ou HTML.');
       return;
     }
     if (format !== 'epub') { setPendingImportFile(file); return; }
@@ -429,7 +431,7 @@ export function WorkPage() {
     removeAnchorFromBook: work.handleRemoveCommentAnchor,
   });
 
-  // Ferramenta "Atualização Pagelist": PDF trocado com o painel PDF de Impressão eventualmente
+  // Ferramenta "Numeração de Páginas": PDF trocado com o painel PDF de Impressão eventualmente
   // aberto — o painel só relê o ficheiro no mount; bump de pdfVersion força-o a remontar.
   const handlePagelistUpdated = useCallback((anchors: PageAnchor[]) => {
     work.handleGeneratePageList(anchors);
@@ -496,8 +498,10 @@ export function WorkPage() {
   const presence = work.presence;
   const presenceBanner = work.readOnly
     ? (presence.freed
-      ? { tone: 'amber', text: 'Edição libertada — recarregue a página para começar a editar.' }
-      : { tone: 'amber', text: `Modo leitura — ${presence.holderEmail ?? 'outro utilizador'} está a editar este projeto.` })
+      ? { tone: 'amber', text: 'Edição libertada — recarrega a página para começar a editar.' }
+      : { tone: 'amber', text: presence.holderEmail && presence.holderEmail === user?.email
+        ? 'Modo leitura — este projeto está aberto noutro separador ou computador com a tua conta. Fecha-o lá e recarrega esta página.'
+        : `Modo leitura — ${presence.holderEmail ?? 'outro utilizador'} está a editar este projeto.` })
     : (presence.others.length > 0
       ? { tone: 'slate', text: `${presence.others.join(', ')} também está a ver este projeto.` }
       : null);
@@ -547,6 +551,7 @@ export function WorkPage() {
       )}
       {!isFocusMode && (
         <WorkToolbar
+          title={work.title}
           editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
           // Margem do <main> (px-12 ou px-6 centrado) + metade da Estrutura (330px).
           structureCenter={!sidebars.isSidebarOpen ? undefined
@@ -567,6 +572,7 @@ export function WorkPage() {
       )}
 
       <main
+        aria-label="Editor do livro"
         className={`flex-1 w-full ${isFocusMode
           ? 'py-16 max-w-[1400px] mx-auto px-8'
           : (anySidebarOpen || panels.reserveSpace)
@@ -670,7 +676,7 @@ export function WorkPage() {
                 htmlContent={work.htmlContent}
               />
             </>} save={{
-              disabled: work.isLoading || !work.htmlContent || work.readOnly, lastSaved: work.lastSaved, onSave: work.saveContent,
+              disabled: work.isLoading || !work.htmlContent || work.readOnly, lastSaved: work.lastSaved, unsaved: work.unsaved, onSave: work.saveContent,
             }} />}
           </div>
         )}
