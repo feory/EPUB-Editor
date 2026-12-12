@@ -241,12 +241,26 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         if (edit.html !== undefined) {
             if (edit.commit === 'keep') commitHtml(edit.html);
             else {
-                dispatch({ type: 'LOAD_CONTENT', payload: edit.html });
-                if (isbn) save(edit.html);
+                // Recarregar limpa o anular do editor → o aviso leva um "Anular" que repõe o livro.
+                const before = live.current.getLatestHtmlContent();
+                const load = (html: string) => { dispatch({ type: 'LOAD_CONTENT', payload: html }); if (isbn) save(html); };
+                load(edit.html);
+                let after: string | undefined;
+                setTimeout(() => { after = live.current.getLatestHtmlContent(); }, 0);
+                if (edit.notice) {
+                    showNotification(edit.notice.type, edit.notice.text, 10000, {
+                        label: 'Anular',
+                        run: () => {
+                            if (live.current.getLatestHtmlContent() === after) load(before);
+                            else showNotification('info', 'O livro já mudou depois disso. Recupera a versão anterior no Histórico.', 8000);
+                        },
+                    });
+                }
+                return;
             }
         }
         if (edit.notice) showNotification(edit.notice.type, edit.notice.text);
-    }, [commitHtml, isbn, save, showNotification]);
+    }, [commitHtml, isbn, save, showNotification, live]);
 
     const chapterActions = useMemo<ChapterActions>(() => ({
         rename: (index, title) => applyEdit(bookEdit.renameChapter(getBook(), index, title)),

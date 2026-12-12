@@ -10,10 +10,13 @@ interface Notification {
   message: string;
   duration?: number;
   isClosing?: boolean;
+  action?: NotificationAction;
 }
 
+export interface NotificationAction { label: string; run: () => void }
+
 interface NotificationContextType {
-  showNotification: (type: NotificationType, message: string, duration?: number) => string;
+  showNotification: (type: NotificationType, message: string, duration?: number, action?: NotificationAction) => string;
   hideNotification: (id: string) => void;
   clearNotifications: () => void;
 }
@@ -34,10 +37,10 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     }, 300);
   }, []);
 
-  const showNotification = useCallback((type: NotificationType, message: string, duration = 3000) => {
+  const showNotification = useCallback((type: NotificationType, message: string, duration = 3000, action?: NotificationAction) => {
     const id = Math.random().toString(36).substring(2, 9);
     setNotifications((prev) => {
-      return [...prev, { id, type, message, duration }];
+      return [...prev, { id, type, message, duration, action }];
     });
 
     if (duration > 0) {
@@ -70,6 +73,10 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
               {n.type === 'info' && <Loader2 className="animate-spin" size={24} />}
             </div>
             <span className="flex-1 font-bold text-sm text-slate-700">{n.message}</span>
+            {n.action && (
+              <button type="button" onClick={() => { hideNotification(n.id); n.action!.run(); }}
+                className="shrink-0 px-3 py-1.5 rounded-lg border border-border text-sm font-bold text-slate-700 hover:bg-slate-100">{n.action.label}</button>
+            )}
             <button aria-label="Fechar" title="Fechar" 
               onClick={() => hideNotification(n.id)} 
               className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-text-muted transition-colors"

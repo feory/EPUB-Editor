@@ -180,12 +180,6 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <FileUp size={20} />
                         Opções de Importação
-                        <span className="relative group shrink-0" tabIndex={0} aria-label={`Importar ${fileName} substituirá o conteúdo atual.`}>
-                            <Info size={16} className="text-text-muted hover:text-primary transition-colors" />
-                            <span className="absolute left-0 top-full mt-2 w-64 p-2.5 rounded-lg bg-slate-900 text-white text-xs font-normal leading-relaxed opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
-                                Importar <span className="font-bold">{fileName}</span> substituirá o conteúdo atual.
-                            </span>
-                        </span>
                     </h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>
@@ -431,7 +425,9 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                     )}
                 </div>
 
-                <div className="p-6 bg-slate-50 border-t border-border flex gap-3">
+                <div className="p-6 bg-slate-50 border-t border-border flex flex-col gap-3">
+                    <p className="text-sm text-slate-700"><b className="break-all">{fileName}</b> substitui o texto atual do livro.</p>
+                    <div className="flex gap-3">
                     <button
                         className="flex-1 py-3 border border-border text-text-main rounded-xl font-bold transition-all hover:bg-slate-100 active:scale-95"
                         onClick={onClose}
@@ -442,8 +438,9 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                         className="flex-1 py-3 bg-slate-700 hover:bg-slate-800 text-white rounded-xl font-bold transition-all shadow-md active:scale-95"
                         onClick={() => onConfirm(options, isMapping ? mapping : undefined)}
                     >
-                        Importar
+                        Substituir conteúdo
                     </button>
+                    </div>
                 </div>
             </div>
         </div>

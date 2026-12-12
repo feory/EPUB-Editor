@@ -140,6 +140,18 @@ test('save confirmado com edição nova a meio mantém o rascunho dessa edição
     expect(s.draft?.html).toBe('<p>c</p>');
 });
 
+test('com a oferta de recuperação aberta, gravar não apaga o rascunho; depois de resolvida volta a apagar', async () => {
+    const { saver, s } = setup();
+    saver.baseline();
+    s.draft = { html: '<p>rascunho</p>', ts: 1 };
+    expect((await saver.checkDraft())?.html).toBe('<p>rascunho</p>');
+    await saver.save('<p>novo</p>');
+    expect(s.draft?.html).toBe('<p>rascunho</p>');
+    saver.resolveDraft(true);
+    await saver.save('<p>rascunho</p>');
+    expect(s.draft).toBeNull();
+});
+
 test('save explícito de texto vazio não chega ao servidor', async () => {
     const { saver, log } = setup();
     saver.baseline();

@@ -314,7 +314,7 @@ export function BlockOverlays({
                         ref={openUpIfClipped(elMenu.top)}
                         data-element-menu role="group" aria-label="Opções do bloco"
                         onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeElementMenu(); document.querySelector<HTMLIFrameElement>('.tox-edit-area__iframe')?.contentWindow?.focus(); } }}
-                        style={{ position: 'fixed', top: elMenu.top, left: elMenu.left, maxHeight: `calc(100vh - ${elMenu.top}px - 8px)`, zIndex: 111 }}
+                        style={{ position: 'fixed', top: elMenu.top, left: elMenu.left, zIndex: 111 }}
                         className="w-60 overflow-y-auto p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
                         {((elMenu.chapterBreak ? [[['rename', 'Editar nome', Pencil]], [['delete', 'Eliminar', Trash2]]] : [

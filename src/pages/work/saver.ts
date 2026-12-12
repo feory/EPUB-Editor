@@ -67,7 +67,8 @@ export function createSaver(deps: SaverDeps) {
             failed = false;
             // Sem edição mais recente: qualquer rascunho (mesmo de um texto anterior ao enviado) ficou para trás.
             // Com edição nova a meio, só o rascunho deste mesmo texto cai — o novo escreve-se a seguir.
-            void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
+            // Com a oferta de recuperação aberta, o rascunho guardado é o dela: fica até o utilizador decidir.
+            if (!holdDrafts) void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
             deps.onSaved(content, notify);
             deps.onDirty?.(pending() !== null);
         } catch (error) {

@@ -8,6 +8,7 @@ import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
+import { ConfirmModal, type Confirmation } from './work/modals/ConfirmModal';
 import { ConversionsModal } from './work/modals/ConversionsModal';
 import { ExportWarningModal } from './work/modals/ExportWarningModal';
 import { exportBlockers } from './work/utils/export-blockers';
@@ -160,6 +161,7 @@ export function WorkPage() {
   const [galleryTab, setGalleryTab] = useState<GalleryTab>('images');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const openShortcuts = useCallback(() => setShowShortcuts(true), []);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [showStats, setShowStats] = useState(false);
   const [showCompressImages, setShowCompressImages] = useState(false);
   const [showStyleEditor, setShowStyleEditor] = useState(false);
@@ -507,6 +509,30 @@ export function WorkPage() {
       ? { tone: 'slate', text: `${presence.others.join(', ')} também está a ver este projeto.` }
       : null);
 
+  const handleCleanIndex = () => {
+    const isIndex = /[íi]ndice/i.test(work.chapters[work.activeChapterIndex]?.title ?? '');
+    const plan = editorRef.current?.planIndexCleanup(isIndex);
+    if (plan === 'no-scope') showNotification('info', 'Abre o capítulo do Índice Remissivo ou seleciona o texto a limpar.', 6000);
+    else if (!plan) showNotification('info', 'Não há números de página para limpar.');
+    else setConfirmation({
+      title: 'Limpar o Índice Remissivo?',
+      message: `Os números de página saem de ${plan.changed} ${plan.changed === 1 ? 'parágrafo' : 'parágrafos'}. Podes anular no editor.`,
+      confirmLabel: 'Limpar',
+      onConfirm: plan.apply,
+    });
+  };
+
+  // Recuperar substitui o texto: se já houve edições desde que o livro abriu, pergunta primeiro.
+  const handleRestoreDraft = () => {
+    if (!work.unsaved && !work.lastSaved) { work.restoreDraft(); return; }
+    setConfirmation({
+      title: 'Substituir o texto atual?',
+      message: 'O rascunho é anterior ao que escreveste desde que abriste o livro. O que já gravaste continua no Histórico; o que ainda não gravaste perde-se.',
+      confirmLabel: 'Recuperar',
+      onConfirm: work.restoreDraft,
+    });
+  };
+
   const toolsMenuProps: ToolsMenuProps = {
     isLoading: work.isLoading,
     onFetchHistory: work.fetchHistory,
@@ -515,7 +541,7 @@ export function WorkPage() {
     onShowStats: () => setShowStats(true),
     onShowStyleEditor: () => setShowStyleEditor(true),
     onShowFonts: () => setShowFonts(true),
-    onCleanIndex: () => editorRef.current?.cleanIndexSelection(),
+    onCleanIndex: handleCleanIndex,
     onConversions: () => setShowConversions(true),
     onCompressImages: () => setShowCompressImages(true),
     onUpdatePageList: () => setShowPagelistUpdate(true),
@@ -540,8 +566,8 @@ export function WorkPage() {
       )}
       {work.draft && !work.readOnly && (
         <div className="w-full px-6 py-2 text-sm font-semibold text-center bg-amber-100 text-amber-800 border-b border-amber-200">
-          Há alterações não gravadas de {new Date(work.draft.ts).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}.{' '}
-          <button className="underline mx-2" onClick={work.restoreDraft}>Recuperar</button>
+          Há um rascunho por recuperar, de {new Date(work.draft.ts).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}.{' '}
+          <button className="underline mx-2" onClick={handleRestoreDraft}>Recuperar</button>
           <button className="underline mr-2" onClick={() => panels.compareWithDraft(work.draft!)}>Ver alterações</button>
           <button className="underline" onClick={() => {
             if (work.versionDiff.labels?.draft) work.versionDiff.close(); // o diff do rascunho deixa de ter objeto
@@ -982,6 +1008,7 @@ export function WorkPage() {
         />
       )}
 
+      {confirmation && <ConfirmModal {...confirmation} onClose={() => setConfirmation(null)} />}
       {pendingImportFile && (
         <ImportOptionsModal
           file={pendingImportFile}

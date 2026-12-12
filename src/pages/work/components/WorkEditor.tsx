@@ -158,7 +158,8 @@ export interface WorkEditorRef {
     // Folio (data-page) do marcador de page-list em vigor onde o utilizador está: o cursor, se estiver
     // à vista, senão o topo da vista. null sem marcadores no que está carregado no editor.
     getCurrentFolio: () => number | null;
-    cleanIndexSelection: () => void;
+    /** O que "Limpar Índice Remissivo" mudaria, sem o aplicar. 'no-scope': sem seleção e fora de um capítulo de índice. */
+    planIndexCleanup: (wholeChapter: boolean) => { changed: number; apply: () => void } | 'no-scope' | null;
     applyConversions: (options: ImportOptions) => void;
 
     // Edita o que está sob o cursor (painel lateral): caixa, bloco de texto, imagem, colunas, estilo
@@ -463,14 +464,15 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             isDiffHighlightingRef.current = false;
         },
 
-        cleanIndexSelection: () => {
+        planIndexCleanup: (wholeChapter) => {
             const editor = editorRef.current;
-            if (!editor) return;
+            if (!editor) return null;
             // Sem seleção → limpa o capítulo inteiro (body do editor).
             const selected = editor.selection.getContent({ format: 'html' });
             const useSelection = !!selected.trim();
+            if (!useSelection && !wholeChapter) return 'no-scope';
             const html = useSelection ? selected : editor.getContent();
-            if (!html.trim()) return;
+            if (!html.trim()) return null;
 
             const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const toParas = (text: string, cls: string) => {
@@ -511,11 +513,19 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                     if ((block.textContent ?? '').trim()) out.push(block.outerHTML);
                 }
             }
-            if (out.length === 0) return;
-            editBlocks(editor, () => {
-                if (useSelection) editor.selection.setContent(out.join(''));
-                else editor.setContent(out.join(''));
-            });
+            if (out.length === 0) return null;
+            // parágrafos que desaparecem ou mudam (comparados com o original, pela ordem)
+            const before = Array.from(new DOMParser().parseFromString(html, 'text/html').body.children, (b) => b.outerHTML);
+            const kept = new Set(out);
+            const changed = before.length ? before.filter((b) => !kept.has(b)).length : out.length;
+            if (changed === 0) return null;
+            return {
+                changed,
+                apply: () => editBlocks(editor, () => {
+                    if (useSelection) editor.selection.setContent(out.join(''));
+                    else editor.setContent(out.join(''));
+                }),
+            };
         },
 
         editBlock: (edit) => {

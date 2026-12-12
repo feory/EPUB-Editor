@@ -39,7 +39,11 @@ export function openUpIfClipped(top: number, aboveY = top) {
         const h = el.scrollHeight;
         const below = window.innerHeight - top - VIEWPORT_GAP;
         const above = aboveY - VIEWPORT_GAP;
-        if (h <= below || above <= below) { el.style.top = `${top}px`; return; }
+        if (h <= below || above <= below) {
+            el.style.top = `${top}px`;
+            if (h > below) el.style.maxHeight = `${below}px`;
+            return;
+        }
         const fit = Math.min(h, above);
         el.style.top = `${aboveY - fit}px`;
         if (h > above) el.style.maxHeight = `${above}px`;

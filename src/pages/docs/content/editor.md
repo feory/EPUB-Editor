@@ -180,7 +180,7 @@ Marca-se o texto da nota com o estilo «Nota de Rodapé». No EPUB exportado fic
 - **Editor do Índice** (Índices): ajustar o Índice de navegação do EPUB.
 
 ### Índice remissivo
-- **Limpar Índice Remissivo**: remove os números de páginas do índice remissivo importado.
+- **Limpar Índice Remissivo**: remove os números de páginas do índice remissivo importado. Abre primeiro o capítulo do índice (ou seleciona o texto); pede confirmação e podes anular.
 - **Ligar Índice Remissivo**: liga cada número de página ao marcador dessa página e, se o livro tiver PDF de impressão, lê dele o recuo de cada entrada: entrada principal (`p-indice`) ou subentrada (`p-indice-sub`). Sem PDF, só liga as páginas. Podes repetir à vontade.
 
 ### Lista de páginas (page-list)
