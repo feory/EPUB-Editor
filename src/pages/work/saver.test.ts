@@ -139,3 +139,11 @@ test('save confirmado com edição nova a meio mantém o rascunho dessa edição
     await saver.save('<p>b</p>');
     expect(s.draft?.html).toBe('<p>c</p>');
 });
+
+test('save explícito de texto vazio não chega ao servidor', async () => {
+    const { saver, log } = setup();
+    saver.baseline();
+    await saver.save('');
+    await saver.save('  ');
+    expect(log).toEqual([]);
+});

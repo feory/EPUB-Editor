@@ -193,6 +193,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         htmlContent, setHtmlContent, grammarCache, onGrammarCheck, onImageUploaded, onVisiblePageChange,
         toggles, ebookLabel, chapters, activeChapterIndex,
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
+        onSave, onExport, onGrammarClick, onAddComment,
     });
     const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getSubtitles: getIndiceSubtitles, onLink: onLinkIndiceEntry });
     const syncEditorHeightRef = useRef<() => void>(() => {});
@@ -912,7 +913,11 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         // table spellchecker configurepermanentpen) — só acrescenta, não troca nada.
                         contextmenu: 'imagecrop boxedit blockedit link linkchecker image editimage edittable table spellchecker configurepermanentpen',
                         setup: createEditorSetup({
-                            onGrammarClick, onSave, onExport,
+                            // O setup() corre uma vez: estes têm de se ler na hora. Passados diretos, Ctrl+S gravava o livro
+                            // como estava ao abrir o editor (vazio).
+                            onGrammarClick: (index) => live.current.onGrammarClick?.(index),
+                            onSave: () => live.current.onSave?.(),
+                            onExport: () => live.current.onExport?.(),
                             startHtmlEdit: overlays.startHtmlEdit,
                             aiScopeRef,
                             openStyleMenu: overlays.openStyleMenu,
@@ -920,7 +925,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                             live,
                             wireOverlays: overlays.mount,
                             onCropImage: imageCrop.handleOpenCrop,
-                            onAddComment,
+                            onAddComment: (anchorId) => live.current.onAddComment?.(anchorId),
                             openPanel: (panel, tab) => live.current.onOpenPanel?.(panel, tab),
                             openImageInsert: () => { insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null; setImageInsertOpen(true); },
                         }),
