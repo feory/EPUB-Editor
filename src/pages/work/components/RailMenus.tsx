@@ -5,7 +5,7 @@ import { useMenuDismiss } from '../hooks/useMenuDismiss';
 import { fitInViewport } from '../hooks/fitInViewport';
 
 /** Ícone da barra lateral que abre um menu para a esquerda. */
-const RailMenu: React.FC<{ label: string; icon: React.ReactNode; disabled?: boolean; title?: string; children: (close: () => void) => React.ReactNode }> = ({ label, icon, disabled, title, children }) => {
+export const RailMenu: React.FC<{ label: string; icon: React.ReactNode; disabled?: boolean; title?: string; children: (close: () => void) => React.ReactNode }> = ({ label, icon, disabled, title, children }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = () => setOpen(false);
@@ -18,7 +18,7 @@ const RailMenu: React.FC<{ label: string; icon: React.ReactNode; disabled?: bool
         {icon}
       </button>
       {open && (
-        <div ref={fitInViewport} role="group" aria-label={label} className="absolute right-full top-0 mr-2 w-56 bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
+        <div ref={fitInViewport} role="group" aria-label={label} className="absolute right-full top-0 mr-2 w-max min-w-56 whitespace-nowrap bg-white border border-border rounded-xl shadow-xl py-2 animate-in fade-in slide-in-from-top-2 duration-200 z-[100]">
           {children(close)}
         </div>
       )}

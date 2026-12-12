@@ -159,6 +159,7 @@ export function WorkPage() {
   const [aiOpen, setAiOpen] = useState(false); // janela de conversa flutuante: independente dos painéis laterais
   const [galleryTab, setGalleryTab] = useState<GalleryTab>('images');
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const openShortcuts = useCallback(() => setShowShortcuts(true), []);
   const [showStats, setShowStats] = useState(false);
   const [showCompressImages, setShowCompressImages] = useState(false);
   const [showStyleEditor, setShowStyleEditor] = useState(false);
@@ -511,7 +512,6 @@ export function WorkPage() {
     onFetchHistory: work.fetchHistory,
     onFileSelect: handleFileUpload,
     onOpenCompare: openCompare,
-    onShowShortcuts: () => setShowShortcuts(true),
     onShowStats: () => setShowStats(true),
     onShowStyleEditor: () => setShowStyleEditor(true),
     onShowFonts: () => setShowFonts(true),
@@ -552,6 +552,7 @@ export function WorkPage() {
       {!isFocusMode && (
         <WorkToolbar
           title={work.title}
+          onShowShortcuts={openShortcuts}
           editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
           // Margem do <main> (px-12 ou px-6 centrado) + metade da Estrutura (330px).
           structureCenter={!sidebars.isSidebarOpen ? undefined

@@ -229,6 +229,9 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
         });
     }, [chapters, readOnly]);
 
+    // Subtítulos (h2) e quebras escondidas não são capítulos; num livro só de h2 contam as entradas todas.
+    const chapterCount = chapters.filter((c) => c.level === 'h1').length || chapters.length;
+
     return (
     <>
         <aside aria-label="Estrutura" data-structure={isSidebarOpen && !isFocusMode ? 'open' : undefined} className={`bg-surface rounded-2xl border border-border shadow-sm overflow-hidden sticky top-[calc(var(--wp-header-h,89px)_+_32px)] max-h-[calc(100vh-var(--wp-header-h,89px)-63px)] flex flex-col transition-opacity duration-300 ${
@@ -239,7 +242,7 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                     Estrutura
                 </h3>
                 <span className="text-[11px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
-                    {chapters.length} Capítulos
+                    {chapterCount} {chapterCount === 1 ? 'Capítulo' : 'Capítulos'}
                 </span>
                 <button onClick={onToggleSidebar} title="Ocultar Estrutura" aria-label="Ocultar Estrutura" className="-mr-2 p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100 transition-all">
                     <PanelLeftClose size={18} />

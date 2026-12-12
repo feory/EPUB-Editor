@@ -56,7 +56,7 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   return (
     <NotificationContext.Provider value={{ showNotification, hideNotification, clearNotifications }}>
       {children}
-      <div className="fixed top-20 right-8 flex flex-col gap-3 z-[2000] pointer-events-none">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 items-center flex flex-col gap-3 z-[2000] pointer-events-none">
         {notifications.map((n) => (
           <div 
             key={n.id} 

@@ -83,7 +83,7 @@ const ConversionsModalComponent: React.FC<ConversionsModalProps> = ({ onApply, o
                     </label>
                 </div>
 
-                <div className="p-6 bg-slate-50 border-t border-border flex gap-3">
+                <div className="sticky bottom-0 p-6 bg-slate-50 border-t border-border flex gap-3">
                     <button
                         className="flex-1 py-3 border border-border text-slate-700 rounded-xl font-bold transition-all hover:bg-slate-100 active:scale-95"
                         onClick={onClose}

@@ -117,8 +117,9 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
     const vocab = paragraphStyleVocabulary(css);
     const userStyles = vocab.book;
     const known = new Set(vocab.all);
+    const allLabel = tag === 'p' ? 'Todos os parágrafos' : `Todos os títulos ${tag.slice(1)}`;
     const groups = [
-        { title: 'Básico', rows: [{ key: tag, label: `Todos os <${tag}>`, onEdit: () => setEditing(tag) }] },
+        { title: 'Básico', rows: [{ key: tag, label: allLabel, onEdit: () => setEditing(tag) }] },
         { title: 'Base', rows: vocab.base.map((cls) => row(cls, vocab.label(cls))) },
         { title: 'Do livro', rows: userStyles.map((cls) => row(cls, cls, { menu: actions.menu(cls, false, () => setEditing(`.${cls}`)) })) },
         // Classes do bloco sem estilo (p.ex. vindas da importação): sem linha não se tiram.
@@ -126,7 +127,7 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
     ];
 
     const editingCls = editing?.startsWith('.') ? editing.slice(1) : null;
-    const editingLabel = editing === tag ? `Todos os <${tag}>` : (editingCls ? vocab.label(editingCls) : '');
+    const editingLabel = editing === tag ? allLabel : (editingCls ? vocab.label(editingCls) : '');
     return (
         <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
             <PanelResizeHandle width={width} onResize={onResize} />

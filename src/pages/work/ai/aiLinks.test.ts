@@ -23,10 +23,10 @@ test('splitLinks: caminhos da app viram botões, com ou sem negrito', () => {
     expect(splitLinks('**Validações → Validação Ace** e [[cap:2]] no painel do PDF')).toEqual([
         { place: 'ace', label: 'Validações → Validação Ace' }, ' e ', { chapter: 2 }, ' no ', { place: 'pdfPanel', label: 'painel do PDF' }]);
     expect(splitLinks('na Galeria, separador Texto alternativo')[1]).toMatchObject({ place: 'alt' });
-    expect(splitLinks('Ferramentas → Livro e índice → Ligações do Índice')).toMatchObject([{ place: 'indice' }]);
+    expect(splitLinks('Índices → Ligações do Índice')).toMatchObject([{ place: 'indice' }]);
     expect(splitLinks('A Galeria mostra as imagens.')).toEqual(['A Galeria mostra as imagens.']);
-    expect(splitLinks('Muda no Editor CSS ou em Ferramentas → Estilos → Fontes.')).toMatchObject(['Muda no ', { place: 'css' }, ' ou em ', { place: 'fonts', label: 'Ferramentas → Estilos → Fontes' }, '.']);
-    expect(splitLinks('Ferramentas → Estilos → Editor CSS')).toEqual([{ place: 'css', label: 'Ferramentas → Estilos → Editor CSS' }]);
+    expect(splitLinks('Muda no Editor CSS ou em Ajustes → Fontes.')).toMatchObject(['Muda no ', { place: 'css' }, ' ou em ', { place: 'fonts', label: 'Ajustes → Fontes' }, '.']);
+    expect(splitLinks('Ajustes → Editor CSS')).toEqual([{ place: 'css', label: 'Ajustes → Editor CSS' }]);
     expect(splitLinks('As fontes e o histórico do livro.')).toEqual(['As fontes e o histórico do livro.']); // palavras comuns só com o caminho
 });
 

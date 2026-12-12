@@ -18,12 +18,12 @@ test('o prompt dá ao modelo todos os caminhos, e todos os que cita são reconhe
     const { SYSTEM } = await import('../../../../server/routes/ai.js');
     for (const id of ids) expect(SYSTEM).toContain(`"${placePath(id)}"`);
     // qualquer "Menu → …" escrito no prompt tem de dar um botão
-    const quoted: string[] = SYSTEM.match(/(Galeria|Home|Ferramentas|Validações|Exportar) → [^".,;()]+/g) ?? [];
+    const quoted: string[] = SYSTEM.match(/(Galeria|Home|Ficheiro|Índices|Ajustes|Ajuda|Validações|Exportar) → [^".,;()]+/g) ?? [];
     for (const path of quoted) expect(placesIn(path).length, path).toBe(1);
 });
 
 test('os menus da app mostram os mesmos nomes', () => {
-    const menus = source('pages/work/components/RailMenus.tsx') + source('pages/work/components/ToolsMenu.tsx');
+    const menus = source('pages/work/components/RailMenus.tsx') + source('pages/work/components/ToolsMenu.tsx') + source('pages/work/components/HelpMenu.tsx');
     const elsewhere: Partial<Record<AppPlace, true>> = { alt: true, metadata: true, pdfPanel: true, comments: true, preview: true, export: true };
     for (const id of ids.filter((i) => !elsewhere[i])) {
         expect(menus).toContain(`{placeLabel('${id}')}`);

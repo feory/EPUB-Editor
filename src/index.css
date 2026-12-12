@@ -324,3 +324,9 @@ nav [data-tip]:not([aria-expanded="true"]):focus-visible::after {
   pointer-events: none;
   z-index: 110;
 }
+
+/* Ecrãs baixos: botões mais curtos para a barra lateral do editor caber inteira. */
+@media (max-height: 760px) {
+  nav[aria-label="Painéis laterais"] > button,
+  nav[aria-label="Painéis laterais"] > div > button { height: 1.875rem; min-height: 1.875rem; padding-block: 0; }
+}

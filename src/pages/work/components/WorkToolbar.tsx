@@ -2,6 +2,7 @@ import React from 'react';
 import { NotificationsBell } from '../../home/NotificationsBell';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { HelpMenu } from './HelpMenu';
 
 interface WorkToolbarProps {
   /** Distância (px) do limite direito do editor à janela quando o <main> reserva o painel à direita; sem isto o editor está centrado. */
@@ -9,9 +10,10 @@ interface WorkToolbarProps {
   /** Centro (CSS `left`) do painel Estrutura, quando aberto: a seta de saída fica centrada nele. */
   structureCenter?: string;
   title: string;
+  onShowShortcuts: () => void;
 }
 
-const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, structureCenter, title }) => {
+const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, structureCenter, title, onShowShortcuts }) => {
   const navigate = useNavigate();
   return (
     <nav className="bg-surface border-b border-border px-6 py-2.5 shadow-sm relative">
@@ -34,7 +36,8 @@ const WorkToolbarComponent: React.FC<WorkToolbarProps> = ({ editorRightInset, st
 
       {/* Avisos (partilhas e comentários) — alinhados com o limite direito do editor (o espelho da seta à esquerda). Com o painel
           reservado nunca passa do limite (50vw - 360px). */}
-      <div className="absolute top-1/2 -translate-y-1/2" style={{ right: editorRightInset ? `min(${editorRightInset}px, calc(50vw - 360px))` : 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem)' }}>
+      <div className="absolute top-1/2 -translate-y-1/2 flex items-center gap-1 z-[100]" style={{ right: editorRightInset ? `min(${editorRightInset}px, calc(50vw - 360px))` : 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem)' }}>
+        <HelpMenu onShowShortcuts={onShowShortcuts} />
         <NotificationsBell onOpenEbook={(isbn) => navigate(`/work/${isbn}`)} />
       </div>
     </nav>

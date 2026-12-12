@@ -41,7 +41,7 @@ No canto superior direito:
 
 ### Importar um livro que já existe
 
-**Novo Ebook** cria um livro em branco. Para trazer o conteúdo de um ficheiro, abre o livro e usa **Ferramentas → Importação** (ou arrasta o ficheiro para o texto). Os administradores podem ainda criar um livro diretamente a partir de um EPUB, no menu do avatar.
+**Novo Ebook** cria um livro em branco. Para trazer o conteúdo de um ficheiro, abre o livro e usa **Ficheiro → Importação** (ou arrasta o ficheiro para o texto). Os administradores podem ainda criar um livro diretamente a partir de um EPUB, no menu do avatar.
 
 | Origem | O que acontece |
 |---|---|
@@ -59,7 +59,7 @@ Ao importar para o livro aberto, há opções como:
 - união de parágrafos partidos;
 - converter listas em diálogo (travessão).
 
-Em **Ferramentas → Livro e índice → Conversões** aplicas estas mesmas arrumações ao texto que já lá está.
+Em **Ajustes → Conversões** aplicas estas mesmas arrumações ao texto que já lá está.
 
 As imagens do livro importado são enviadas e guardadas automaticamente; imagens EPS e PDF são convertidas.
 
@@ -69,7 +69,7 @@ As imagens do livro importado são enviadas e guardadas automaticamente; imagens
 
 Ao abrir um livro tens, de cima para baixo e da esquerda para a direita:
 
-- **Barra à direita do editor**: **Galeria**, estilos, **Comentários**, **Ferramentas**, **Validações**, **Descarregar EPUB** e **Guardar**.
+- **Barra à direita do editor**: **Galeria**, estilos, **Comentários**, **Ficheiro**, **Índices**, **Ajustes**, **Validações**, **Descarregar EPUB** e **Guardar**.
 - **Estrutura** (à esquerda): a lista dos capítulos. Pode ser escondida.
 - **O texto** (ao centro), com uma barra de formatação por cima.
 - **Painéis laterais** (à direita), que abrem consoante o que estás a fazer: bloco, texto, comentários, galeria, validação, IA…
@@ -146,7 +146,7 @@ Além dos estilos que já vêm com a aplicação, podes criar os teus, para usar
 
 Cada estilo pode ser **criado, clonado, editado, renomeado e apagado** (menu «⋯»). Aparecem no menu de formatos e **vão para o EPUB**. Alterar um estilo muda todos os sítios onde ele é usado.
 
-Em **Ferramentas → Estilos** há ainda:
+Em **Ajustes** há ainda:
 
 - **Fontes**: escolher o tipo de letra e o tamanho do editor;
 - **Editor CSS**: para quem sabe, editar diretamente a folha de estilos do livro.
@@ -177,7 +177,7 @@ Marca-se o texto da nota com o estilo «Nota de Rodapé». No EPUB exportado fic
 - **Ligar a…**: para as entradas que o automático não apanha, escolhes tu o capítulo ou subtítulo (com pesquisa), no mini-menu do editor.
 - **Âncoras**: podes marcar um ponto qualquer do texto como destino de uma ligação.
 - **Remover ligação** ou **Remover âncora** quando já não fizerem falta.
-- **Editor do Índice** (Ferramentas): ajustar o Índice de navegação do EPUB.
+- **Editor do Índice** (Índices): ajustar o Índice de navegação do EPUB.
 
 ### Índice remissivo
 - **Limpar Índice Remissivo**: remove os números de páginas do índice remissivo importado.
@@ -186,7 +186,7 @@ Marca-se o texto da nota com o estilo «Nota de Rodapé». No EPUB exportado fic
 ### Lista de páginas (page-list)
 Para os leitores poderem saltar «para a página 57» como no livro em papel. A aplicação:
 - deteta os números de página no PDF importado e **marca os fins de página** no texto;
-- permite **Ferramentas → Livro e índice → Numeração de Páginas** quando o livro muda;
+- permite **Ficheiro → Numeração de Páginas** quando o livro muda;
 - exporta a lista no EPUB.
 
 ---
@@ -281,4 +281,4 @@ Esta secção só aparece aos administradores (menu do avatar → **Painel**):
 | Ctrl + T | Parágrafo de topo (espaço extra) |
 | Ctrl + 1 / 2 / 3 | Título 1 / Título 2 / Título 3 |
 
-A lista completa está em **Ferramentas → Atalhos de Teclado**.
+A lista completa está em **Ajuda → Atalhos de Teclado** (o **?** do cabeçalho).
