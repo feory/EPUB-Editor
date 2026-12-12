@@ -91,7 +91,7 @@ Outras coisas úteis:
 
 Negrito, itálico, sublinhado, desfazer/refazer, alinhamento (esquerda, centro, direita), listas com marcadores ou números, aumentar/diminuir recuo, ligações, imagens, símbolos especiais, e ver/editar o código HTML.
 
-### Estilos de parágrafo (menu «Formats»)
+### Estilos de parágrafo (menu «Formatos»)
 
 - **Títulos**: Título 1, 2 e 3.
 - **Parágrafos**: Padrão, Com Indentação, Topo, Espaço Extra, Texto Pequeno, Citação, Negrito, Itálico, Negrito + Itálico, Maiúsculas, Legenda, Separador (*).

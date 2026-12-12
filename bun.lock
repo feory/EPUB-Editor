@@ -29,6 +29,7 @@
         "react-virtuoso": "^4.18.24",
         "sharp": "^0.35.6",
         "tinymce": "^8.11.1",
+        "tinymce-i18n": "^26.12.7",
       },
       "devDependencies": {
         "@eslint/js": "^10.0.1",
@@ -819,6 +820,8 @@
     "tinyglobby": ["tinyglobby@0.2.17", "", { "dependencies": { "fdir": "^6.5.0", "picomatch": "^4.0.4" } }, "sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g=="],
 
     "tinymce": ["tinymce@8.11.1", "", {}, "sha512-R4OgKA0GPBNK9ct6jNamgjeexs8BV/MTdwJnO/+0KT9zNBQ2+HS+KjM6NWihge4TMuLd3YEBq+nlVOK5EK6gCA=="],
+
+    "tinymce-i18n": ["tinymce-i18n@26.12.7", "", {}, "sha512-YKYTso6ie8k2at2m87DFHaTIvNxbj8qKm/iTkwwW6MQBg3JH/bBxsZ55wESTGph/c7MIMjOTRc/Ai2Lo+CiFeQ=="],
 
     "tree-kill": ["tree-kill@1.2.2", "", { "bin": { "tree-kill": "cli.js" } }, "sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A=="],
 

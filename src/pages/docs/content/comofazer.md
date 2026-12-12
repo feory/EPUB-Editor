@@ -51,7 +51,7 @@ Ao carregar em **Eliminar permanentemente** o livro desaparece de vez e não se 
 ## 8. Aplicar um estilo a um parágrafo
 
 1. Clica no parágrafo.
-2. Abre o menu **Formats** na barra de formatação e escolhe o estilo (por exemplo, **Parágrafos** → **Citação**).
+2. Abre o menu **Formatos** na barra de formatação e escolhe o estilo (por exemplo, **Parágrafos** → **Citação**).
 3. Para mais opções, usa o mini-menu que aparece junto ao parágrafo.
 
 ## 9. Centrar ou alinhar um parágrafo
@@ -92,7 +92,7 @@ Para uma divisória (linha horizontal), podes ainda escrever `---` numa linha va
 3. Dá-lhe um nome e define o aspeto (alinhamento, recuo, margens, tamanho, cor…).
 4. Carrega em **Criar e aplicar**.
 
-O estilo passa a aparecer em **Formats** → **Parágrafos** e vai para o EPUB. Para estilos de palavras ou frases, seleciona o texto, carrega em **T** na barra de ícones à direita do editor e, no painel **Estilos de Caracteres**, carrega em **Criar estilo…**.
+O estilo passa a aparecer em **Formatos** → **Parágrafos** e vai para o EPUB. Para estilos de palavras ou frases, seleciona o texto, carrega em **T** na barra de ícones à direita do editor e, no painel **Estilos de Caracteres**, carrega em **Criar estilo…**.
 
 ## 15. Mudar um estilo que já existe
 
@@ -165,7 +165,7 @@ Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que fa
 ## 26. Fazer uma nota de rodapé
 
 1. Seleciona o texto da nota.
-2. Aplica o estilo **Nota de Rodapé** (menu **Formats** → **Especial**).
+2. Aplica o estilo **Nota de Rodapé** (menu **Formatos** → **Especial**).
 3. Para confirmar que as notas estão certas, usa **Validações** → **Validação de Notas**.
 
 ## 27. Ligar o Índice aos capítulos
