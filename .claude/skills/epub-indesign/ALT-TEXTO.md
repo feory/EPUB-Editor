@@ -10,4 +10,4 @@
    - Há um `<livro>.alt.json` anterior → usá-lo como sugestões.
 3. `bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json>` **em segundo plano**: abre a página local (imagem, sugestão editável, Decorativa, Aprovar) e espera. Textos iguais aos já aprovados no `<livro>.alt.json` vêm marcados.
 4. Dar o endereço ao utilizador. Aprovar e guardar é dele.
-5. Ao terminar, grava só o aprovado em `<dir>/optimizados/<livro>.alt.json`; passar esse ficheiro ao `apply-alt` (só os textos) ou ao `clean`/`convert --alt=`.
+5. Ao terminar, grava só o aprovado em `<dir>/<livro>.alt.json` (ao lado do livro); passar esse ficheiro ao `apply-alt` (só os textos) ou ao `clean`/`convert --alt=`.

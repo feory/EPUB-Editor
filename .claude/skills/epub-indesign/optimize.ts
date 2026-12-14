@@ -10,7 +10,7 @@
 //     (aceita --juntar-br, --alt=, --titulo=, --autor=, --editora=, --isbn=)
 //   bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub> → notas, EPUBCheck e ACE
 //   bun .claude/skills/epub-indesign/optimize.ts images <livro.epub> <pasta> → capa e imagens do conteúdo + imagens.json (para sugerir o texto)
-//   bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json> → página local de aprovação → <dir>/optimizados/<livro>.alt.json
+//   bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json> → página local de aprovação → <dir>/<livro>.alt.json
 //   bun .claude/skills/epub-indesign/optimize.ts apply-alt <livro.epub> <aprovados.json> → <dir>/corrigidos/<livro>.epub: só o texto alternativo + validação
 //   bun .claude/skills/epub-indesign/optimize.ts fix <livro.epub> → <dir>/corrigidos/<livro>.epub: só retira ligações partidas + validação
 //     --alt=<aprovados.json>: escreve nas imagens o texto alternativo aprovado
@@ -113,7 +113,7 @@ async function images(epubPath: string, dir: string) {
 async function alt(epubPath: string, suggestionsPath: string) {
     const list = await listImages(readFileSync(epubPath));
     if (!list.length) return console.log('O livro não tem imagens.');
-    const outPath = optimizedPathFor(epubPath).replace(/\.epub$/i, '.alt.json');
+    const outPath = epubPath.replace(/\.epub$/i, '.alt.json');
     const { url, done } = reviewAlts(basename(epubPath), list, altsFrom(suggestionsPath), alts => {
         mkdirSync(dirname(outPath), { recursive: true });
         writeFileSync(outPath, JSON.stringify(alts, null, 2));
