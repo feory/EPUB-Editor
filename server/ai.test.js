@@ -251,7 +251,7 @@ test('Importação InDesign: o chat usa o prompt e as ferramentas próprias; o a
   const b = fakeClient(ok);
   await makeChat(b, { system: INDESIGN_SYSTEM, tools: INDESIGN_TOOLS })(post({ messages: msgs }), user());
   expect(b.calls[0].system).toBe(INDESIGN_SYSTEM);
-  expect(b.calls[0].tools.map((t) => t.name)).toEqual(['analyze_indesign', 'convert_indesign', 'clean_indesign', 'validate_indesign', 'describe_images', 'search_docs']);
+  expect(b.calls[0].tools.map((t) => t.name)).toEqual(['analyze_indesign', 'convert_indesign', 'clean_indesign', 'validate_indesign', 'fix_indesign', 'describe_images', 'search_docs']);
 
   expect(inlineImage({ media_type: 'image/jpeg', data: 'QUJD' })).toEqual({ mediaType: 'image/jpeg', data: 'QUJD' });
   for (const bad of [null, { media_type: 'image/tiff', data: 'QUJD' }, { media_type: 'image/png', data: '' }, { media_type: 'image/png', data: 'não<base64>' }, { media_type: 'image/png', data: 'A'.repeat(2_000_001) }]) {

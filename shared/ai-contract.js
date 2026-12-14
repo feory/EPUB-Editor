@@ -249,9 +249,14 @@ export const INDESIGN_TOOL_SPECS = {
       },
     },
   },
+  fix_indesign: {
+    step: 'A corrigir o EPUB…',
+    description: 'CORRIGE os erros de ligações partidas (EPUBCheck RSC-012 "Fragment identifier is not defined" ou ficheiro em falta; ACE "link-name" numa ligação dessas): retira só a ligação, o texto e as imagens ficam. Altera o anexo e o último resultado, que o utilizador pode descarregar. Não corrige outros erros. Devolve as ligações retiradas. Sem argumentos.',
+    schema: none,
+  },
   describe_images: {
     step: 'A descrever as imagens…',
-    description: 'Gera texto alternativo para as imagens do EPUB sem ele (capa incluída) com o modelo de visão e mostra-o no painel para o utilizador rever e aprovar. Não aplica nada: só o aprovado entra na conversão seguinte. Sem argumentos. Demora (uma chamada por imagem).',
+    description: 'Gera texto alternativo para as imagens do EPUB sem ele (capa incluída) com o modelo de visão e mostra-o no painel para o utilizador rever e aprovar. Só o aprovado é aplicado: num EPUB igual ao anexo (sem optimizar nem adaptar) e na optimização ou adaptação seguinte. Sem argumentos. Demora (uma chamada por imagem).',
     schema: none,
   },
   search_docs: TOOL_SPECS.search_docs,

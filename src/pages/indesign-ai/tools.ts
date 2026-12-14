@@ -1,7 +1,7 @@
 // As ferramentas do assistente da Importação InDesign: o fluxo do skill .claude/skills/epub-indesign (analyze → convert →
 // validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
 // o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
-import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, type Problem, type Warning } from '../../services/indesign/commands';
+import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, removeBrokenLinks, type Problem, type Warning } from '../../services/indesign/commands';
 import { listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { openBook } from '../../services/indesign/book';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
@@ -27,8 +27,9 @@ export interface IndesignSession {
     images?: BookImage[];
     /** Textos alternativos aprovados pelo utilizador (entram na conversão seguinte). */
     alts: Alts;
-    /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar). */
-    result?: { kind: 'clean' | 'adapt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
+    /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar),
+     *  "fix"/"alt" = o anexo só com os erros corrigidos / o texto alternativo (para descarregar). */
+    result?: { kind: 'clean' | 'adapt' | 'fix' | 'alt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
     /** As opções da optimização que o utilizador aprovou no painel (chave de `cleanKey`): só estas correm. */
     cleanApproved?: string;
 }
@@ -158,6 +159,20 @@ const clean: Tool = {
     },
 };
 
+const fix: Tool = {
+    name: 'fix_indesign',
+    async run(_input, { session }) {
+        if (!session) return fail(NO_FILE);
+        // corrige o anexo (para uma optimização/adaptação posterior não trazer o erro de volta) e o último resultado
+        const source = await removeBrokenLinks(session.bytes);
+        const current = session.result ? await removeBrokenLinks(session.result.bytes) : source;
+        if (!current.removed.length) return ok({ resultado: 'nada a corrigir automaticamente: não há ligações partidas' });
+        session.bytes = source.bytes;
+        session.result = { kind: 'fix', problems: [], warnings: [], ...session.result, bytes: current.bytes };
+        return ok({ ligacoesRemovidas: current.removed, nota: 'só saiu a ligação (href); o texto e as imagens ficam. Valida de novo.' });
+    },
+};
+
 /** O resultado de uma validação do servidor, como o modelo o lê; "ignorada" (ferramenta ausente) conta como não corrida. */
 function digest(r: ValidationResult) {
     if (/ignorada/i.test(r.summary ?? '')) return { ok: false, naoCorreu: [...r.errors, ...r.warnings].map((w) => w.message).join('; ') || r.summary };
@@ -176,7 +191,7 @@ const validate: Tool = {
         const target = input.of === 'original' || !session.result ? null : session.result;
         const kinds = type === 'all' ? INDESIGN_VALIDATIONS : [type as typeof INDESIGN_VALIDATIONS[number]];
         const file = new File([(target?.bytes ?? session.bytes) as Uint8Array<ArrayBuffer>], session.file.name, { type: 'application/epub+zip' });
-        const out: Record<string, unknown> = { validado: target ? (target.kind === 'clean' ? 'optimizado' : 'adaptado ao editor') : 'original' };
+        const out: Record<string, unknown> = { validado: target ? ({ clean: 'optimizado', adapt: 'adaptado ao editor', fix: 'corrigido', alt: 'com texto alternativo' }[target.kind]) : 'original' };
         for (const kind of kinds) {
             signal?.throwIfAborted();
             try {
@@ -193,6 +208,20 @@ const validate: Tool = {
     },
 };
 
+/** A língua em que está a maior parte do texto: o InDesign lista várias em dc:language e a 1.ª pode ser a de uma citação. */
+async function languageOf(bytes: Uint8Array) {
+    const { documents, opf } = await openBook(bytes);
+    const chars = new Map<string, number>();
+    for (const { doc } of documents) {
+        for (const p of Array.from(doc.querySelectorAll('body p'))) {
+            const owner = p.closest('[lang]') ?? p.closest('[xml\\:lang]');
+            const lang = owner?.getAttribute('lang') ?? owner?.getAttribute('xml:lang');
+            if (lang) chars.set(lang, (chars.get(lang) ?? 0) + (p.textContent ?? '').length);
+        }
+    }
+    return [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] ?? opf.match(/<dc:language[^>]*>([^<]+)</)?.[1].trim() ?? 'pt';
+}
+
 const BATCH = 10; // o servidor aceita até 10 imagens por pedido
 
 const describe: Tool = {
@@ -201,7 +230,7 @@ const describe: Tool = {
         if (!session) return fail(NO_FILE);
         const pending = withoutAlt(await imagesOf(session));
         if (!pending.length) return ok({ resultado: 'todas as imagens já têm texto alternativo' });
-        const language = (await openBook(session.bytes)).opf.match(/<dc:language[^>]*>([^<]+)</)?.[1].trim() || 'pt';
+        const language = await languageOf(session.bytes);
         const suggestions = new Map<string, AltSuggestion>();
         for (let i = 0; i < pending.length; i += BATCH) {
             signal?.throwIfAborted();
@@ -228,4 +257,4 @@ const describe: Tool = {
 // A mesma do editor: não lê o contexto do livro, só a pergunta.
 const docs: Tool = { name: searchDocsTool.name, run: async (input) => searchDocsTool.run(input, undefined as never) };
 
-export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, describe, docs];
+export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, fix, describe, docs];

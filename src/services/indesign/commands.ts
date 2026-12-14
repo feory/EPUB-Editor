@@ -523,6 +523,18 @@ function accessibilityMetadata(opf: string, check: ReturnType<typeof checkAccess
     return { removed, opf: out };
 }
 
+/** Só os metadados de acessibilidade, e só se o livro passar a verificação (o dcterms:conformsTo formaliza o que o livro
+ *  já declara em texto). Se não passar, fica como está: aqui nunca se retira nada. */
+export async function declareConformance(bytes: Uint8Array) {
+    const { zip, opfPath, opfDir, opf, items, documents, covers } = await openBook(bytes);
+    const nav = items.find((i) => i.props.split(/\s+/).includes('nav'));
+    const navText = nav ? await zip.file(opfDir + nav.href)!.async('text') : '';
+    const check = checkAccessibility([...covers, ...documents].map((d) => d.doc.querySelector('body')!), opf, navText);
+    if (check.gaps.length) return bytes;
+    zip.file(opfPath, accessibilityMetadata(opf, check).opf);
+    return packEpub(zip);
+}
+
 function renderXhtml(doc: Document, cssHref: string): string {
     const html = doc.documentElement;
     const lang = html.getAttribute('lang') ?? html.getAttribute('xml:lang') ?? 'pt-PT';
@@ -906,4 +918,34 @@ export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {})
         ...pairingWarning(v),
     ];
     return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
+}
+
+// ---------- fix ----------
+/** Ligações internas para ficheiro ou id que não existe (EPUBCheck RSC-012, ACE link-name): sai só o href, o conteúdo fica.
+ *  O nav e o ncx ficam de fora: lá a ligação é obrigatória. */
+export async function removeBrokenLinks(bytes: Uint8Array) {
+    const { zip, opfDir, documents, covers } = await openBook(bytes);
+    const ids = new Map<string, Set<string> | null>(); // null = o ficheiro não existe
+    const idsOf = async (path: string) => {
+        if (!ids.has(path)) {
+            const text = await zip.file(path)?.async('text');
+            ids.set(path, text === undefined ? null : new Set([...text.matchAll(/\sid=(["'])(.*?)\1/g)].map((m) => m[2])));
+        }
+        return ids.get(path)!;
+    };
+    const removed: { file: string; href: string }[] = [];
+    for (const { href: file, raw } of [...covers, ...documents]) {
+        let out = raw;
+        for (const [tag, , value] of raw.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>/g)) {
+            if (/^[a-z][\w+.-]*:/i.test(value)) continue; // externa (http:, mailto:…)
+            const url = new URL(unescapeXml(value), `file:///${encodeURI(opfDir + file)}`);
+            const found = await idsOf(decodeURIComponent(url.pathname.slice(1)));
+            const fragment = decodeURIComponent(url.hash.slice(1));
+            if (found && (!fragment || found.has(fragment))) continue;
+            out = out.replace(tag, () => tag.replace(/\shref=(["']).*?\1/, ''));
+            removed.push({ file, href: value });
+        }
+        if (out !== raw) zip.file(opfDir + file, out);
+    }
+    return { bytes: removed.length ? await packEpub(zip) : bytes, removed };
 }

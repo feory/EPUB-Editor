@@ -8,7 +8,8 @@ import { aiErrorMessage } from '../work/ai/aiError';
 import type { AiLine } from '../work/ai/conversation';
 import { INDESIGN_TOOLS, type AltSuggestion, type CleanProposal, type IndesignApi, type IndesignSession } from './tools';
 import { INDESIGN_TOOL_SPECS } from '../../../shared/ai-contract.js';
-import type { Problem, Warning } from '../../services/indesign/commands';
+import { declareConformance, type Problem, type Warning } from '../../services/indesign/commands';
+import { writeAlts } from '../../services/indesign/alt-texts';
 
 export interface IndesignAssistantState {
     /** O EPUB anexado (null = nenhum). */
@@ -17,7 +18,7 @@ export interface IndesignAssistantState {
     /** Sugestões de texto alternativo à espera de revisão (null = nenhuma). */
     alts: AltSuggestion[] | null;
     /** O último resultado: "adapt" (adaptado ao editor) importa-se ou descarrega-se; "clean" (optimizado) só se descarrega. Com `problems` (conteúdo perdido), "mesmo assim". */
-    converted: { kind: 'clean' | 'adapt'; problems: Problem[]; warnings: Warning[] } | null;
+    converted: { kind: 'clean' | 'adapt' | 'fix' | 'alt'; problems: Problem[]; warnings: Warning[] } | null;
     /** A optimização proposta, à espera do "Aprovar" (null = nenhuma). */
     cleanPlan: CleanProposal | null;
     /** As ações a oferecer como botões depois de anexar (até ao pedido seguinte). */
@@ -124,13 +125,28 @@ export function createIndesignAssistant({ chat, api }: {
             set({ fileName: file.name, alts: null, converted: null, cleanPlan: null, choices: ATTACH_ACTIONS, lines: [...state.lines, { role: 'user', text: `📎 ${file.name}` }] });
             return true;
         },
-        /** O utilizador aprovou (e editou) os textos alternativos: entram na conversão seguinte e o assistente continua. */
-        approveAlts(approved: AltSuggestion[]) {
+        /** O utilizador aprovou (e editou) os textos alternativos: ficam logo num ficheiro sem mais mudanças (e entram na optimização
+         *  ou adaptação seguinte), e o assistente continua. */
+        async approveAlts(approved: AltSuggestion[]) {
             if (!session || state.busy) return;
             for (const s of approved) session.alts[s.path] = { alt: s.decorative ? '' : s.alt.trim(), decorative: s.decorative };
             revokeAlts();
-            set({ alts: null });
-            void send(`Aprovei ${approved.length} ${approved.length === 1 ? 'texto alternativo' : 'textos alternativos'}${approved.length ? '' : ' (nenhum)'}. Continua.`);
+            set({ alts: null, busy: true });
+            const own = session;
+            try {
+                // já optimizado/adaptado: não se troca esse resultado; o assistente volta a gerá-lo com os textos
+                if (approved.length && (!own.result || own.result.kind === 'fix' || own.result.kind === 'alt')) {
+                    own.result = { kind: 'alt', bytes: await declareConformance(await writeAlts(own.bytes, own.alts)), problems: [], warnings: [] };
+                    if (own !== session) return;
+                    set({ converted: { kind: 'alt', problems: [], warnings: [] } });
+                }
+            } catch (e) {
+                if (own === session) set({ busy: false, error: `Não foi possível escrever o texto alternativo: ${e instanceof Error ? e.message : String(e)}` });
+                return;
+            }
+            if (own !== session) return;
+            set({ busy: false });
+            await send(`Aprovei ${approved.length} ${approved.length === 1 ? 'texto alternativo' : 'textos alternativos'}${approved.length ? '' : ' (nenhum)'}. Continua.`);
         },
         /** O utilizador aprovou a optimização proposta: só essas opções correm, e o assistente continua. */
         approveClean() {
