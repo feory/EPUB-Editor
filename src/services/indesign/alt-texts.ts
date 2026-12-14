@@ -53,6 +53,20 @@ export function applyAlts(body: Element, href: string, alts: Alts) {
     }
 }
 
+/** A língua em que está a maior parte do texto: o InDesign lista várias em dc:language e a 1.ª pode ser a de uma citação. */
+export async function languageOf(bytes: Uint8Array) {
+    const { documents, opf } = await openBook(bytes);
+    const chars = new Map<string, number>();
+    for (const { doc } of documents) {
+        for (const p of Array.from(doc.querySelectorAll('body p'))) {
+            const owner = p.closest('[lang]') ?? p.closest('[xml\\:lang]');
+            const lang = owner?.getAttribute('lang') ?? owner?.getAttribute('xml:lang');
+            if (lang) chars.set(lang, (chars.get(lang) ?? 0) + (p.textContent ?? '').length);
+        }
+    }
+    return [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] ?? opf.match(/<dc:language[^>]*>([^<]+)</)?.[1].trim() ?? 'pt';
+}
+
 const escapeAttr = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 /** Mexe só nos atributos das <img> no texto original: o resto do ficheiro fica byte a byte. */
@@ -63,7 +77,7 @@ export async function writeAlts(bytes: Uint8Array, alts: Alts) {
             const src = tag.match(/\ssrc=(["'])(.*?)\1/)?.[2];
             const decision = src ? alts[pathOf(src.replace(/&amp;/g, '&'), href)] : undefined;
             if (!decision) return tag;
-            const img = tag.replace(/\salt=(["']).*?\1/, '').replace(/\srole=(["'])(presentation|none)\1/, '');
+            const img = tag.replace(/\salt=(["'])[\s\S]*?\1/, '').replace(/\srole=(["'])(presentation|none)\1/, '');
             const added = decision.decorative ? 'alt="" role="presentation"' : `alt="${escapeAttr(decision.alt)}"`;
             return img.replace(/\s*\/?>$/, (end) => ` ${added}${end}`);
         });

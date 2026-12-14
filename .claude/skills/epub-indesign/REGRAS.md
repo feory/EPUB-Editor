@@ -66,7 +66,7 @@ CSS resolvido (estilo + overrides + `#id`, shorthands expandidos):
 ## Estrutura e limpeza
 - **Notas**: `a._idFootnoteLink` → `sup > a[noteref]`; `section._idFootnotes` → `div.footnotes-section > div.footnote` (`<div>`, não `<aside>`: leitores como o Apple Books escondem `<aside epub:type="footnote">`; o mesmo no export da app).
 - **Nomes de imagens** com caracteres estranhos (parênteses, espaços, acentos) simplificam-se sempre (`ROSTO_(1).png` → `ROSTO_1.png`), no ficheiro, no OPF e nas referências.
-- **Acessibilidade** (a capa conta na conversão do InDesign; não prova a conformidade WCAG; na Importação InDesign da app não há onde descrever as imagens): passa = imagens com texto alternativo (ou decorativas; "Imagem", "Imagem importada" e "Imagem {nome do ficheiro}" não contam), índice de navegação e língua. A mesma regra (`src/utils/accessibility.ts`) vale no export da app.
+- **Acessibilidade** (a capa conta na conversão do InDesign; não prova a conformidade WCAG; na Importação InDesign da app não há onde descrever as imagens): passa = imagens com texto alternativo (ou decorativas; "Imagem", "Imagem importada", "Imagem {nome do ficheiro}" e as descrições automáticas "… AI generated content" não contam), índice de navegação e língua. A mesma regra (`src/utils/accessibility.ts`) vale no export da app.
   - nos dois casos, havendo `schema:access*`: `accessMode` ganha `visual` com imagens; `accessibilityFeature` reflete o livro (`alternativeText` só com imagens todas descritas, `tableOfContents`, `printPageNumbers`+`pageNavigation` com lista de páginas; `none` sai);
   - passa e o `accessibilitySummary` diz "conforms to WCAG 2.x Level …" sem `dcterms:conformsTo` → acrescenta-o;
   - não passa → saem `conformsTo`, `a11y:certifi*` e as frases com WCAG; sai `accessModeSufficient: textual` se faltar alt; aviso com o motivo;
@@ -87,6 +87,11 @@ CSS resolvido (estilo + overrides + `#id`, shorthands expandidos):
   - na app: caixa no modal, desligada por omissão.
 - **Sai**: CSS/fontes do InDesign, `style=""`, classes de tabelas/imagens/listas/links, `<div>` contentores (id referenciado passa ao 1.º filho), hífenes discricionários (`U+00AD`), `nav` do spine.
 - **Fica**: nomes dos ficheiros (salvo imagens com caracteres estranhos), imagens, capa, OPF/metadados, `toc.ncx`, `nav` (com page-list).
+
+## Corrigir sem optimizar (`fix`, `apply-alt`)
+- Editam o XHTML original: o resto do ficheiro fica igual.
+- `fix`: tira o `href` de ligações internas partidas; `nav` e `ncx` ficam (lá a ligação é obrigatória).
+- `apply-alt`: escreve `alt`/`role` nas `<img>` e declara conformidade se o livro passar; nunca a retira.
 
 ## Verificação — diferenças esperadas
 - Separadores `*` → `p-asterisk` (itálico).

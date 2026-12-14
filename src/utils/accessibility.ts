@@ -1,12 +1,12 @@
 // O que um EPUB tem de ter para poder declarar conformidade WCAG — a mesma regra na Importação InDesign e no export.
 // Apanha falhas, não prova a conformidade. A capa não conta.
-import { isPlaceholderAlt, DECORATIVE_ATTR } from './image-alt';
+import { isAutoAlt, isPlaceholderAlt, DECORATIVE_ATTR } from './image-alt';
 import type { ValidationResult } from '../api/ebooks-api';
 import { placePath } from '../../shared/app-places.js';
 
-/** Alt por escrever numa imagem não decorativa: vazio, genérico, ou o "Imagem {id}" que o export põe no lugar. */
+/** Alt por escrever numa imagem não decorativa: vazio, genérico, automático, ou o "Imagem {id}" que o export põe no lugar. */
 export const missingAlt = (alt: string | null | undefined, id = ''): boolean =>
-    isPlaceholderAlt(alt) || alt!.trim() === `Imagem ${id}`;
+    isPlaceholderAlt(alt) || isAutoAlt(alt) || alt!.trim() === `Imagem ${id}`;
 
 /** Das etiquetas `<img>` do HTML, quantas há e quantas (não decorativas) estão sem texto alternativo. */
 export function countImages(html: string): { images: number; noAlt: number } {

@@ -2,8 +2,7 @@
 // validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
 // o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
 import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, removeBrokenLinks, type Problem, type Warning } from '../../services/indesign/commands';
-import { listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
-import { openBook } from '../../services/indesign/book';
+import { languageOf, listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
 import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
 import baseStyles from '../../services/indesign/estilos-base.json';
@@ -207,20 +206,6 @@ const validate: Tool = {
         return ok(out);
     },
 };
-
-/** A língua em que está a maior parte do texto: o InDesign lista várias em dc:language e a 1.ª pode ser a de uma citação. */
-async function languageOf(bytes: Uint8Array) {
-    const { documents, opf } = await openBook(bytes);
-    const chars = new Map<string, number>();
-    for (const { doc } of documents) {
-        for (const p of Array.from(doc.querySelectorAll('body p'))) {
-            const owner = p.closest('[lang]') ?? p.closest('[xml\\:lang]');
-            const lang = owner?.getAttribute('lang') ?? owner?.getAttribute('xml:lang');
-            if (lang) chars.set(lang, (chars.get(lang) ?? 0) + (p.textContent ?? '').length);
-        }
-    }
-    return [...chars].sort((a, b) => b[1] - a[1])[0]?.[0] ?? opf.match(/<dc:language[^>]*>([^<]+)</)?.[1].trim() ?? 'pt';
-}
 
 const BATCH = 10; // o servidor aceita até 10 imagens por pedido
 

@@ -1,6 +1,6 @@
 ---
 name: epub-indesign
-description: Trabalha EPUBs exportados do Adobe InDesign — optimizar (só limpar o lixo do InDesign), adaptar aos estilos do editor desta app, validar (notas, EPUBCheck, ACE), analisar, ou descrever as imagens (texto alternativo). Usar quando pedirem para optimizar, limpar, converter, adaptar ou validar um EPUB do InDesign, prepará-lo para importar no editor, ou descrever as suas imagens.
+description: Trabalha EPUBs exportados do Adobe InDesign — optimizar (só limpar o lixo do InDesign), adaptar aos estilos do editor desta app, validar (notas, EPUBCheck, ACE), analisar, ou descrever as imagens (texto alternativo). Usar quando pedirem para optimizar, limpar, converter, adaptar ou validar um EPUB do InDesign, prepará-lo para importar no editor, ou descrever as suas imagens. Usar também para corrigir erros do EPUBCheck ou do ACE (ligações partidas, imagens sem alt) sem mais alterações.
 ---
 
 # EPUB do InDesign
@@ -17,13 +17,16 @@ O utilizador escolhe o que fazer. Se o pedido não o diz, perguntar (AskUserQues
 | **Optimizar** | só limpa: tira fontes embutidas (`@font-face`, `font-family`), `style=""`/`type=""` vazios, `<div>` contentores, âncoras vazias, `<li></li>` e o nav do spine; simplifica nomes de imagens; metadados e acessibilidade. Classes e aspeto do InDesign ficam | `clean` | `<dir>/limpos/` |
 | **Adaptar ao editor** | classes e valores **do editor**, mantendo a **intenção** do original (alinhamento, recuo, espaços, negrito/itálico); notas e quebras no modelo da app — para importar | `convert` | `<dir>/optimizados/` |
 | **Validar** | notas, EPUBCheck e ACE sobre o EPUB dado, tal como está | `validate` | — |
-| **Texto alternativo** | passo 3; entra no `clean` ou no `convert` seguinte (`--alt=`) | `images` + `alt` | `<livro>.alt.json` |
+| **Corrigir erros** | só retira ligações para ficheiro ou destino que não existe | `fix` | `<dir>/corrigidos/` |
+| **Texto alternativo** | passo 3; pedido sozinho, o EPUB leva só os textos; com Optimizar/Adaptar, entra no `--alt=` | `images` + `alt` + `apply-alt` | `<dir>/corrigidos/` |
 
 Seguir só os passos da ação escolhida:
 - Analisar: 1.
 - Optimizar — **nunca sem aprovação**: ver «Receita do Optimizar» a seguir.
 - Adaptar ao editor: 1 → 5.
 - Validar: `bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub>` e relatar como no passo 5.
+- Corrigir erros: `bun .claude/skills/epub-indesign/optimize.ts fix <livro.epub>`; o comando já valida. Ver «Erros da validação».
+- Texto alternativo sozinho: passo 3 → `bun .claude/skills/epub-indesign/optimize.ts apply-alt <livro.epub> <dir>/optimizados/<livro>.alt.json` (já valida). Não correr `clean` nem `convert`: o utilizador quer o ficheiro dele, só com as descrições.
 
 ### Receita do Optimizar
 
@@ -93,7 +96,19 @@ Nunca anunciar sucesso, nem entregar um ficheiro com `✗` por resolver. Há doi
 | texto, com `--mover-notas` | o movimento das notas | reconverter sem `--mover-notas` |
 | imagens, quebras de página, notas | não se sabe | mostrar a contagem; não corrigir à mão nem adivinhar |
 
-- **`✗` da validação** (notas, EPUBCheck, ACE): o ficheiro **foi** gravado e o `✗` fica no relatório, com o detalhe de cada problema. Se for texto alternativo em falta (ACE), oferecer o passo 3.
+- **`✗` da validação** (notas, EPUBCheck, ACE): o ficheiro **foi** gravado e o `✗` fica no relatório, com o detalhe de cada problema. Ver a seguir.
+
+## Erros da validação
+
+Propor a correção em vez de só relatar; nunca editar o XHTML à mão.
+
+| Erro | Correção |
+|---|---|
+| EPUBCheck `RSC-012`/`RSC-007` (destino ou ficheiro que não existe), ACE `link-name` numa dessas ligações | `fix` (sai só o `href`; texto e imagens ficam) |
+| ACE: imagem sem texto alternativo | passo 3 |
+| outro | dizer que a skill não o corrige, onde está (ficheiro e linha) e o que mudar no InDesign |
+
+`⚠ dcterms:conformsTo`: não é erro. É o campo onde o livro declara a norma que cumpre (lojas e Lei Europeia da Acessibilidade). Entra sozinho no `clean`, `convert` e `apply-alt` quando todas as imagens têm texto (ou são decorativas), há índice de navegação e língua, e o livro já declara WCAG em texto.
 
 ## 5. Relatar
 
@@ -101,6 +116,6 @@ O `convert` e o `clean` verificam (texto, imagens, notas, quebras) e correm as t
 
 Feito quando o utilizador recebeu:
 - o caminho do ficheiro e as opções aplicadas;
-- uma linha por validação (notas, EPUBCheck, ACE), com o detalhe de cada `✗`; validação que não correu conta como `✗`;
+- uma linha por validação (notas, EPUBCheck, ACE), com o detalhe de cada `✗`; validação que não correu conta como `✗`; um livro sem notas passa (`✓ 0 notas` é `✓`);
 - cada `⚠` com o motivo;
 - o que falta fazer por ele: no Adaptar, importar na HomePage e confirmar a Estrutura; no Optimizar, só descarregar (`<dir>/limpos/`; não é para importar).
