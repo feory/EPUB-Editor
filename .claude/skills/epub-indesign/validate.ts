@@ -5,10 +5,11 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { extractEpub } from '../../../src/services/import/epub-importer';
 import { validateFootnotes } from '../../../src/services/validation/footnote-validator';
+import { toAppNotes } from '../../../src/services/indesign/commands';
 import { EPUBCHECK_JAR } from '../../../server/config.js';
 
 async function notes(epubPath: string) {
-    const { html } = await extractEpub(new File([readFileSync(epubPath)], basename(epubPath)));
+    const { html } = await extractEpub(new File([await toAppNotes(readFileSync(epubPath)) as Uint8Array<ArrayBuffer>], basename(epubPath)));
     const { issues, totalRefs, totalNotes } = validateFootnotes(html);
     console.log(`${issues.length ? '✗' : '✓'} Notas: ${totalNotes} notas, ${totalRefs} chamadas, ${issues.length} problemas`);
     for (const i of issues) console.log(`    ${i.message}${i.context ? `  «${i.context}»` : ''}`);

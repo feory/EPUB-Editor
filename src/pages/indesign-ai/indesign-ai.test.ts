@@ -272,3 +272,15 @@ test('só texto alternativo: com tudo cumprido, declara dcterms:conformsTo', asy
     const out = await JSZip.loadAsync(new Uint8Array(await ai.convertedFile()!.arrayBuffer()));
     expect(await out.file('OEBPS/content.opf')!.async('text')).toContain('<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>');
 });
+
+test('validate_indesign: conta as notas de um EPUB do InDesign por converter', async () => {
+    const session = await sessionOf();
+    const zip = await JSZip.loadAsync(session.bytes);
+    const c1 = (await zip.file('OEBPS/c1.xhtml')!.async('text'))
+        .replace('um texto.', 'um texto.<span><a class="_idFootnoteLink" id="f1-backlink" href="#f1">1</a></span>')
+        .replace('</body>', '<section class="_idFootnotes"><ol><li id="f1" class="_idFootnote"><p class="TXT"><span><a class="_idFootnoteAnchor" href="#f1-backlink">1</a></span> Nota.</p></li></ol></section></body>');
+    zip.file('OEBPS/c1.xhtml', c1);
+    session.bytes = await zip.generateAsync({ type: 'uint8array' });
+    const { json } = await run('validate_indesign', { type: 'notes' }, ctxOf(session));
+    expect(json.notes).toEqual({ ok: true, notas: 1, chamadas: 1, problemas: [] });
+});

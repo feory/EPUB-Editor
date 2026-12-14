@@ -1,7 +1,7 @@
 // As ferramentas do assistente da Importação InDesign: o fluxo do skill .claude/skills/epub-indesign (analyze → convert →
 // validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
 // o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
-import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, removeBrokenLinks, type Problem, type Warning } from '../../services/indesign/commands';
+import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, removeBrokenLinks, toAppNotes, type Problem, type Warning } from '../../services/indesign/commands';
 import { languageOf, listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
 import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
@@ -195,7 +195,7 @@ const validate: Tool = {
             signal?.throwIfAborted();
             try {
                 if (kind === 'notes') {
-                    const { issues, totalRefs, totalNotes } = validateFootnotes((await extractEpub(file)).html);
+                    const { issues, totalRefs, totalNotes } = validateFootnotes((await extractEpub(new File([await toAppNotes(target?.bytes ?? session.bytes) as Uint8Array<ArrayBuffer>], file.name))).html);
                     out.notes = { ok: !issues.length, notas: totalNotes, chamadas: totalRefs, problemas: issues.slice(0, 15).map((i) => `${i.message}${i.context ? ` «${i.context}»` : ''}`) };
                 } else out[kind] = digest(await (kind === 'epub' ? api.validateEpub : api.validateAccessibility)(file, signal));
             } catch (e) {
