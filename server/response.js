@@ -56,5 +56,5 @@ export function bodyTooLarge(req, max) {
 }
 
 export function safeSegment(seg) {
-  return typeof seg === 'string' && /^[a-zA-Z0-9_\-.]{1,200}$/.test(seg) && !seg.includes('..');
+  return typeof seg === 'string' && /^[a-zA-Z0-9_\-.]{1,200}$/.test(seg) && seg !== '.' && !seg.includes('..'); // '.' seria a própria pasta data/
 }

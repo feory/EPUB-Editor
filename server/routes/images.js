@@ -80,7 +80,7 @@ async function psdToPng(buffer) {
   try {
     for (const cmd of ['magick', 'convert']) {
       try {
-        const proc = Bun.spawn([cmd, `${psdPath}[0]`, pngPath], { stdout: 'ignore', stderr: 'ignore' });
+        const proc = Bun.spawn([cmd, `psd:${psdPath}[0]`, pngPath], { stdout: 'ignore', stderr: 'ignore' });
         await proc.exited;
         if (proc.exitCode === 0 && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
       } catch { /* binário ausente — tenta o próximo */ }

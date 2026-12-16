@@ -52,3 +52,10 @@ test('ficheiro em falta → 404', async () => {
   expect(r.status).toBe(404);
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("safeSegment: '.' e '..' não são nomes de pasta", async () => {
+  const { safeSegment } = await import('./response.js');
+  expect(safeSegment('.')).toBe(false);
+  expect(safeSegment('..')).toBe(false);
+  expect(safeSegment('978-972.epub')).toBe(true);
+});
