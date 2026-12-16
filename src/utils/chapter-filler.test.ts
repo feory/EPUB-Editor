@@ -11,12 +11,15 @@ const FILLERS: Record<string, string> = {
     'hr': '<hr>',
     'p vazio': '<p></p>',
     'p só com br': '<p><br></p>',
+    'p só com nbsp': '<p>&nbsp;</p>',
+    'div vazia de espaçamento': '<div>&nbsp;</div>',
 };
 const CONTENT: Record<string, string> = {
     'heading': '<h1>Cap</h1>',
     'parágrafo': '<p>texto</p>',
     'imagem': '<p><img src="x"></p>',
     'div com texto': `<div>${PB}texto</div>`,
+    'tabela vazia': '<table><tbody><tr><td></td></tr></tbody></table>',
 };
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 const el = (html: string): Element => parse(html).body.firstElementChild!;

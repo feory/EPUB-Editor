@@ -149,3 +149,8 @@ test('chapterMoveTarget: folhas trocam com o vizinho, h1 salta a subárvore, nul
     expect(chapterMoveTarget(l, 1, 'down')).toBe(5);
     expect(chapterMoveTarget(l, 5, 'down')).toBeNull();
 });
+
+test('changeChapterLevel: espaçamento vazio antes do heading não duplica o título', () => {
+    expect(changeChapterLevel('<p class="chapter-break-h1" data-title="T"></p><div>&nbsp;</div><h1>T</h1>', 'h2'))
+        .toBe('<p class="chapter-break-h2" data-title="T"></p><div>&nbsp;</div><h2>T</h2>');
+});

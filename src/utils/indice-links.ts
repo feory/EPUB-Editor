@@ -10,6 +10,7 @@
 // próxima gravação. Só viram `<a href>` no export (ver src/services/export/epub/index-links.ts).
 
 import { classifyChapterPart, matchChapterMarkerElement, flattenHeadingText } from './chapters';
+import { LEADING_FILLER_RE } from './chapter-filler';
 import { decodeEntities } from './entities';
 import {
     chapterTargetId, subTargetId, pickedSubTargetId, pickedSubIdPattern, idxLinkHtml, chapterAnchorHtml,
@@ -70,12 +71,12 @@ function headingPrefixLength(part: string): number {
     const marker = matchChapterMarkerElement(part);
     if (!marker) return 0;
     const after = part.slice(marker.raw.length);
-    // Entre o marcador e o título pode haver blocos vazios (<div>&nbsp;</div>, o espaçamento das aberturas) ou só com o marcador de página, e um
-    // título pode vir em dois (<h2>I</h2><h1>CÉU</h1>): o prefixo vai até ao último título seguido.
-    const FILLER_BLOCK = '<(div|p)\\b[^>]*>(?:&nbsp;|\\s|<br\\s*\\/?>|<span class="pagebreak"[^>]*><\\/span>)*<\\/\\1>';
+    // Entre o marcador e o título há o enchimento de chapter-filler, e um título pode vir em dois (<h2>I</h2><h1>CÉU</h1>): o prefixo vai até ao
+    // último título seguido.
+    const lead = after.match(LEADING_FILLER_RE)![0];
     const HEADING = '<h[123][^>]*>[\\s\\S]*?<\\/h[123]>';
-    const h = after.match(new RegExp(`^(?:\\s|${FILLER_BLOCK})*${HEADING}(?:\\s*${HEADING})*`, 'i'));
-    return h ? marker.raw.length + h[0].length : 0;
+    const h = after.slice(lead.length).match(new RegExp(`^\\s*${HEADING}(?:\\s*${HEADING})*`, 'i'));
+    return h ? marker.raw.length + lead.length + h[0].length : 0;
 }
 
 /** Estilos que a ligação em lote trata como subtítulo por omissão (o utilizador escolhe os seus no diálogo de "Ligações do Índice"). */
