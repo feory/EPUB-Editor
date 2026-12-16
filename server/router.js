@@ -133,7 +133,6 @@ export async function handleRequest(req) {
       if (method === "GET") return maintenance.getTrashSettings(user);
       if (method === "PUT") return maintenance.setTrashSettings(req, user);
     }
-    if (path === "/api/maintenance/migrate-epubs"   && method === "POST") return maintenance.migrateEpubs(user);
     if (path === "/api/maintenance/disk-usage"      && method === "GET")  return maintenance.diskUsage(user);
     if (path === "/api/maintenance/presence"        && method === "GET")  return maintenance.getPresence(user);
     if (path.startsWith("/api/maintenance/orphans/") && method === "DELETE") {
