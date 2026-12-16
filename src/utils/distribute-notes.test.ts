@@ -33,3 +33,25 @@ test('um grupo sem capítulo não mexe em nada', () => {
     expect(parts).toBe(bad);
     expect(error).toContain('numeração recomeça');
 });
+
+test('imagem ou tabela vazia no capítulo Notas: o capítulo não é apagado', () => {
+    for (const extra of ['<p><img src="a.jpg"></p>', '<table><tbody><tr><td></td></tr></tbody></table>']) {
+        const { parts, problems } = distributeNotes([book[0], book[1], book[2] + extra]);
+        expect(parts).toHaveLength(3);
+        expect(parts[2]).toContain(extra);
+        expect(problems.join()).toContain('imagem ou tabela');
+    }
+});
+
+test('um expoente (m²) não é chamada de nota', () => {
+    const { parts, problems } = distributeNotes([ch('Primeiro', '<p>a<sup>1</sup> 3 m<sup>2</sup></p>'), book[1], book[2]]);
+    expect(problems).toEqual([]);
+    expect(parts).toHaveLength(2);
+});
+
+test('notas com asterisco também se distribuem', () => {
+    const star = ch('NOTAS', '<p class="p-bold">Primeiro</p><p><sup>*</sup> Estrela.</p>');
+    const { parts, moved, problems } = distributeNotes([ch('Primeiro', '<p>a<sup>*</sup></p>'), star]);
+    expect([moved, problems]).toEqual([1, []]);
+    expect(parts[0]).toContain('<sup>*</sup> Estrela.</p>');
+});
