@@ -23,7 +23,7 @@ test('regista as contagens por chamada e agrega totais, por dia, utilizador, tip
   expect(r.byDay[0].input).toBe(4900);
   expect(r.byKind.map((k) => [k.kind, k.calls])).toEqual([['alt', 2], ['chat', 2]]);
   expect(r.byUser.find((u) => u.user === ana.email)).toMatchObject({ calls: 2, input: 1500 });
-  expect(r.byUser.some((u) => u.user === 'removido')).toBe(true);
+  expect(r.byUser.map((u) => u.user)).toEqual([ana.email]); // o removido conta nos totais, mas não tem linha
   expect(r.byModel.map((m) => m.model).sort()).toEqual(['a/b', 'c/d']);
 });
 

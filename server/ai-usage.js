@@ -32,7 +32,8 @@ export function usageReport(days) {
     days: d,
     totals: shape(db.prepare(`SELECT ${TOTALS} FROM ai_usage WHERE ${where}`).get()),
     byDay: group("date(a.created_at) AS day", 'day', 'day'),
-    byUser: group("COALESCE(u.email, 'removido') AS user", 'a.user_id', 'input DESC'),
+    // Utilizadores removidos não aparecem na tabela; o consumo deles continua nos totais (foi pago).
+    byUser: group('u.email AS user', 'a.user_id', 'input DESC').filter((r) => r.user),
     byKind: group('a.kind AS kind', 'a.kind', 'input DESC'),
     byModel: group("COALESCE(a.model, '—') AS model", 'a.model', 'input DESC'),
   };
