@@ -22,7 +22,7 @@ const MAX_GROUPS = 25;
 const MAX_FILES = 5;
 const MAX_EXAMPLES = 2;
 const EXAMPLE_LEN = 200;
-const SOURCE: Record<ValidationKind, string> = { footnotes: 'Notas de rodapé', links: 'Links', epub: 'EPUBCheck (conformidade EPUB 3.3)', accessibility: 'ACE (acessibilidade WCAG)' };
+const SOURCE: Record<ValidationKind, string> = { footnotes: 'Notas de rodapé', links: 'Links', epub: 'EPUBCheck (conformidade EPUB 3.4)', accessibility: 'ACE (acessibilidade WCAG)' };
 
 export function digestValidation(result: ValidationResult, kind: ValidationKind): ValidationDigest {
     const byRule = new Map<string, ValidationDigest['groups'][number]>();

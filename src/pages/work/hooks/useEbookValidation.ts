@@ -127,7 +127,7 @@ export function useEbookValidation({
         return performValidation({
             type: 'epub',
             needsEpub: true,
-            startMessage: 'A validar conformidade EPUB 3.3...',
+            startMessage: 'A validar conformidade EPUB 3.4...',
             successMessage: 'Epub conforme! Nenhum erro encontrado',
             errorMessage: 'Falha ao validar EPUB.',
             warningMessage: (errorCount) => `EPUB não conforme: ${errorCount} erro(s) encontrado(s).`,
@@ -168,7 +168,7 @@ export function useEbookValidation({
             needsEpub: true,
             silent: true,
             quiet,
-            startMessage: kind === 'epub' ? 'A validar conformidade EPUB 3.3...' : 'A validar acessibilidade WCAG...',
+            startMessage: kind === 'epub' ? 'A validar conformidade EPUB 3.4...' : 'A validar acessibilidade WCAG...',
             successMessage: '',
             errorMessage: kind === 'epub' ? 'Falha ao validar EPUB.' : 'Falha ao validar acessibilidade.',
             warningMessage: () => '',

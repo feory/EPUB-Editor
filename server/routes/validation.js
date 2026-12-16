@@ -63,7 +63,7 @@ export async function validate(req) {
     }
 
     await Bun.write(tempPath, epubFile);
-    console.log('[EPUBCheck] Validando EPUB 3.3:', tempPath);
+    console.log('[EPUBCheck] Validando EPUB 3.4:', tempPath);
 
     const { proc, stdout, stderr } = await runTool(["java", "-jar", EPUBCHECK_JAR, tempPath]);
     const killed = timedOut(proc, 'EPUBCheck');
@@ -79,7 +79,7 @@ export async function validate(req) {
 
     return jsonResponse({
       valid: isValid, errors, warnings,
-      summary: isValid ? "EPUB 3.3 conforme e válido." : "EPUB não conforme com EPUB 3.3 - erros detectados.",
+      summary: isValid ? "EPUB 3.4 conforme e válido." : "EPUB não conforme com EPUB 3.4 - erros detectados.",
       timestamp: new Date().toISOString(),
     }, req, corsHeaders);
   } catch (err) {

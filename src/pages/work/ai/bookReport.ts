@@ -14,7 +14,7 @@ import type { Card } from './cards';
 export interface ReportCounts { publicacao: number; listaDePaginas: number; estilos: number; figuras: number; textoPdf: number; validacoes: number }
 export interface BookReport { text: string; counts: ReportCounts; /** Secções que não se puderam fazer (sem PDF, validação falhou…). */ skipped: string[] }
 
-const VALIDATION_NAMES: Record<ValidationKind, string> = { footnotes: 'Notas de rodapé', links: 'Links', epub: 'EPUBCheck (conformidade EPUB 3.3)', accessibility: 'Acessibilidade (ACE)' };
+const VALIDATION_NAMES: Record<ValidationKind, string> = { footnotes: 'Notas de rodapé', links: 'Links', epub: 'EPUBCheck (conformidade EPUB 3.4)', accessibility: 'Acessibilidade (ACE)' };
 const STYLE_NAMES = { indent: 'Indentação', emphasis: 'Negrito/itálico', center: 'Centrado', small: 'Letra pequena', spacing: 'Espaço acima' } as const;
 const NO_PDF = 'Não há PDF de impressão carregado (ou não foi possível lê-lo): esta secção não foi feita. Carrega-o no painel do PDF.';
 
