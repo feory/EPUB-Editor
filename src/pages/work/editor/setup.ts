@@ -1,14 +1,14 @@
 import type { Editor } from 'tinymce';
 import { isIndiceChapterTitle, entryIndexOf } from '../../../utils/indice-links';
 import { MANUAL_ANCHOR_CLASS, manualAnchorHtml, newManualAnchorId } from '../../../utils/indice-marker';
-import { CONTAINER_SELECTOR } from '../../../utils/containers';
+import { CONTAINER_SELECTOR, BOX_HTML } from '../../../utils/containers';
 import { planChapterMarkers, isLevelMarkerClass, isHiddenTitle } from '../../../utils/chapters';
 import { registerEditorIcons } from './icons';
 import { SLASH_ITEMS, PARAGRAPH_QUICK_STYLES, QUICKBARS_SELECTION_TOOLBAR } from './config';
 import type { TinyMCEEditor } from './types';
 import { editBlocks } from './blockEdit';
 import { BOX_VARIANTS } from './boxProps';
-import { inspectBlock, applyBlockEdit, createBlockWatcher, TEXT_BLOCK_SELECTOR, type BlockInfo } from './blockEditing';
+import { inspectBlock, applyBlockEdit, createBlockWatcher, TEXT_BLOCK_SELECTOR, RAIL_DRAG, type BlockInfo } from './blockEditing';
 import { tinymceEditorLike } from './blockEditingTinymce';
 import { attachActiveBlock, type ActiveBlock } from './activeBlock';
 import { registerBlockFormats, registeredCharStyles, toggleCharStyle } from './formats';
@@ -66,6 +66,10 @@ interface SetupDeps {
         ctx: { blockOf: (n: Node | null) => Element | null; activeBlock: ActiveBlock },
     ) => void;
 }
+
+/** Tabela 2×2 arrastada da barra lateral: a mesma forma que o plugin `table` cria. */
+const TABLE_HTML = '<table style="border-collapse: collapse; width: 100%;" border="1"><tbody>'
+    + '<tr><td style="width: 50%;"><br data-mce-bogus="1"></td><td style="width: 50%;"><br data-mce-bogus="1"></td></tr>'.repeat(2) + '</tbody></table>';
 
 /** Constrói o `setup(editor)` do TinyMCE: botões, formatos, marcadores de UI, menus e wiring dos overlays. */
 export function createEditorSetup(deps: SetupDeps) {
@@ -299,7 +303,75 @@ export function createEditorSetup(deps: SetupDeps) {
         // Arrastar imagem: criar o blob COM o file.name original (o drop
         // default do TinyMCE gera um nome tipo "imagetools…", perdendo-o).
         // Espelha o file_picker_callback; o images_upload_handler envia depois.
+        // Botão da barra lateral arrastado (RAIL_DRAG): cria o elemento antes ou depois do bloco de topo onde se larga.
+        const dropSpot = (y: number) => {
+            const body = editor.getBody();
+            const blocks = Array.from(body.children).filter((el) => !el.hasAttribute('data-mce-bogus')) as HTMLElement[];
+            const target = blocks.find((el) => el.getBoundingClientRect().bottom >= y) ?? blocks[blocks.length - 1];
+            if (!target) return null;
+            const rect = target.getBoundingClientRect();
+            // nunca antes de um marcador de capítulo: o elemento passava para o capítulo anterior
+            const before = y < rect.top + rect.height / 2 && !isBreakClass(target.className);
+            return { body, target, before, rect };
+        };
+        // Linha onde o elemento vai cair (data-mce-bogus="all": nunca é gravada nem exportada).
+        let railLine: HTMLElement | null = null;
+        const hideDropLine = () => { railLine?.remove(); railLine = null; };
+        const showDropLine = (y: number) => {
+            const spot = dropSpot(y);
+            if (!spot) return hideDropLine();
+            if (!railLine?.isConnected) {
+                railLine = editor.getDoc().createElement('div');
+                railLine.setAttribute('data-mce-bogus', 'all');
+                spot.body.appendChild(railLine);
+            }
+            const { rect, before } = spot;
+            railLine.style.cssText = `position:fixed;left:${rect.left}px;width:${rect.width}px;top:${(before ? rect.top : rect.bottom) - 1}px;`
+                + 'height:2px;background:#475569;pointer-events:none;z-index:1000;';
+        };
+        const insertElementAt = (kind: string, y: number) => {
+            const spot = dropSpot(y);
+            if (!spot) return;
+            const { body, target, before } = spot;
+            const place = (node: Node) => body.insertBefore(node, before ? target : target.nextSibling);
+            const emptyParagraph = () => {
+                const p = editor.dom.create('p', {}, '<br data-mce-bogus="1">');
+                place(p);
+                editor.selection.setCursorLocation(p, 0);
+            };
+            editor.focus();
+            // HTML posto diretamente, como a caixa: o mceInsertTable depende da seleção e no arrasto não criava nada.
+            const html = kind === 'box' ? BOX_HTML : kind === 'table' ? TABLE_HTML : null;
+            if (html) {
+                editBlocks(editor, () => {
+                    const wrap = editor.dom.create('div', {}, '');
+                    wrap.innerHTML = html;
+                    const added = wrap.firstElementChild!;
+                    place(added);
+                    editor.selection.setCursorLocation(added.querySelector('p,td')!, 0);
+                });
+            } else {
+                editBlocks(editor, emptyParagraph);
+                openImageInsert();
+            }
+        };
+        editor.on('dragover', (e: DragEvent) => {
+            if (editor.mode.isReadOnly() || !e.dataTransfer?.types.includes(RAIL_DRAG)) return;
+            e.preventDefault();
+            showDropLine(e.clientY);
+        });
+        // relatedTarget null = o arrasto saiu do iframe (ou foi cancelado com Esc)
+        editor.on('dragleave', (e: DragEvent) => { if (!e.relatedTarget) hideDropLine(); });
+        editor.on('remove', hideDropLine);
+
         editor.on('drop', (e: DragEvent) => {
+            const kind = e.dataTransfer?.getData(RAIL_DRAG);
+            if (kind) {
+                e.preventDefault();
+                hideDropLine(); // antes de escolher o sítio: a linha não conta como bloco
+                if (!editor.mode.isReadOnly()) insertElementAt(kind, e.clientY);
+                return;
+            }
             const files = e.dataTransfer?.files
                 ? Array.from(e.dataTransfer.files).filter((f: File) => f.type.startsWith('image/'))
                 : [];

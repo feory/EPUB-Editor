@@ -1,8 +1,12 @@
 import React from 'react';
 import { Pilcrow, Type, Square, Pipette, Images, Save, Eye, Table } from 'lucide-react';
+import { RAIL_DRAG } from '../editor/blockEditing';
 import { placeLabel } from '../../../../shared/app-places.js';
 
 type RailPanel = 'paragraph' | 'text' | 'box' | 'table' | 'imageGallery';
+
+// Os botões que também se arrastam para o editor e criam o elemento onde se largam.
+const DRAGGABLE: Partial<Record<RailPanel, string>> = { box: 'box', table: 'table', imageGallery: 'image' };
 
 const BUTTONS: Array<[RailPanel, string, React.ReactNode]> = [
     ['imageGallery', 'Galeria de Imagens', <Images size={18} />],
@@ -30,7 +34,8 @@ export const StylesRail: React.FC<{
     <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 has-[[aria-expanded=true]]:z-[105] shrink-0 -ml-2 flex flex-col gap-1 [@media(max-height:700px)]:gap-0.5 p-1 rounded-xl border border-border bg-surface shadow-sm">
         {BUTTONS.map(([panel, label, icon]) => (
             <React.Fragment key={panel}>
-            <button type="button" onClick={() => onToggle(panel)} disabled={readOnly && panel === 'imageGallery'} data-tip={label} aria-label={label} aria-pressed={active === panel}
+            <button type="button" onClick={() => onToggle(panel)}
+                draggable={!readOnly && !!DRAGGABLE[panel]} onDragStart={(e) => { e.dataTransfer.setData(RAIL_DRAG, DRAGGABLE[panel]!); e.dataTransfer.effectAllowed = 'copy'; }} disabled={readOnly && panel === 'imageGallery'} data-tip={label} aria-label={label} aria-pressed={active === panel}
                 className={`relative h-9 w-9 flex items-center justify-center rounded-lg transition-colors disabled:opacity-40 disabled:pointer-events-none ${active === panel ? 'bg-slate-700 text-white' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}>
                 {icon}
             </button>

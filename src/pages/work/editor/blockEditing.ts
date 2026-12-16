@@ -13,6 +13,8 @@ import { isBreakClass } from '../../../utils/chapter-filler';
 import { groupInBox, blockOf, ungroup } from './blockMenu';
 
 /** Seletor dos blocos de texto editáveis (parágrafo, títulos, item de lista). */
+/** Tipo do arrasto de um botão da barra lateral (StylesRail) para o editor (setup.ts): o dado é o elemento a criar. */
+export const RAIL_DRAG = 'application/x-ps-element';
 export const TEXT_BLOCK_SELECTOR = 'p,h1,h2,h3,h4,h5,h6,li';
 
 /** O que o painel mostra: cada campo é null quando o cursor não está nesse alvo. */
