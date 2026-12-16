@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { OverflowMenu } from '../../../components/OverflowMenu';
-import { PanelLeftClose, PanelLeftOpen, Edit2, GripVertical, Trash2, Check, X, Copy, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
+import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, Edit2, GripVertical, Trash2, Check, X, Copy, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { chapterMoveTarget, subtreeRange } from '../../../utils/toc';
@@ -32,6 +32,9 @@ interface ChapterItemProps {
     dropBefore: boolean;
     confirmingDelete: boolean;
     childCount: number;
+    /** Título 1 com entradas por baixo: recolhido ou aberto; `null` nos restantes. */
+    collapsed: boolean | null;
+    onToggleCollapse: (title: string) => void;
     /** Destino de "Mover para cima/baixo"; `null` nos extremos. */
     moveUp: number | null;
     moveDown: number | null;
@@ -62,6 +65,7 @@ const editValue = (c: Chapter) => UNTITLED_RE.test(c.title) ? '' : c.title;
 const ChapterItem = React.memo<ChapterItemProps>(({
     chapter, index, isActive, isDragging, dropBefore, confirmingDelete, childCount, moveUp, moveDown, onMove, onSelectChapter, onRequestEdit,
     onRequestDuplicate, onToggleHidden, onRequestDelete, onConfirmDelete, onCancelDelete, onDragStart, onDragOverItem, onDropItem, onDragEnd, readOnly,
+    collapsed, onToggleCollapse,
 }) => (
     <div
         className={`relative group/item rounded-xl transition-opacity ${dropBefore ? 'border-t-2 border-slate-500' : 'border-t-2 border-transparent'} ${isDragging ? 'opacity-40' : ''}`}
@@ -82,20 +86,29 @@ const ChapterItem = React.memo<ChapterItemProps>(({
             onDoubleClick={readOnly ? undefined : () => onRequestEdit(index, editValue(chapter))}
             title={readOnly ? stripHidden(chapter.title) : `${stripHidden(chapter.title)}\nDuplo clique para editar o título`}
             aria-current={isActive ? 'true' : undefined}
-            className={`w-full text-left ${indentClass(chapter.level, readOnly)} ${confirmingDelete ? 'pr-16' : `pr-3 ${readOnly ? '' : 'group-hover/item:pr-16 group-focus-within/item:pr-16'}`} py-2 rounded-xl text-sm transition-colors flex items-center gap-2 ${
+            className={`w-full text-left ${indentClass(chapter.level, readOnly && collapsed === null)} ${confirmingDelete ? 'pr-16' : `pr-3 ${readOnly ? '' : 'group-hover/item:pr-16 group-focus-within/item:pr-16'}`} py-2 rounded-xl text-sm transition-colors flex items-center gap-2 ${
                 isActive ? 'bg-slate-200 text-slate-800' : 'hover:bg-slate-50 text-text-muted'
             } ${chapter.level === 'break' ? 'opacity-60' : ''}`}
         >
             <span className={`flex-1 truncate ${chapter.level === 'h1' ? 'font-bold' : 'font-medium'}`}>
                 {stripHidden(chapter.title)}
             </span>
+            {collapsed && <span className="shrink-0 text-[11px] font-bold tabular-nums text-slate-400">{childCount}</span>}
             {chapter.level === 'break' && <EyeOff size={13} className="shrink-0 text-slate-400" aria-label="Escondido do Índice" />}
         </button>
         {/* Linhas guia da hierarquia (-top-1 tapa o intervalo entre entradas) e barra do capítulo aberto. */}
         {(chapter.level === 'h2' || chapter.level === 'h3') && <span aria-hidden className="absolute -top-1 bottom-0 left-8 w-px bg-border pointer-events-none" />}
         {chapter.level === 'h3' && <span aria-hidden className="absolute -top-1 bottom-0 left-12 w-px bg-border pointer-events-none" />}
         {isActive && <span aria-hidden className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-slate-600 pointer-events-none" />}
-        {!readOnly && !confirmingDelete && (
+        {collapsed !== null && (
+            <button type="button" onClick={() => onToggleCollapse(chapter.title)} aria-expanded={!collapsed}
+                aria-label={collapsed ? `Abrir ${stripHidden(chapter.title)}` : `Recolher ${stripHidden(chapter.title)}`}
+                className="absolute left-1 top-1/2 -translate-y-1/2 p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-200">
+                {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+            </button>
+        )}
+        {/* Onde há seta não há pega: a linha inteira continua a arrastar-se. */}
+        {!readOnly && !confirmingDelete && collapsed === null && (
             <span className="absolute left-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover/item:opacity-100 text-slate-500 cursor-grab active:cursor-grabbing transition-all" title="Arrastar para reordenar">
                 <GripVertical size={14} />
             </span>
@@ -226,15 +239,33 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
         setDragIndex(null);
         setOverIndex(null);
     }, [dragIndex, actions]);
-    // childCount só serve aos botões de duplicar/eliminar (escondidos em readOnly) — não vale a pena calcular lá.
     const childCounts = useMemo(() => {
-        if (readOnly) return [];
         const levels = chapters.map(c => c.level);
         return chapters.map((_, index) => {
             const [s, e] = subtreeRange(levels, index);
             return e - s - 1;
         });
-    }, [chapters, readOnly]);
+    }, [chapters]);
+
+    // Partes recolhidas, pelo título (os índices mudam ao reordenar). shortcut: dois Títulos 1 com o mesmo nome recolhem juntos.
+    const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+    const handleToggleCollapse = useCallback((title: string) => setCollapsed((prev) => {
+        const next = new Set(prev);
+        if (!next.delete(title)) next.add(title);
+        return next;
+    }), []);
+    const isParent = (index: number) => chapters[index].level === 'h1' && childCounts[index] > 0;
+    // A parte do capítulo aberto abre sozinha quando se muda de capítulo (ajuste durante o render, sem efeito).
+    const [seenActive, setSeenActive] = useState<number | null>(null);
+    if (seenActive !== activeChapterIndex && chapters.length > 0) {
+        setSeenActive(activeChapterIndex);
+        const owner = chapters.findIndex((c, i) => isParent(i) && i < activeChapterIndex && activeChapterIndex <= i + childCounts[i] && collapsed.has(c.title));
+        if (owner >= 0) handleToggleCollapse(chapters[owner].title);
+    }
+    const hidden = new Set<number>();
+    chapters.forEach((c, i) => {
+        if (isParent(i) && collapsed.has(c.title)) for (let k = 1; k <= childCounts[i]; k++) hidden.add(i + k);
+    });
 
     // Subtítulos (h2) e quebras escondidas não são capítulos; num livro só de h2 contam as entradas todas.
     const chapterCount = chapters.filter((c) => c.level === 'h1').length || chapters.length;
@@ -273,6 +304,7 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                 </div>
 
                 {chapters.map((chapter, index) => {
+                    if (hidden.has(index)) return null;
                     return (
                         <ChapterItem
                             key={index}
@@ -283,6 +315,8 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                             dropBefore={dragIndex !== null && overIndex === index && dragIndex !== index}
                             confirmingDelete={confirmDelete === index}
                             childCount={childCounts[index] ?? 0}
+                            collapsed={isParent(index) ? collapsed.has(chapter.title) : null}
+                            onToggleCollapse={handleToggleCollapse}
                             moveUp={chapterMoveTarget(chapters.map((c) => c.level), index, 'up')}
                             moveDown={chapterMoveTarget(chapters.map((c) => c.level), index, 'down')}
                             onMove={actions.reorder}
