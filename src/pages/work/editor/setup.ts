@@ -7,6 +7,7 @@ import { registerEditorIcons } from './icons';
 import { SLASH_ITEMS, PARAGRAPH_QUICK_STYLES, QUICKBARS_SELECTION_TOOLBAR } from './config';
 import type { TinyMCEEditor } from './types';
 import { editBlocks } from './blockEdit';
+import { suggestPage } from '../../../services/page-list/marker';
 import { dropPlace, topBlocks, insertElement, TABLE_HTML } from './blockPlacement';
 import { BOX_VARIANTS } from './boxProps';
 import { inspectBlock, applyBlockEdit, createBlockWatcher, TEXT_BLOCK_SELECTOR, RAIL_DRAG, type BlockInfo } from './blockEditing';
@@ -43,6 +44,7 @@ export interface SetupLive {
     ebookLabel: string;                             // título do ebook no canto direito da barra de estado
     toggles: EditorToggles;                         // botões de alternar da barra (estado na página)
     textPanelOpen?: boolean;                        // painel "Editor de Texto" aberto → a barra da seleção esconde-se
+    getBookPages?: () => { all: number[]; previous: number[] }; // nº de página do livro inteiro e dos capítulos antes do aberto
     chapters: { title: string; level: string }[];   // capítulos do livro + índice do aberto (botão "Ligar a capítulo…")
     activeChapterIndex: number;
 }
@@ -75,9 +77,9 @@ export function createEditorSetup(deps: SetupDeps) {
 
     return (editor: Editor) => {
         // Inserir imagem (barra, "+", grelha, "/" — todos passam por mceImage) abre o nosso diálogo, com a Galeria;
-        // com uma imagem selecionada fica o do TinyMCE (editar a imagem que já existe).
+        // com uma imagem selecionada o mesmo diálogo troca-a.
         editor.on('BeforeExecCommand', (e) => {
-            if (e.command !== 'mceImage' || editor.selection.getNode().nodeName === 'IMG') return;
+            if (e.command !== 'mceImage') return;
             e.preventDefault();
             openImageInsert();
         });
@@ -140,8 +142,9 @@ export function createEditorSetup(deps: SetupDeps) {
                     const page = api.getData().page.trim();
                     if (!/^\d+$/.test(page) || parseInt(page, 10) < 1) { editor.notificationManager.open({ text: 'Indica um número de página (1 ou mais).', type: 'error', timeout: 3000 }); return; }
                     const n = parseInt(page, 10);
-                    const markers = Array.from(editor.getBody().querySelectorAll('span.pagebreak[data-page]'));
-                    if (markers.some((m) => m !== self && Number(m.getAttribute('data-page')) === n)) { editor.notificationManager.open({ text: `A página ${n} já tem marcador.`, type: 'error', timeout: 3000 }); return; }
+                    // No livro inteiro (e não só no capítulo aberto): 2 marcadores com o mesmo nº davam id repetido no EPUB.
+                    const taken = n !== Number(self?.getAttribute('data-page')) && (live.current.getBookPages?.().all ?? []).includes(n);
+                    if (taken) { editor.notificationManager.open({ text: `A página ${n} já tem marcador.`, type: 'error', timeout: 3000 }); return; }
                     api.close();
                     apply(n);
                 },
@@ -154,7 +157,7 @@ export function createEditorSetup(deps: SetupDeps) {
             const pageOf = (el: Element) => parseInt(el.getAttribute('data-page') || '', 10);
             const here = editor.selection.getRng();
             const before = markers.filter((m) => m.compareDocumentPosition(here.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING);
-            const suggested = before.length ? pageOf(before[before.length - 1]) + 1 : markers.length ? Math.max(1, pageOf(markers[0]) - 1) : 1;
+            const suggested = suggestPage(before.map(pageOf), markers.map(pageOf), live.current.getBookPages?.().previous ?? []);
             askPage(suggested, 'Inserir', null, (n) => {
                 editor.selection.moveToBookmark(bookmark);
                 editBlocks(editor, () => {
@@ -398,6 +401,10 @@ export function createEditorSetup(deps: SetupDeps) {
 
         registerBlockFormats(editor);
         registerImageTools(editor);
+
+        // Botão direito numa imagem: o item `image` do plugin abre o diálogo do TinyMCE; o nosso passa por mceImage.
+        editor.ui.registry.addMenuItem('psimage', { icon: 'image', text: 'Substituir imagem…', onAction: () => editor.execCommand('mceImage') });
+        editor.ui.registry.addContextMenu('psimage', { update: (element) => element.nodeName === 'IMG' ? ['psimage'] : [] });
 
         // Botão direito em cima de uma imagem → "Recorte" (corte, mesmo mecanismo da
         // Galeria: grava sobre o mesmo data-image-id). Grupo dinâmico (addContextMenu): só

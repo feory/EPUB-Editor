@@ -66,7 +66,7 @@ import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
 import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
 import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
-import { ImageInsertModal, type ImageChoice } from './ImageInsertModal';
+import { ImageInsertModal, type ImageChoice, type CurrentImage } from './ImageInsertModal';
 
 tinymce.addI18n('en', TABLE_I18N);
 
@@ -80,6 +80,7 @@ interface WorkEditorProps {
     onDragOver: (e: React.DragEvent) => void;
     onDragLeave: (e: React.DragEvent) => void;
     onDrop: (e: React.DragEvent) => void;
+    getBookPages?: () => { all: number[]; previous: number[] };
     isbn: string | undefined;
     title?: string;
     activeChapterIndex: number;
@@ -183,7 +184,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, getBookPages, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -192,7 +193,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     const ebookLabel = `${isbn ?? ''}${title ? ` - ${title}` : ''}`;
     const live = useLive({
         htmlContent, setHtmlContent, grammarCache, onGrammarCheck, onImageUploaded, onVisiblePageChange,
-        toggles, ebookLabel, chapters, activeChapterIndex,
+        toggles, ebookLabel, chapters, activeChapterIndex, getBookPages,
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
         onSave, onExport, onGrammarClick, onAddComment,
     });
@@ -235,13 +236,14 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     // Diálogo próprio de inserir imagem: guarda onde estava o cursor (o foco vai para o diálogo) e insere lá.
     const [imageInsertOpen, setImageInsertOpen] = useState(false);
     const insertRngRef = useRef<Range | null>(null);
+    const [replacing, setReplacing] = useState<CurrentImage | null>(null); // imagem selecionada ao abrir o diálogo
     const closeImageInsert = useCallback(() => setImageInsertOpen(false), []);
     const insertImage = async (choice: ImageChoice) => {
         const editor = editorRef.current;
         if (!editor || !isbn) return;
-        let html: string;
+        let html = '';
         if (choice.kind === 'url') html = editor.dom.createHTML('img', { src: choice.src, alt: choice.alt, style: 'max-width: 100%; height: auto;' });
-        else {
+        else if (choice.kind !== 'keep') {
             let id = choice.kind === 'gallery' ? choice.id : '';
             if (choice.kind === 'file') {
                 const { filename, imageId } = sanitizeImageFilename(choice.file.name);
@@ -255,7 +257,28 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         }
         editor.focus();
         if (insertRngRef.current) editor.selection.setRng(insertRngRef.current);
-        editor.insertContent(html);
+        const next = html ? editor.dom.createFragment(html).firstChild as Element : null;
+        const old = editor.selection.getNode();
+        const { size } = choice;
+        if (old.nodeName !== 'IMG') {
+            if (!next) return;
+            if (size) editor.dom.setAttribs(next, { width: size.width || null, height: size.height || null });
+            editor.insertContent(editor.dom.getOuterHTML(next));
+            return;
+        }
+        // Mesma imagem ou outra: classes e estilo ficam. Sem mexer nas dimensões, a largura fica e a altura antiga (que deformava) sai.
+        editBlocks(editor, () => {
+            if (next) {
+                const url = next.getAttribute('src')!;
+                editor.dom.setAttribs(old, { src: url, 'data-mce-src': url, 'data-image-id': next.getAttribute('data-image-id') }); // null tira o atributo
+                if (!size) editor.dom.setAttrib(old, 'height', null);
+            }
+            editor.dom.setAttrib(old, 'alt', choice.alt);
+            if (size) {
+                editor.dom.setStyles(old, { width: '', height: '' });
+                editor.dom.setAttribs(old, { width: size.width || null, height: size.height || null });
+            }
+        });
     };
     const imageCrop = useImageCrop(isbn ?? '', (imageId) => refreshImageInEditor(editorRef.current, imageId));
 
@@ -924,7 +947,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         toolbar_sticky_offset: 57, // altura da navbar da app (WorkToolbar), sem folga
                         // "imagecrop" à frente do default do TinyMCE (link linkchecker image editimage
                         // table spellchecker configurepermanentpen) — só acrescenta, não troca nada.
-                        contextmenu: 'imagecrop boxedit blockedit link linkchecker image editimage edittable table spellchecker configurepermanentpen',
+                        contextmenu: 'imagecrop boxedit blockedit link linkchecker psimage editimage edittable table spellchecker configurepermanentpen',
                         setup: createEditorSetup({
                             // O setup() corre uma vez: estes têm de se ler na hora. Passados diretos, Ctrl+S gravava o livro
                             // como estava ao abrir o editor (vazio).
@@ -940,7 +963,16 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                             onCropImage: imageCrop.handleOpenCrop,
                             onAddComment: (anchorId) => live.current.onAddComment?.(anchorId),
                             openPanel: (panel, tab) => live.current.onOpenPanel?.(panel, tab),
-                            openImageInsert: () => { insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null; setImageInsertOpen(true); },
+                            openImageInsert: () => {
+                                insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null;
+                                const node = editorRef.current?.selection.getNode();
+                                const attr = (name: string) => node?.getAttribute(name) ?? '';
+                                setReplacing(node?.nodeName === 'IMG' ? {
+                                    alt: attr('alt'), width: attr('width'), height: attr('height'),
+                                    shown: { width: String((node as HTMLImageElement).clientWidth || ''), height: String((node as HTMLImageElement).clientHeight || '') },
+                                } : null);
+                                setImageInsertOpen(true);
+                            },
                         }),
                         automatic_uploads: true,
                         paste_data_images: true,
@@ -1002,7 +1034,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 {overlays.render}
                 <div data-editor-ui className="contents">{indiceLinkPanel.element}</div>
             </div>
-            {imageInsertOpen && isbn && <ImageInsertModal isbn={isbn} onInsert={insertImage} onClose={closeImageInsert} />}
+            {imageInsertOpen && isbn && <ImageInsertModal isbn={isbn} current={replacing} onInsert={insertImage} onClose={closeImageInsert} />}
             {imageCrop.cropImage && (
                 <ImageCropModal
                     imageId={imageCrop.cropImage.id}

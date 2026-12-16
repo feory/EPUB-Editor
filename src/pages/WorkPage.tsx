@@ -35,6 +35,8 @@ import { CommentSidebar } from './work/components/CommentSidebar';
 import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
 import { ParagraphStylesSidebar } from './work/components/ParagraphStylesSidebar';
+import { pageNumbers } from '../services/page-list/marker';
+import { splitChapters } from '../utils/chapters';
 import { StylesRail } from './work/components/StylesRail';
 import { ToolsMenu, type ToolsMenuProps } from './work/components/ToolsMenu';
 import { ExportButton, ValidationMenu } from './work/components/RailMenus';
@@ -327,6 +329,13 @@ export function WorkPage() {
     );
     refreshGallery();
   }, [isbn, refreshGallery]);
+
+  // Nº de página do livro inteiro e dos capítulos antes do aberto (janela "Marcador de página").
+  const getBookPages = () => {
+    const html = work.getLatestHtmlContent();
+    const before = work.activeChapterIndex > 0 ? splitChapters(html).slice(0, work.activeChapterIndex).join('') : '';
+    return { all: pageNumbers(html), previous: pageNumbers(before) };
+  };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -668,6 +677,7 @@ export function WorkPage() {
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
+                getBookPages={getBookPages}
                 onGrammarCheck={handleGrammarCheck}
                 onGrammarClick={(index) => setSelectedGrammarIndex(index)}
                 onSave={work.saveContent}
