@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LIBGL_ALWAYS_SOFTWARE=1 \
     NO_AT_BRIDGE=1
 
-# Install system dependencies + Node.js 24 (LTS) via NodeSource (installs to /usr/lib)
+# Install system dependencies + Node.js 26 (LTS) via NodeSource (installs to /usr/lib)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     gosu \
@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
     xauth \
     dbus-x11 \
-    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y nodejs \
     # gnupg só serviu ao setup do NodeSource (o curl fica: healthcheck do docker-compose)
     && apt-get purge -y --auto-remove gnupg \
