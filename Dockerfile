@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LIBGL_ALWAYS_SOFTWARE=1 \
     NO_AT_BRIDGE=1
 
-# Install system dependencies + Node.js 20 via NodeSource (installs to /usr/lib)
+# Install system dependencies + Node.js 24 (LTS) via NodeSource (installs to /usr/lib)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     gosu \
@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
     xauth \
     dbus-x11 \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
     && apt-get install -y nodejs \
     # gnupg só serviu ao setup do NodeSource (o curl fica: healthcheck do docker-compose)
     && apt-get purge -y --auto-remove gnupg \
@@ -42,7 +42,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install @daisy/ace globally
-RUN npm install -g @daisy/ace \
+# Versão fixa: cada build dá o mesmo Ace. Subir à mão e validar um EPUB depois.
+RUN npm install -g @daisy/ace@1.4.6 \
     && npm cache clean --force \
     # `ace` usa o runner Electron (node_modules/electron): o Chrome que o puppeteer descarrega (~636MB) e o
     # zip de instalação do Electron (~113MB) em /root/.cache nunca são usados. Na MESMA layer, senão não poupa.

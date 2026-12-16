@@ -1,12 +1,13 @@
 # Build stage
-FROM node:24-alpine AS builder
+# Mesma ferramenta e mesmo bun.lock do desenvolvimento e do backend: a produção usa as versões testadas.
+FROM oven/bun:1.4-alpine AS builder
 WORKDIR /app
-COPY package.json package-lock.json* ./
-RUN npm install --legacy-peer-deps
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 COPY . .
 # Skip tsc (type errors don't affect runtime); build with Vite directly
 # O TinyMCE (núcleo, tema, skin e plugins) vai no bundle (imports em WorkEditor.tsx): sem cópia à parte.
-RUN npx vite build
+RUN bunx --bun vite build
 
 # Serve stage
 # slim: o nginx.conf só usa gzip (sem njs/xslt/geoip/templates envsubst)
