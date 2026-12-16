@@ -14,13 +14,17 @@ export interface IdmlStyles {
     paraIndents: Map<string, ParaStyle>;
     colors: Map<string, FillColor>;
     panelFill?: string; // cor dos retângulos vazios com preenchimento (caixa desenhada por trás do texto), ver scanPanelFill
+    asteriskNotes?: boolean; // notas do documento numeradas com asterisco (Resources/Preferences.xml → FootnoteOption)
 }
 
 export const NO_STYLES: IdmlStyles = { charStyles: new Map(), paraIndents: new Map(), colors: new Map() };
 
 export async function readIdmlStyles(zip: JSZip): Promise<IdmlStyles> {
     const colors = await scanColors(zip);
-    return { charStyles: await scanCharStyles(zip), paraIndents: await scanParaIndents(zip), colors, panelFill: await scanPanelFill(zip, colors) };
+    const prefs = await zip.file('Resources/Preferences.xml')?.async('string') ?? '';
+    // shortcut: todas saem como "*" (no InDesign a 2.ª nota da mesma página seria "**"); contar por página se aparecer um livro assim.
+    const asteriskNotes = /<FootnoteNumberingStyle\b[^>]*>Asterisks</.test(prefs);
+    return { asteriskNotes, charStyles: await scanCharStyles(zip), paraIndents: await scanParaIndents(zip), colors, panelFill: await scanPanelFill(zip, colors) };
 }
 
 // Caixa cinzenta desenhada como retângulo vazio por trás do texto (não é sombreado do parágrafo): a cor mais usada nesses

@@ -10,6 +10,7 @@
 // próxima gravação. Só viram `<a href>` no export (ver src/services/export/epub/index-links.ts).
 
 import { classifyChapterPart, matchChapterMarkerElement, flattenHeadingText } from './chapters';
+import { LEADING_FILLER_RE } from './chapter-filler';
 import { decodeEntities } from './entities';
 import {
     chapterTargetId, subTargetId, pickedSubTargetId, pickedSubIdPattern, idxLinkHtml, chapterAnchorHtml,
@@ -70,18 +71,15 @@ function headingPrefixLength(part: string): number {
     const marker = matchChapterMarkerElement(part);
     if (!marker) return 0;
     const after = part.slice(marker.raw.length);
-    // Entre o marcador e o título pode haver um bloco só com o marcador de página (<div><span class="pagebreak"…></span>&nbsp;</div>), e um título
-    // pode vir em dois (<h2>I</h2><h1>CÉU</h1>): o prefixo vai até ao último título seguido.
-    const PAGE_BLOCK = '<(?:div|p)[^>]*>\\s*<span class="pagebreak"[^>]*><\\/span>(?:&nbsp;|\\s)*<\\/(?:div|p)>';
+    // Entre o marcador e o título há o enchimento de chapter-filler, e um título pode vir em dois (<h2>I</h2><h1>CÉU</h1>): o prefixo vai até ao
+    // último título seguido.
+    const lead = after.match(LEADING_FILLER_RE)![0];
     const HEADING = '<h[123][^>]*>[\\s\\S]*?<\\/h[123]>';
-    const h = after.match(new RegExp(`^(?:\\s|${PAGE_BLOCK})*${HEADING}(?:\\s*${HEADING})*`, 'i'));
-    return h ? marker.raw.length + h[0].length : 0;
+    const h = after.slice(lead.length).match(new RegExp(`^\\s*${HEADING}(?:\\s*${HEADING})*`, 'i'));
+    return h ? marker.raw.length + lead.length + h[0].length : 0;
 }
 
-// Acha, dentro do conteúdo de UM capítulo, o 1º parágrafo com um dos estilos de subtítulo `styles`
-// ainda não usado cujo texto bata com `lineNorm`. `used` evita casar o mesmo parágrafo físico com
-// duas entradas diferentes do Índice.
-/** Estilos que a ligação em lote trata como subtítulo por omissão (o utilizador escolhe os seus no diálogo de "Criação Links Índice"). */
+/** Estilos que a ligação em lote trata como subtítulo por omissão (o utilizador escolhe os seus no diálogo de "Ligações do Índice"). */
 export const DEFAULT_SUBTITLE_STYLES: readonly string[] = ['p-bold', 'p-italic', 'p-bold-italic', 'p-uppercase'];
 
 /** `<p class="… estilo …">…</p>` para qualquer um de `styles` (classe inteira: `p-sub` não apanha `p-sub-2`). Sem estilos, não casa com nada. */
@@ -102,33 +100,40 @@ export function listParagraphStyles(rawParts: string[]): { cls: string; count: n
     return [...counts].map(([cls, count]) => ({ cls, count })).sort((a, b) => b.count - a.count || a.cls.localeCompare(b.cls));
 }
 
+// O que é um subtítulo, para o lote e para o "Ligar a…": os h1/h2/h3 e os parágrafos com um dos `styles`, por ordem
+// física, menos o título do próprio capítulo.
+function subtitleBlocks(part: string, styles: readonly string[]): { start: number; end: number; inner: string }[] {
+    const skip = headingPrefixLength(part);
+    const headings = [...part.matchAll(/<(h[123])\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => ({ m, inner: m[2] }));
+    const styled = [...part.matchAll(styleParagraphRe(styles))].map(m => ({ m, inner: m[1] }));
+    return [...headings, ...styled]
+        .map(({ m, inner }) => ({ start: m.index, end: m.index + m[0].length, inner }))
+        .filter(b => b.start >= skip)
+        .sort((a, b) => a.start - b.start);
+}
+
+// O 1º subtítulo ainda não usado cujo texto bata com `lineNorm`. `used` evita casar o mesmo parágrafo físico com duas
+// entradas diferentes do Índice.
 function findSubHeading(partContent: string, lineNorm: string, used: Set<number>, styles: readonly string[]): { start: number; end: number; headingNorm: string } | null {
-    const re = styleParagraphRe(styles);
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(partContent)) !== null) {
-        if (used.has(m.index)) continue;
-        const headingNorm = normalizeText(flattenHeadingText(m[1]));
-        if (titlesMatch(lineNorm, headingNorm)) return { start: m.index, end: m.index + m[0].length, headingNorm };
+    for (const { start, end, inner } of subtitleBlocks(partContent, styles)) {
+        if (used.has(start)) continue;
+        const headingNorm = normalizeText(flattenHeadingText(inner));
+        if (titlesMatch(lineNorm, headingNorm)) return { start, end, headingNorm };
     }
     return null;
 }
 
-// Subtítulos de UM capítulo, por ordem física: h2/h3 e pseudo-headings (p-bold/…), exceto o
-// heading do próprio capítulo (logo a seguir ao marcador). `end` = onde a âncora entra, logo
-// depois do bloco (mesma posição que o automático em lote usa, ver linkIndiceEntries).
+// Os subtítulos que o "Ligar a…" mostra: `end` = onde a âncora entra, logo depois do bloco (a mesma posição do lote).
 // Âncoras manuais (span.manual-anchor, inseridas no cursor — ver mceInsertAnchor em setup.ts) entram
 // também, por posição física: já SÃO o destino (`id`), não precisam de âncora nova. Lidas à parte
 // dos subtítulos porque podem estar DENTRO de um (h2, p-bold) — uma só regex engoliria o span.
-function findSubtitles(part: string): { text: string; end: number; id?: string }[] {
-    const skip = headingPrefixLength(part);
-    const re = /<(h[23])\b[^>]*>([\s\S]*?)<\/\1>|<p\b[^>]*\bclass="[^"]*\b(?:p-bold|p-italic|p-bold-italic|p-uppercase)\b[^"]*"[^>]*>([\s\S]*?)<\/p>/gi;
+function findSubtitles(part: string, styles: readonly string[]): { text: string; end: number; id?: string }[] {
     const found: { text: string; end: number; at: number; id?: string }[] = [];
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(part)) !== null) {
-        if (m.index < skip) continue;
-        const text = decodeEntities(flattenHeadingText(m[2] ?? m[3])).trim(); // o HTML guarda "&ccedil;" etc.: o painel mostra texto
-        if (normalizeText(text).length >= MIN_TITLE) found.push({ text, end: m.index + m[0].length, at: m.index });
+    for (const { start, end, inner } of subtitleBlocks(part, styles)) {
+        const text = decodeEntities(flattenHeadingText(inner)).trim(); // o HTML guarda "&ccedil;" etc.: o painel mostra texto
+        if (normalizeText(text).length >= MIN_TITLE) found.push({ text, end, at: start });
     }
+    let m: RegExpExecArray | null;
     const anchors = manualAnchorRe();
     while ((m = anchors.exec(part)) !== null) {
         const id = m[1].match(/\bid="([^"]+)"/)?.[1];
@@ -139,9 +144,9 @@ function findSubtitles(part: string): { text: string; end: number; id?: string }
 
 // Subtítulos de todos os capítulos, para o dropdown "Ligar a…" do Índice (`index` = posição em
 // findSubtitles desse capítulo, o que linkOneIndiceEntry recebe como `subIndex`).
-export function listSubtitles(rawParts: string[]): { chapterIndex: number; index: number; text: string; anchor?: true; id?: string }[] {
+export function listSubtitles(rawParts: string[], styles: readonly string[] = DEFAULT_SUBTITLE_STYLES): { chapterIndex: number; index: number; text: string; anchor?: true; id?: string }[] {
     return rawParts.flatMap((part, chapterIndex) =>
-        findSubtitles(part).map((s, index) => ({ chapterIndex, index, text: s.text, ...(s.id ? { anchor: true as const, id: s.id } : {}) })));
+        findSubtitles(part, styles).map((s, index) => ({ chapterIndex, index, text: s.text, ...(s.id ? { anchor: true as const, id: s.id } : {}) })));
 }
 
 export interface LinkIndiceResult {
@@ -315,7 +320,7 @@ function findEntryParagraph(content: string, pIndex: number): { start: number; e
 //
 // `subIndex` (opcional): em vez do início do capítulo, liga ao subtítulo nº `subIndex` dele (ver
 // listSubtitles) — a âncora entra logo depois do bloco do subtítulo, ou reaproveita a que lá estiver.
-export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: number, pIndex: number, targetChapterIndex: number, subIndex?: number): LinkOneEntryResult {
+export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: number, pIndex: number, targetChapterIndex: number, subIndex?: number, styles: readonly string[] = DEFAULT_SUBTITLE_STYLES): LinkOneEntryResult {
     const entryContent = rawParts[indiceChapterIndex];
     const targetContent = rawParts[targetChapterIndex];
     if (entryContent === undefined || targetContent === undefined) return { parts: rawParts, ok: false, reason: 'index-out-of-range' };
@@ -326,7 +331,7 @@ export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: numbe
     let id = chapterTargetId(targetChapterIndex);
     let anchorPos = -1; // -1 = nada a inserir (âncora já existe)
     if (subIndex !== undefined) {
-        const sub = findSubtitles(targetContent)[subIndex];
+        const sub = findSubtitles(targetContent, styles)[subIndex];
         if (!sub) return { parts: rawParts, ok: false, reason: 'target-subtitle-missing' };
         const existing = sub.id ?? chapterAnchorIdAfter(targetContent, sub.end);
         if (existing) id = existing;

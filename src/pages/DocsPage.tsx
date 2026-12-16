@@ -145,7 +145,7 @@ export const DocsPage: React.FC = () => {
             <div className="max-w-6xl mx-auto flex flex-col gap-6">
                 <div className="flex items-center gap-4">
                     <button onClick={() => navigate('/')} aria-label="Voltar"
-                        className="p-2 rounded-lg hover:bg-card-bg border border-transparent hover:border-border transition-colors">
+                        className="p-2 rounded-lg hover:bg-surface border border-transparent hover:border-border transition-colors">
                         <ChevronLeft size={18} className="text-text-muted" />
                     </button>
                     <h1 className="text-xl font-bold text-slate-700">Documentação</h1>

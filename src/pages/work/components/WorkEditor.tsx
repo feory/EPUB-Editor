@@ -31,7 +31,8 @@ import { buildContentStyle } from '../editor/contentStyles';
 import { EDITOR_PLUGINS, EDITOR_TOOLBAR, STYLE_FORMATS, TEXT_PATTERNS } from '../editor/config';
 
 // TinyMCE local bundle
-import 'tinymce/tinymce';
+import tinymce from 'tinymce/tinymce';
+import { TABLE_I18N } from '../editor/tableI18n';
 import 'tinymce/themes/silver/theme';
 import 'tinymce/icons/default/icons';
 import 'tinymce/models/dom/model';
@@ -53,6 +54,7 @@ import 'tinymce/plugins/table/plugin';
 import 'tinymce/plugins/quickbars/plugin';
 import 'tinymce/plugins/help/plugin';
 import 'tinymce/plugins/wordcount/plugin';
+import '../editor/i18n';
 import 'tinymce/skins/ui/oxide/skin.css';
 import 'tinymce/skins/ui/oxide/content.css';
 import type { TinyMCEEditor } from '../editor/types';
@@ -64,7 +66,9 @@ import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
 import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
 import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
-import { ImageInsertModal, type ImageChoice } from './ImageInsertModal';
+import { ImageInsertModal, type ImageChoice, type CurrentImage } from './ImageInsertModal';
+
+tinymce.addI18n('en', TABLE_I18N);
 
 type FilePickerCallback = NonNullable<RawEditorOptions['file_picker_callback']>;
 type BlobInfo = Parameters<NonNullable<RawEditorOptions['images_upload_handler']>>[0];
@@ -76,6 +80,7 @@ interface WorkEditorProps {
     onDragOver: (e: React.DragEvent) => void;
     onDragLeave: (e: React.DragEvent) => void;
     onDrop: (e: React.DragEvent) => void;
+    getBookPages?: () => { all: number[]; previous: number[] };
     isbn: string | undefined;
     title?: string;
     activeChapterIndex: number;
@@ -93,7 +98,7 @@ interface WorkEditorProps {
     onLinkIndiceEntry?: (pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
     getIndiceSubtitles?: () => IndiceLinkSubtitle[];
     onAddComment?: (anchorId: string) => void;
-    onOpenPanel?: (panel: 'box' | 'text', tab?: 'caixa') => void; // abre o painel de edição do bloco ('box', com `tab` o separador) ou do texto selecionado ('text')
+    onOpenPanel?: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => void; // abre o painel de edição do bloco ('box', com `tab` o separador) ou do texto selecionado ('text')
     textPanelOpen?: boolean;
     onBlockChange?: (info: BlockInfo) => void;
     onSelectedBlock?: (block: SelectedBlocks | null) => void;
@@ -154,7 +159,8 @@ export interface WorkEditorRef {
     // Folio (data-page) do marcador de page-list em vigor onde o utilizador está: o cursor, se estiver
     // à vista, senão o topo da vista. null sem marcadores no que está carregado no editor.
     getCurrentFolio: () => number | null;
-    cleanIndexSelection: () => void;
+    /** O que "Limpar Índice Remissivo" mudaria, sem o aplicar. 'no-scope': sem seleção e fora de um capítulo de índice. */
+    planIndexCleanup: (wholeChapter: boolean) => { changed: number; apply: () => void } | 'no-scope' | null;
     applyConversions: (options: ImportOptions) => void;
 
     // Edita o que está sob o cursor (painel lateral): caixa, bloco de texto, imagem, colunas, estilo
@@ -178,7 +184,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, getBookPages, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -187,7 +193,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     const ebookLabel = `${isbn ?? ''}${title ? ` - ${title}` : ''}`;
     const live = useLive({
         htmlContent, setHtmlContent, grammarCache, onGrammarCheck, onImageUploaded, onVisiblePageChange,
-        toggles, ebookLabel, chapters, activeChapterIndex,
+        toggles, ebookLabel, chapters, activeChapterIndex, getBookPages,
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
         onSave, onExport, onGrammarClick, onAddComment,
     });
@@ -230,13 +236,14 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     // Diálogo próprio de inserir imagem: guarda onde estava o cursor (o foco vai para o diálogo) e insere lá.
     const [imageInsertOpen, setImageInsertOpen] = useState(false);
     const insertRngRef = useRef<Range | null>(null);
+    const [replacing, setReplacing] = useState<CurrentImage | null>(null); // imagem selecionada ao abrir o diálogo
     const closeImageInsert = useCallback(() => setImageInsertOpen(false), []);
     const insertImage = async (choice: ImageChoice) => {
         const editor = editorRef.current;
         if (!editor || !isbn) return;
-        let html: string;
+        let html = '';
         if (choice.kind === 'url') html = editor.dom.createHTML('img', { src: choice.src, alt: choice.alt, style: 'max-width: 100%; height: auto;' });
-        else {
+        else if (choice.kind !== 'keep') {
             let id = choice.kind === 'gallery' ? choice.id : '';
             if (choice.kind === 'file') {
                 const { filename, imageId } = sanitizeImageFilename(choice.file.name);
@@ -250,7 +257,28 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         }
         editor.focus();
         if (insertRngRef.current) editor.selection.setRng(insertRngRef.current);
-        editor.insertContent(html);
+        const next = html ? editor.dom.createFragment(html).firstChild as Element : null;
+        const old = editor.selection.getNode();
+        const { size } = choice;
+        if (old.nodeName !== 'IMG') {
+            if (!next) return;
+            if (size) editor.dom.setAttribs(next, { width: size.width || null, height: size.height || null });
+            editor.insertContent(editor.dom.getOuterHTML(next));
+            return;
+        }
+        // Mesma imagem ou outra: classes e estilo ficam. Sem mexer nas dimensões, a largura fica e a altura antiga (que deformava) sai.
+        editBlocks(editor, () => {
+            if (next) {
+                const url = next.getAttribute('src')!;
+                editor.dom.setAttribs(old, { src: url, 'data-mce-src': url, 'data-image-id': next.getAttribute('data-image-id') }); // null tira o atributo
+                if (!size) editor.dom.setAttrib(old, 'height', null);
+            }
+            editor.dom.setAttrib(old, 'alt', choice.alt);
+            if (size) {
+                editor.dom.setStyles(old, { width: '', height: '' });
+                editor.dom.setAttribs(old, { width: size.width || null, height: size.height || null });
+            }
+        });
     };
     const imageCrop = useImageCrop(isbn ?? '', (imageId) => refreshImageInEditor(editorRef.current, imageId));
 
@@ -302,8 +330,11 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             const after = afterChapterChangeRef.current;
             afterChapterChangeRef.current = null;
             after?.(); // depois do reset de scroll — senão este desfazia o salto
+            // Capítulo com um só nº de página pode não ter scroll que leve o PDF até lá: avisa já.
+            const markers = body.querySelectorAll('span.pagebreak[data-page]');
+            if (markers.length === 1) live.current.onVisiblePageChange?.(Number(markers[0].getAttribute('data-page')));
         }, 100);
-    }, [activeChapterIndex]);
+    }, [activeChapterIndex, live]);
 
     // As marcas de gramática no texto: o módulo lembra-se do que desenhou (ver grammarHighlights.ts).
     const [grammar] = useState(() => createGrammarHighlights(
@@ -459,14 +490,15 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             isDiffHighlightingRef.current = false;
         },
 
-        cleanIndexSelection: () => {
+        planIndexCleanup: (wholeChapter) => {
             const editor = editorRef.current;
-            if (!editor) return;
+            if (!editor) return null;
             // Sem seleção → limpa o capítulo inteiro (body do editor).
             const selected = editor.selection.getContent({ format: 'html' });
             const useSelection = !!selected.trim();
+            if (!useSelection && !wholeChapter) return 'no-scope';
             const html = useSelection ? selected : editor.getContent();
-            if (!html.trim()) return;
+            if (!html.trim()) return null;
 
             const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const toParas = (text: string, cls: string) => {
@@ -507,11 +539,19 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                     if ((block.textContent ?? '').trim()) out.push(block.outerHTML);
                 }
             }
-            if (out.length === 0) return;
-            editBlocks(editor, () => {
-                if (useSelection) editor.selection.setContent(out.join(''));
-                else editor.setContent(out.join(''));
-            });
+            if (out.length === 0) return null;
+            // parágrafos que desaparecem ou mudam (comparados com o original, pela ordem)
+            const before = Array.from(new DOMParser().parseFromString(html, 'text/html').body.children, (b) => b.outerHTML);
+            const kept = new Set(out);
+            const changed = before.length ? before.filter((b) => !kept.has(b)).length : out.length;
+            if (changed === 0) return null;
+            return {
+                changed,
+                apply: () => editBlocks(editor, () => {
+                    if (useSelection) editor.selection.setContent(out.join(''));
+                    else editor.setContent(out.join(''));
+                }),
+            };
         },
 
         editBlock: (edit) => {
@@ -876,6 +916,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         },
                         height: 700,
                         menubar: false,
+                        language: 'pt-PT',
                         // Texto literal (á, ç…) e só o nbsp com nome — a forma que o livro limpo (cleanHeadings,
                         // innerHTML) e o servidor têm. Com o 'named' por omissão o editor emitia &aacute;, o mesmo
                         // texto tinha duas formas e o rascunho local nunca batia com o save (ficava a oferecer-se).
@@ -897,6 +938,8 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         // Bubble de formatação na seleção de texto (só selection; sem barras de inserção/imagem).
                         quickbars_insert_toolbar: false,
                         quickbars_image_toolbar: false,
+                        // A barra por omissão do plugin de tabelas + ver/editar o HTML dela (edithtml, editor/setup.ts).
+                        table_toolbar: 'edittable tabledelete | tableinsertrowbefore tableinsertrowafter tabledeleterow | tableinsertcolbefore tableinsertcolafter tabledeletecol | edithtml',
                         quickbars_selection_toolbar: false, // a barra da seleção é registada em editor/setup.ts
                         toolbar_mode: 'wrap',
                         toolbar: EDITOR_TOOLBAR,
@@ -904,7 +947,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                         toolbar_sticky_offset: 57, // altura da navbar da app (WorkToolbar), sem folga
                         // "imagecrop" à frente do default do TinyMCE (link linkchecker image editimage
                         // table spellchecker configurepermanentpen) — só acrescenta, não troca nada.
-                        contextmenu: 'imagecrop boxedit blockedit link linkchecker image editimage table spellchecker configurepermanentpen',
+                        contextmenu: 'imagecrop boxedit blockedit link linkchecker psimage editimage edittable table spellchecker configurepermanentpen',
                         setup: createEditorSetup({
                             // O setup() corre uma vez: estes têm de se ler na hora. Passados diretos, Ctrl+S gravava o livro
                             // como estava ao abrir o editor (vazio).
@@ -920,7 +963,16 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                             onCropImage: imageCrop.handleOpenCrop,
                             onAddComment: (anchorId) => live.current.onAddComment?.(anchorId),
                             openPanel: (panel, tab) => live.current.onOpenPanel?.(panel, tab),
-                            openImageInsert: () => { insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null; setImageInsertOpen(true); },
+                            openImageInsert: () => {
+                                insertRngRef.current = editorRef.current?.selection.getRng().cloneRange() ?? null;
+                                const node = editorRef.current?.selection.getNode();
+                                const attr = (name: string) => node?.getAttribute(name) ?? '';
+                                setReplacing(node?.nodeName === 'IMG' ? {
+                                    alt: attr('alt'), width: attr('width'), height: attr('height'),
+                                    shown: { width: String((node as HTMLImageElement).clientWidth || ''), height: String((node as HTMLImageElement).clientHeight || '') },
+                                } : null);
+                                setImageInsertOpen(true);
+                            },
                         }),
                         automatic_uploads: true,
                         paste_data_images: true,
@@ -982,7 +1034,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 {overlays.render}
                 <div data-editor-ui className="contents">{indiceLinkPanel.element}</div>
             </div>
-            {imageInsertOpen && isbn && <ImageInsertModal isbn={isbn} onInsert={insertImage} onClose={closeImageInsert} />}
+            {imageInsertOpen && isbn && <ImageInsertModal isbn={isbn} current={replacing} onInsert={insertImage} onClose={closeImageInsert} />}
             {imageCrop.cropImage && (
                 <ImageCropModal
                     imageId={imageCrop.cropImage.id}

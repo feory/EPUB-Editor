@@ -5,6 +5,7 @@ import type { Endnotes } from '../services/indesign/endnotes';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { MANY_CHAPTERS } from '../../shared/indesign-rules.js';
+import { useDialog } from '../hooks/useDialog';
 
 interface IndesignImportModalProps {
     fileName: string;
@@ -54,6 +55,7 @@ function doubtOf(key: string, target: string, count: number): string {
 
 const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ fileName, map, lineBreaks, endnotes, pending, onConfirm, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(() => { if (!pending) onClose(); });
     const [targets, setTargets] = useState<Record<string, string>>(
         () => Object.fromEntries(Object.entries(map.classes).map(([k, e]) => [k, e.target])),
     );
@@ -77,7 +79,7 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={pending ? undefined : onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto" onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <FileUp size={20} />
@@ -113,14 +115,14 @@ const IndesignImportModalComponent: React.FC<IndesignImportModalProps> = ({ file
                                 <div key={key} className={`flex items-center gap-3 p-2.5 rounded-xl border ${doubt ? 'border-amber-300 bg-amber-50/60' : 'border-border bg-slate-50/50'}`}>
                                     <div className="flex-1 min-w-0">
                                         <div className="flex items-center gap-2">
-                                            <span className="shrink-0 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-200 text-text-muted">{isSpan ? 'Carácter' : 'Parágrafo'}</span>
+                                            <span className="shrink-0 text-[11px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-200 text-text-muted">{isSpan ? 'Carácter' : 'Parágrafo'}</span>
                                             <span className="text-sm font-medium text-text-main truncate">{key.slice(key.indexOf('.') + 1)}</span>
                                             <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{e.count}</span>
                                         </div>
                                         {e.sample && <p className="text-xs text-text-muted truncate">{e.sample}</p>}
                                         {doubt && <p className="text-xs text-amber-800 mt-0.5">{doubt}</p>}
                                     </div>
-                                    <select
+                                    <select aria-label={`Destino de ${key.slice(key.indexOf('.') + 1)}`}
                                         value={value}
                                         disabled={pending}
                                         onChange={ev => setTargets(prev => ({ ...prev, [key]: ev.target.value }))}

@@ -32,9 +32,25 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, buttonClassNa
             setOpen(false);
         };
         const onScroll = () => setOpen(false);
+        // O menu vai para o fim do <body> (portal): sem isto o Tab não chegava lá.
+        menuRef.current?.querySelector('button')?.focus({ preventScroll: true });
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' && e.key !== 'Tab') return;
+            e.preventDefault();
+            if (e.key === 'Tab') {
+                const items = [...(menuRef.current?.querySelectorAll('button') ?? [])];
+                const next = items.indexOf(document.activeElement as HTMLButtonElement) + (e.shiftKey ? -1 : 1);
+                items[(next + items.length) % items.length]?.focus();
+                return;
+            }
+            setOpen(false);
+            btnRef.current?.focus();
+        };
+        document.addEventListener('keydown', onKey);
         document.addEventListener('mousedown', onDown);
         window.addEventListener('scroll', onScroll, true);
         return () => {
+            document.removeEventListener('keydown', onKey);
             document.removeEventListener('mousedown', onDown);
             window.removeEventListener('scroll', onScroll, true);
         };
@@ -62,6 +78,8 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, buttonClassNa
                 ref={btnRef}
                 onClick={toggle}
                 title="Mais ações"
+                aria-haspopup="true"
+                aria-expanded={open}
                 className={buttonClassName ?? 'p-2 rounded-lg border border-border text-text-muted hover:border-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all'}
             >
                 <MoreHorizontal size={iconSize} />
@@ -76,7 +94,7 @@ export const OverflowMenu: React.FC<OverflowMenuProps> = ({ items, buttonClassNa
                     {items.map((item, i) => (
                         <button
                             key={i}
-                            onClick={(e) => { e.stopPropagation(); setOpen(false); item.onClick(e); }}
+                            onClick={(e) => { e.stopPropagation(); setOpen(false); btnRef.current?.focus(); item.onClick(e); }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 transition-colors"
                         >
                             {item.icon} {item.label}

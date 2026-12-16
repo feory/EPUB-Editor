@@ -48,17 +48,12 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
     }, [searchExpanded, searchQuery, onSearchClose]);
 
     return (
-    <div className="px-6 min-h-[48px] flex items-center border-b border-border bg-white">
+    <div className="px-6 min-h-[48px] flex items-center border-b border-border bg-surface">
         <div className="flex items-center justify-end gap-2 w-full">
-            {!searchExpanded && (
-                <span className="mr-auto text-xs font-bold uppercase text-slate-600">
-                    {imagesCount} {imagesCount === 1 ? 'imagem' : 'imagens'}
-                </span>
-            )}
             {searchExpanded ? (
                 <div ref={searchBoxRef} className="relative flex-1 animate-in fade-in slide-in-from-right-2 duration-200">
                     <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                    <input
+                    <input aria-label="Procurar imagem por nome"
                         ref={searchInputRef}
                         type="text"
                         placeholder="Procurar por nome..."
@@ -68,7 +63,7 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
                     />
                     <button
                         onClick={onSearchClose}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-600 transition-colors"
                         title="Fechar pesquisa"
                     >
                         <X size={16} />
@@ -105,7 +100,7 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
             <div className="relative" ref={filterMenuRef}>
                 <button
                     onClick={() => onToggleDropdown('filter')}
-                    className={`w-full flex items-center justify-between gap-2 min-w-[110px] h-8 px-2.5 rounded-lg text-xs font-mono uppercase font-bold transition-all ${
+                    className={`w-full flex items-center justify-between gap-2 min-w-[110px] h-8 px-2.5 rounded-lg text-xs font-bold transition-all ${
                         activeDropdown === 'filter'
                             ? 'bg-slate-200 text-slate-700 shadow-sm'
                             : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -125,21 +120,21 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
                             className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-slate-50 transition-colors ${filter === 'all' ? 'font-bold text-slate-700 bg-slate-100' : 'text-slate-700'}`}
                         >
                             <span>Todas</span>
-                            <span className="text-xs text-slate-400">({imagesCount})</span>
+                            <span className="text-xs text-slate-500">({imagesCount})</span>
                         </button>
                         <button
                             onClick={() => { onFilterChange('used'); onToggleDropdown('filter'); }}
                             className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-slate-50 transition-colors ${filter === 'used' ? 'font-bold text-slate-700 bg-slate-100' : 'text-slate-700'}`}
                         >
                             <span>Usadas</span>
-                            <span className="text-xs text-slate-400">({usedCount})</span>
+                            <span className="text-xs text-slate-500">({usedCount})</span>
                         </button>
                         <button
                             onClick={() => { onFilterChange('unused'); onToggleDropdown('filter'); }}
                             className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-sm hover:bg-slate-50 transition-colors ${filter === 'unused' ? 'font-bold text-slate-700 bg-slate-100' : 'text-slate-700'}`}
                         >
                             <span>Não usadas</span>
-                            <span className="text-xs text-slate-400">({unusedCount})</span>
+                            <span className="text-xs text-slate-500">({unusedCount})</span>
                         </button>
                     </div>
                 )}
@@ -169,21 +164,21 @@ export const ImageToolbar: React.FC<ImageToolbarProps> = ({
                             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                             <span>Todas as imagens</span>
-                            <span className="text-xs text-slate-400">({imagesCount})</span>
+                            <span className="text-xs text-slate-500">({imagesCount})</span>
                         </button>
                         <button
                             onClick={() => { onExportZip('used'); onToggleDropdown('export'); }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                             <span>Apenas usadas</span>
-                            <span className="text-xs text-slate-400">({usedCount})</span>
+                            <span className="text-xs text-slate-500">({usedCount})</span>
                         </button>
                         <button
                             onClick={() => { onExportZip('unused'); onToggleDropdown('export'); }}
                             className="w-full flex items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
                         >
                             <span>Apenas não usadas</span>
-                            <span className="text-xs text-slate-400">({unusedCount})</span>
+                            <span className="text-xs text-slate-500">({unusedCount})</span>
                         </button>
                     </div>
                 )}

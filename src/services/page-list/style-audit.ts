@@ -8,6 +8,8 @@ import { fold, type PdfStyles, type StyledLine, type StylePage } from './pdf-sty
 
 export const STYLE_KINDS = SHARED_STYLE_KINDS;
 export type StyleKind = typeof STYLE_KINDS[number];
+/** Identifica um caso, para o utilizador o poder ignorar. */
+export const diffKey = (d: { why: string; page: number; text: string }): string => `${d.why}|${d.page}|${d.text}`;
 export interface StyleDiff { kind: StyleKind; chapter: string; text: string; /** Página do PDF (1-based). */ page: number; add: string[]; remove: string[]; why: string }
 
 // Limiares (pt relativos ao corpo de letra, ou fração da largura da coluna): calibrados no miolo do Marketing 7.0.
@@ -79,7 +81,7 @@ function unwrapInline(el: Element) {
  * Revê o estilo dos parágrafos de topo do livro contra o PDF. `kinds` limita o que se revê. Só toca em parágrafos que o PDF
  * confirma (ver findLines); os que não se acham ficam como estão. Corrigir duas vezes dá o mesmo (a 2.ª já não encontra diferenças).
  */
-export function reviewStyles(html: string, pdf: PdfStyles, kinds: readonly StyleKind[] = STYLE_KINDS, fx?: ClassEffects): { html: string; diffs: StyleDiff[]; /** Parágrafos de topo que o PDF confirmou (os únicos que se reveem) e os que se viram. */ checked: number; seen: number } {
+export function reviewStyles(html: string, pdf: PdfStyles, kinds: readonly StyleKind[] = STYLE_KINDS, fx?: ClassEffects, /** Só estes grupos de diferença (o `why` de cada um): o cartão do assistente. */ only?: ReadonlySet<string>, /** Casos (diffKey) que o utilizador mandou ignorar. */ ignored?: ReadonlySet<string>): { html: string; diffs: StyleDiff[]; /** Parágrafos de topo que o PDF confirmou (os únicos que se reveem) e os que se viram. */ checked: number; seen: number } {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const flat = flatLines(pdf);
     const diffs: StyleDiff[] = [];
@@ -110,8 +112,10 @@ export function reviewStyles(html: string, pdf: PdfStyles, kinds: readonly Style
         // por isso uma 2.ª passagem não encontra nada de novo.
         const diff = (kind: StyleKind, add: string[], remove: string[], why: string) => {
             const a = add.filter((c) => !el.classList.contains(c)), r = remove.filter((c) => el.classList.contains(c));
-            if (!a.length && !r.length) return;
-            diffs.push({ kind, chapter, text: (el.textContent ?? '').trim().slice(0, 60), page: m.pageIndex + 1, add: a, remove: r, why });
+            if ((!a.length && !r.length) || (only && !only.has(why))) return;
+            const found = { kind, chapter, text: (el.textContent ?? '').trim().slice(0, 60), page: m.pageIndex + 1, add: a, remove: r, why };
+            if (ignored?.has(diffKey(found))) return;
+            diffs.push(found);
             for (const c of r) el.classList.remove(c);
             for (const c of a) el.classList.add(c);
             if (kind === 'emphasis' && a.length) unwrapInline(el);

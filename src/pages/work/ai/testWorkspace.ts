@@ -27,6 +27,8 @@ export function memoryWorkspace({ parts = [], css = '' }: { parts?: string[]; cs
         pageLines: async () => null,
         pdfStyles: async () => null,
         textAudit: async () => null,
+        ignoredDiffs: () => new Set<string>(),
+        fidelityAudit: async () => null,
         compressImages: async () => null,
         locate: () => null,
         ...over,

@@ -1,4 +1,5 @@
 import type { BoxBorderStyle } from './boxProps';
+import { readStyles, styleOf, writeStyles, type Fields, type StyleDom } from './appearance';
 
 // Grelha: <div class="grid"> com células por filho direto — uma coluna (div.col com blocos), um parágrafo
 // ou uma imagem (num parágrafo). Nasce vazia; o "+" interno acrescenta células.
@@ -20,36 +21,22 @@ export interface GridProps {
 
 export const EMPTY_GRID: GridProps = { ratio: '', gap: null, background: '', borderColor: '', borderWidth: null, borderStyle: '', radius: null, padding: null };
 
-export interface GridDom { setStyle(el: HTMLElement, name: string, value: string | null): void }
+export type GridDom = StyleDom;
 
-const num = (v: string) => (v ? parseFloat(v) : null);
-const unit = (v: number | null | undefined, u: string) => (v == null ? null : `${v}${u}`);
+const FIELDS: Fields<GridProps> = {
+    ratio: ['grid-template-columns', 'text'], gap: ['gap', 'em'], background: ['background-color', 'color'],
+    borderColor: ['border-color', 'color'], borderWidth: ['border-width', 'px'], borderStyle: ['border-style', 'text'],
+    radius: ['border-radius', 'px'], padding: ['padding', 'em'],
+};
 
 export function readGridProps(el: HTMLElement): GridProps {
-    const ratio = el.style.gridTemplateColumns.trim();
-    const s = el.style;
-    return {
-        ratio: GRID_RATIOS.some(([r]) => r === ratio) ? (ratio as GridRatio) : '',
-        gap: num(s.gap),
-        background: s.backgroundColor,
-        borderColor: s.borderColor,
-        borderWidth: num(s.borderWidth),
-        borderStyle: (s.borderStyle as BoxBorderStyle) || '',
-        radius: num(s.borderRadius),
-        padding: num(s.padding),
-    };
+    const props = readStyles<GridProps>(styleOf(el), FIELDS);
+    const ratio = props.ratio.trim();
+    return { ...props, ratio: GRID_RATIOS.some(([r]) => r === ratio) ? (ratio as GridRatio) : '' };
 }
 
 export function applyGridProps(dom: GridDom, el: HTMLElement, patch: Partial<GridProps>): void {
-    const set = (name: string, value: string | null | undefined) => dom.setStyle(el, name, value || null);
-    if ('ratio' in patch) set('grid-template-columns', patch.ratio);
-    if ('gap' in patch) set('gap', unit(patch.gap, 'em'));
-    if ('background' in patch) set('background-color', patch.background);
-    if ('borderColor' in patch) set('border-color', patch.borderColor);
-    if ('borderWidth' in patch) set('border-width', unit(patch.borderWidth, 'px'));
-    if ('borderStyle' in patch) set('border-style', patch.borderStyle);
-    if ('radius' in patch) set('border-radius', unit(patch.radius, 'px'));
-    if ('padding' in patch) set('padding', unit(patch.padding, 'em'));
+    writeStyles(dom, el, FIELDS, patch);
 }
 
 const CELL_STYLES = ['border-color', 'border-width', 'border-style', 'border-radius', 'background-color'] as const;

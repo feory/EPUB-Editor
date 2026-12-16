@@ -3,6 +3,7 @@ import { FileUp, Info } from 'lucide-react';
 import type { EpubClassInfo } from '../services/import/epub-importer';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
+import { useDialog } from '../hooks/useDialog';
 
 interface EpubMappingModalProps {
     fileName: string;
@@ -34,6 +35,7 @@ const TARGET_OPTIONS: { value: string; label: string }[] = [
 
 const EpubMappingModalComponent: React.FC<EpubMappingModalProps> = ({ fileName, classes, onConfirm, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [mapping, setMapping] = useState<Record<string, string>>(
         () => Object.fromEntries(classes.map(c => [c.name, c.suggested])),
     );
@@ -43,7 +45,7 @@ const EpubMappingModalComponent: React.FC<EpubMappingModalProps> = ({ fileName, 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <FileUp size={20} />
@@ -51,7 +53,7 @@ const EpubMappingModalComponent: React.FC<EpubMappingModalProps> = ({ fileName, 
                         <span className="group relative inline-flex cursor-help">
                             <Info size={15} className="text-slate-400" />
                             <span className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 w-64 rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-normal normal-case tracking-normal text-slate-700 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 z-50">
-                                Escolha para que estilo do editor mapear cada classe do EPUB antigo.
+                                Escolhe para que estilo do editor mapear cada classe do EPUB antigo.
                             </span>
                         </span>
                     </h2>
@@ -77,7 +79,7 @@ const EpubMappingModalComponent: React.FC<EpubMappingModalProps> = ({ fileName, 
                                         </div>
                                         {c.sample && <p className="text-xs text-text-muted truncate">{c.sample}</p>}
                                     </div>
-                                    <select
+                                    <select aria-label={`Destino de ${c.name}`}
                                         value={value}
                                         onChange={e => setTarget(c.name, e.target.value)}
                                         className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"

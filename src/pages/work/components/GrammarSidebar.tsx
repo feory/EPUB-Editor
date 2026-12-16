@@ -69,11 +69,11 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
   return (
     <aside style={{ width }} className="fixed right-0 top-[calc(var(--wp-header-h,57px)_+_32px)] bottom-0 bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.05)] border-l border-border flex flex-col z-40 animate-in slide-in-from-right duration-300">
       <PanelResizeHandle width={width} onResize={onResize} />
-      <div className="p-5 border-b border-border flex items-center justify-between bg-white">
+      <div className="px-5 h-[47px] shrink-0 border-b border-border flex items-center justify-between bg-white">
         <div className="flex items-center gap-3">
             <div>
                 <h3 className="font-black text-slate-900 leading-tight">Revisão</h3>
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
                     {issues.length} {issues.length === 1 ? 'Problema detetado' : 'Problemas detetados'}
                 </p>
             </div>
@@ -82,13 +82,13 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
             {onClearHighlights && (
                 <button
                     onClick={onClearHighlights}
-                    className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-600 transition-all"
+                    className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-600 transition-all"
                     title="Limpar marcas no texto"
                 >
                     <Eraser size={18} />
                 </button>
             )}
-            <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all">
+            <button aria-label="Fechar" title="Fechar" onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
                 <X size={20} />
             </button>
         </div>
@@ -112,7 +112,7 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
             }`}
           >
             {label}
-            <span className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+            <span className={`px-1.5 py-0.5 rounded text-[11px] font-black ${
               filter === key ? 'bg-white/30' : 'bg-slate-100'
             }`}>{count}</span>
           </button>
@@ -155,10 +155,10 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
 
                 <div className="p-5">
                     <div className="flex justify-between items-start mb-3">
-                        <span className={`text-[10px] font-black uppercase tracking-[0.1em] px-2 py-0.5 rounded ${isSpelling ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700'}`}>
+                        <span className={`text-[11px] font-black uppercase tracking-[0.1em] px-2 py-0.5 rounded ${isSpelling ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700'}`}>
                             {isSpelling ? 'Ortografia' : 'Gramática'}
                         </span>
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                             <button
                                 onClick={(e) => { e.stopPropagation(); onResolveIssue(originalIndex); }}
                                 className="w-7 h-7 flex items-center justify-center bg-emerald-500 hover:bg-emerald-600 text-white rounded-full transition-colors shadow-sm"
@@ -178,7 +178,7 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
                             )}
                             <button
                                 onClick={(e) => { e.stopPropagation(); onResolveIssue(originalIndex); }}
-                                className="w-7 h-7 flex items-center justify-center bg-slate-100 hover:bg-rose-100 text-slate-400 hover:text-rose-600 rounded-full transition-all"
+                                className="w-7 h-7 flex items-center justify-center bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 rounded-full transition-all"
                                 title="Rejeitar"
                             >
                                 <X size={14} />
@@ -212,7 +212,7 @@ const GrammarSidebarComponent: React.FC<GrammarSidebarProps> = ({
 
                     {issue.replacements && issue.replacements.length > 0 && (
                         <div className="flex flex-wrap gap-2 items-center">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Sugestões:</span>
+                            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Sugestões:</span>
                             {issue.replacements.slice(0, 3).map((r, idx: number) => (
                                 <button
                                     key={idx}

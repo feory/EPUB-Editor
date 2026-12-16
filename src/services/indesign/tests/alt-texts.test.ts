@@ -2,7 +2,7 @@
 import { test, expect } from 'bun:test';
 import '../happy-dom';
 import JSZip from 'jszip';
-import { listImages } from '../alt-texts';
+import { listImages, writeAlts } from '../alt-texts';
 import { optimizeBook, type BookMap } from '../commands';
 import { reviewAlts } from '../../../../.claude/skills/epub-indesign/alt';
 
@@ -74,4 +74,13 @@ test('página: vêm aprovados só os textos iguais aos já aprovados antes', asy
     expect(cards.map(c => /class="approved" checked/.test(c))).toEqual([false, true, false]);
     await fetch(`${url}save`, { method: 'POST', body: JSON.stringify({ 'img/mapa (1).png': { alt: 'Mapa' } }) });
     await done;
+});
+
+test('writeAlts: um alt com quebra de linha é substituído, não duplicado', async () => {
+    const zip = new JSZip();
+    zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="c.opf"/></rootfiles></container>');
+    zip.file('c.opf', '<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>');
+    zip.file('c.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="f.png" alt="A figure.\n\nAI generated"/></body></html>');
+    const out = await writeAlts(await zip.generateAsync({ type: 'uint8array' }), { 'f.png': { alt: 'Figura' } });
+    expect(await (await JSZip.loadAsync(out)).file('c.xhtml')!.async('text')).toContain('<img src="f.png" alt="Figura"/>');
 });

@@ -1,11 +1,11 @@
 import type { TinyMCEEditor } from './types';
 import type { EditorLike } from './blockEditing';
 import { editBlocks } from './blockEdit';
-import { MARK } from './ephemeral';
 import { INLINE_FORMATS } from './selectionProps';
 import { charStyles } from '../../../utils/user-styles';
 import { readInlineStyle, setInlineFormat } from './selectionFormats';
 import { registeredCharStyles, toggleCharStyle } from './formats';
+import { selectedContainerIn } from './containerSelection';
 
 /** Adapter TinyMCE do seam EditorLike (blockEditing.ts). */
 export function tinymceEditorLike(editor: TinyMCEEditor): EditorLike {
@@ -13,8 +13,7 @@ export function tinymceEditorLike(editor: TinyMCEEditor): EditorLike {
     return {
         selectionNode: () => editor.selection.getNode(),
         selectedBlocks: () => editor.selection.getSelectedBlocks() as HTMLElement[],
-        // marcado por useBlockOverlays (data-mce-psbox) ao clicar na área da caixa/grelha
-        selectedContainer: () => editor.getBody().querySelector(`[${MARK.box}]`) as HTMLElement | null,
+        selectedContainer: () => selectedContainerIn(editor.getBody()),
         closest: (node, selector) => editor.dom.getParent(node, selector) as HTMLElement | null,
         setStyle: (el, name, value) => editor.dom.setStyle(el, name, value),
         setImportantStyle: (el, name, value) => {
@@ -28,6 +27,7 @@ export function tinymceEditorLike(editor: TinyMCEEditor): EditorLike {
         removeClass: (el, cls) => editor.dom.removeClass(el, cls),
         transact: (mutate) => editBlocks(editor, mutate),
         formatBlock: (tag) => editor.execCommand('FormatBlock', false, tag),
+        command: (name, arg) => { editor.execCommand(name, false, arg); editor.nodeChanged(); },
         applyFormat: (format) => editor.formatter.apply(format),
         selectedText: () => (editor.selection.isCollapsed() ? null : { read: readInline, formats: () => [...INLINE_FORMATS.map(([f]) => f as string), ...registeredCharStyles(editor)].filter((f) => editor.formatter.match(f)) }),
         toggleInline: (format) => {

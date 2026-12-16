@@ -48,3 +48,10 @@ test('títulos seguidos do mesmo estilo fundem-se, mas não de dentro para fora 
     const split = renderStory({ styles, detectSpacing: false }, story(psr('TIT', 'A'), psr('TIT', 'B', ' ParagraphShadingOn="true" ParagraphShadingTint="10"')), { n: 0, star: 0, defs: [] }, mapping);
     expect(split).toBe(`<h2>A</h2>\n${BOX}\n<h2>B</h2>\n</div>`);
 });
+
+test('notas com numeração em asteriscos no InDesign ficam com "*", não com números', () => {
+    const note = '<Footnote><ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/Notas"><CharacterStyleRange Position="Superscript"><Content><?ACE 4?></Content></CharacterStyleRange><CharacterStyleRange><Content> Publicado em 2007.</Content></CharacterStyleRange></ParagraphStyleRange></Footnote>';
+    const html = render(story(psr('TIT', `A</Content>${note}<Content>`)), { ...NO_STYLES, asteriskNotes: true });
+    expect(html).toContain('<sup><a href="#footnote-star-1" class="footnote-ref">*</a></sup>');
+    expect(html).toContain('id="footnote-star-1">(<sup>*</sup>) Publicado em 2007.');
+});

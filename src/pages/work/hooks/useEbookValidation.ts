@@ -115,7 +115,7 @@ export function useEbookValidation({
                 type: 'footnotes',
                 needsEpub: false,
                 startMessage: '',
-                successMessage: 'Nenhum problema encontrado nas notas de rodapé.',
+                successMessage: 'Nenhum problema encontrado nas notas',
                 errorMessage: 'Falha ao validar notas de rodapé.',
                 warningMessage: () => '',
                 validMessage: () => '',

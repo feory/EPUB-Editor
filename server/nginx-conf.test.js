@@ -1,0 +1,13 @@
+import { test, expect } from 'bun:test';
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+// Uma location por regex ganha ao prefixo /api/: nenhuma pode apanhar um pedido à API.
+test('nginx: as regras de ficheiros estáticos não apanham a API', () => {
+  const conf = readFileSync(join(import.meta.dir, '..', 'nginx.conf'), 'utf8');
+  const rules = [...conf.matchAll(/location ~\*? (\S+) \{/g)].map(([, r]) => new RegExp(r, 'i')).filter((r) => !r.source.includes('auth'));
+  const hits = (path) => rules.some((r) => r.test(path));
+  for (const path of ['/api/ebooks/9789720000000/history-style/style_2026.css', '/api/ebooks/9789720000000/images/capa.png'])
+    expect(hits(path)).toBe(false);
+  expect(hits('/assets/index-abc.js')).toBe(true);
+});

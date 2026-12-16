@@ -10,10 +10,13 @@ interface Notification {
   message: string;
   duration?: number;
   isClosing?: boolean;
+  action?: NotificationAction;
 }
 
+export interface NotificationAction { label: string; run: () => void }
+
 interface NotificationContextType {
-  showNotification: (type: NotificationType, message: string, duration?: number) => string;
+  showNotification: (type: NotificationType, message: string, duration?: number, action?: NotificationAction) => string;
   hideNotification: (id: string) => void;
   clearNotifications: () => void;
 }
@@ -34,10 +37,12 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     }, 300);
   }, []);
 
-  const showNotification = useCallback((type: NotificationType, message: string, duration = 3000) => {
+  const showNotification = useCallback((type: NotificationType, message: string, duration = 3000, action?: NotificationAction) => {
     const id = Math.random().toString(36).substring(2, 9);
     setNotifications((prev) => {
-      return [...prev, { id, type, message, duration }];
+      // Uma de cada vez: a nova substitui as anteriores. Ficam os erros e as que têm botão (ainda pedem atenção), salvo se repetem a mensagem.
+      const kept = prev.filter((n) => n.message !== message && (n.type === 'error' || n.action));
+      return [...kept, { id, type, message, duration, action }];
     });
 
     if (duration > 0) {
@@ -56,12 +61,12 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   return (
     <NotificationContext.Provider value={{ showNotification, hideNotification, clearNotifications }}>
       {children}
-      <div className="fixed top-20 right-8 flex flex-col gap-3 z-[2000] pointer-events-none">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 items-center flex flex-col gap-3 z-[2000] pointer-events-none">
         {notifications.map((n) => (
           <div 
             key={n.id} 
             className={`pointer-events-auto min-w-[320px] p-4 rounded-xl shadow-2xl flex items-center gap-3 bg-surface transition-all duration-300 ${
-              n.isClosing ? 'animate-slide-out' : 'animate-slide-down'
+              n.isClosing ? 'animate-slide-out' : 'animate-slide-up'
             }`}
           >
             <div className="shrink-0 text-slate-500">
@@ -70,7 +75,11 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
               {n.type === 'info' && <Loader2 className="animate-spin" size={24} />}
             </div>
             <span className="flex-1 font-bold text-sm text-slate-700">{n.message}</span>
-            <button 
+            {n.action && (
+              <button type="button" onClick={() => { hideNotification(n.id); n.action!.run(); }}
+                className="shrink-0 px-3 py-1.5 rounded-lg border border-border text-sm font-bold text-slate-700 hover:bg-slate-100">{n.action.label}</button>
+            )}
+            <button aria-label="Fechar" title="Fechar" 
               onClick={() => hideNotification(n.id)} 
               className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-slate-100 text-text-muted transition-colors"
             >

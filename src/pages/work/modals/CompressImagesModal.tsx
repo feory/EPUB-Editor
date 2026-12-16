@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
+import { useDialog } from '../../../hooks/useDialog';
 
 type Result = Awaited<ReturnType<typeof ebooksApi.compressImages>>['data'];
 const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
@@ -11,6 +12,7 @@ interface Props { isbn: string; onClose: () => void; /** Atualiza a galeria depo
 
 const CompressImagesModalComponent: React.FC<Props> = ({ isbn, onClose, onDone }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(() => { if (!busy) onClose(); });
     const [maxWidth, setMaxWidth] = useState(1600);
     const [quality, setQuality] = useState(82);
     const [busy, setBusy] = useState(false);
@@ -31,7 +33,7 @@ const CompressImagesModalComponent: React.FC<Props> = ({ isbn, onClose, onDone }
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={busy ? undefined : onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700">Compressão de Imagens</h2>
                     <ModalCloseButton onClick={onClose} />

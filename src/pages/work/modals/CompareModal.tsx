@@ -3,6 +3,7 @@ import { GitCompare, FileUp, History, Save, ChevronRight, Info } from 'lucide-re
 import type { HistoryFile } from '../../../api/ebooks-api';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { useDialog } from '../../../hooks/useDialog';
 
 type CompareTab = 'file' | 'history';
 
@@ -16,6 +17,7 @@ interface CompareModalProps {
 
 const CompareModalComponent: React.FC<CompareModalProps> = ({ files, formatTimestamp, onCompareFile, onCompareHistory, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [tab, setTab] = useState<CompareTab>('file');
     // Default: só o grupo mais recente (índice 0) aberto; `overrides` guarda apenas o que o
     // utilizador alterou à mão (default derivado do índice → sobrevive ao load async).
@@ -51,7 +53,7 @@ const CompareModalComponent: React.FC<CompareModalProps> = ({ files, formatTimes
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-lg md:max-w-xl xl:max-w-2xl overflow-hidden flex flex-col h-[80vh]" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-lg md:max-w-xl xl:max-w-2xl overflow-hidden flex flex-col h-[80vh]" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <GitCompare size={20} className="text-slate-500" />
@@ -120,7 +122,7 @@ const CompareModalComponent: React.FC<CompareModalProps> = ({ files, formatTimes
                                         >
                                             <ChevronRight size={14} className={`transition-transform ${isCollapsed ? '' : 'rotate-90'}`} />
                                             <span>{group.label}</span>
-                                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[10px] normal-case">{group.files.length}</span>
+                                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-600 text-[11px] normal-case">{group.files.length}</span>
                                         </button>
                                         {!isCollapsed && group.files.map(file => (
                                             <button

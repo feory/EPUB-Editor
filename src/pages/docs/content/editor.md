@@ -41,7 +41,7 @@ No canto superior direito:
 
 ### Importar um livro que já existe
 
-**Novo Ebook** cria um livro em branco. Para trazer o conteúdo de um ficheiro, abre o livro e usa **Ferramentas → Importação** (ou arrasta o ficheiro para o texto). Os administradores podem ainda criar um livro diretamente a partir de um EPUB, no menu do avatar.
+**Novo Ebook** cria um livro em branco. Para trazer o conteúdo de um ficheiro, abre o livro e usa **Ficheiro → Importação** (ou arrasta o ficheiro para o texto). Os administradores podem ainda criar um livro diretamente a partir de um EPUB, no menu do avatar.
 
 | Origem | O que acontece |
 |---|---|
@@ -59,7 +59,7 @@ Ao importar para o livro aberto, há opções como:
 - união de parágrafos partidos;
 - converter listas em diálogo (travessão).
 
-Em **Ferramentas → Auxílio → Conversões** aplicas estas mesmas arrumações ao texto que já lá está.
+Em **Ajustes → Conversões** aplicas estas mesmas arrumações ao texto que já lá está.
 
 As imagens do livro importado são enviadas e guardadas automaticamente; imagens EPS e PDF são convertidas.
 
@@ -69,7 +69,7 @@ As imagens do livro importado são enviadas e guardadas automaticamente; imagens
 
 Ao abrir um livro tens, de cima para baixo e da esquerda para a direita:
 
-- **Barra de topo**: **Guardar**, **Galeria**, **Ferramentas**, **Validações** e **Exportar**.
+- **Barra à direita do editor**: **Galeria**, estilos, **Ficheiro**, **Índices**, **Ajustes**, **Validações**, **Descarregar EPUB** e **Guardar**.
 - **Estrutura** (à esquerda): a lista dos capítulos. Pode ser escondida.
 - **O texto** (ao centro), com uma barra de formatação por cima.
 - **Painéis laterais** (à direita), que abrem consoante o que estás a fazer: bloco, texto, comentários, galeria, validação, IA…
@@ -77,7 +77,7 @@ Ao abrir um livro tens, de cima para baixo e da esquerda para a direita:
 Outras coisas úteis:
 
 - **Continuar onde ficaste**: ao reabrir um livro, perguntamos se queres voltar ao último capítulo e parágrafo, ou começar do início.
-- **Gravação automática** a cada 5 minutos, mais o botão **Guardar** (ou Ctrl+S). Se o navegador fechar a meio, há um **rascunho** local que podes recuperar, ver as diferenças ou descartar.
+- **Gravação automática** a cada 5 minutos, mais o botão **Guardar** (na barra à direita do editor, com a hora da última gravação) ou Ctrl+S. Se o navegador fechar a meio, há um **rascunho** local que podes recuperar, ver as diferenças ou descartar.
 - **Modo Foco**: esconde tudo menos o texto (Ctrl+Shift+F; **Sair** ou Esc para voltar).
 - **Modo leitura**: se outra pessoa estiver a editar o mesmo livro, o teu fica só para ler, para ninguém apagar o trabalho do outro.
 - **Barra de formatação fixa ou flutuante** (botão do alfinete).
@@ -91,7 +91,7 @@ Outras coisas úteis:
 
 Negrito, itálico, sublinhado, desfazer/refazer, alinhamento (esquerda, centro, direita), listas com marcadores ou números, aumentar/diminuir recuo, ligações, imagens, símbolos especiais, e ver/editar o código HTML.
 
-### Estilos de parágrafo (menu «Formats»)
+### Estilos de parágrafo (menu «Formatos»)
 
 - **Títulos**: Título 1, 2 e 3.
 - **Parágrafos**: Padrão, Com Indentação, Topo, Espaço Extra, Texto Pequeno, Citação, Negrito, Itálico, Negrito + Itálico, Maiúsculas, Legenda, Separador (*).
@@ -108,6 +108,7 @@ Negrito, itálico, sublinhado, desfazer/refazer, alinhamento (esquerda, centro, 
 - **Editar HTML do bloco**: para quem sabe, abre o código só desse parágrafo.
 - **Selecionar texto** abre uma barra de formatação rápida junto à seleção.
 - **Tabelas e grelhas**: formatação do contorno, cantos e fundo, aplicável a todas as células de uma vez.
+- **Editar tabela** (botão de tabela no mini-menu ou botão direito): cores, contorno, tamanhos e alinhamento por célula, linha, coluna ou tabela; inserir, unir e eliminar.
 
 ### Painéis de edição fina
 
@@ -145,7 +146,7 @@ Além dos estilos que já vêm com a aplicação, podes criar os teus, para usar
 
 Cada estilo pode ser **criado, clonado, editado, renomeado e apagado** (menu «⋯»). Aparecem no menu de formatos e **vão para o EPUB**. Alterar um estilo muda todos os sítios onde ele é usado.
 
-Em **Ferramentas → Estilos** há ainda:
+Em **Ajustes** há ainda:
 
 - **Fontes**: escolher o tipo de letra e o tamanho do editor;
 - **Editor CSS**: para quem sabe, editar diretamente a folha de estilos do livro.
@@ -154,7 +155,7 @@ Em **Ferramentas → Estilos** há ainda:
 
 ## 8. Imagens e galeria
 
-A **Galeria** (botão na barra de topo) mostra todas as imagens do livro.
+A **Galeria** (ícone na barra à direita do editor) mostra todas as imagens do livro.
 
 - **Carregar** imagens (também arrastando-as para o painel).
 - **Pesquisar** e **filtrar**: todas, usadas, não usadas.
@@ -172,27 +173,27 @@ A **Galeria** (botão na barra de topo) mostra todas as imagens do livro.
 Marca-se o texto da nota com o estilo «Nota de Rodapé». No EPUB exportado ficam como notas clicáveis, com ligação de ida e de volta.
 
 ### Índice (sumário)
-- **Criação Links Índice**: liga automaticamente cada linha do Índice ao capítulo com o mesmo título.
+- **Ligações do Índice**: liga automaticamente cada linha do Índice ao capítulo com o mesmo título.
 - **Ligar a…**: para as entradas que o automático não apanha, escolhes tu o capítulo ou subtítulo (com pesquisa), no mini-menu do editor.
 - **Âncoras**: podes marcar um ponto qualquer do texto como destino de uma ligação.
 - **Remover ligação** ou **Remover âncora** quando já não fizerem falta.
-- **Editor de TOC** (Ferramentas): ajustar o Índice de navegação do EPUB.
+- **Editor do Índice** (Índices): ajustar o Índice de navegação do EPUB.
 
 ### Índice remissivo
-- **Limpeza de Índice Remissivo**: remove os números de páginas do índice remissivo importado.
-- **Ligação e Recuos do Índice Remissivo**: liga cada número de página ao marcador dessa página e, se o livro tiver PDF de impressão, lê dele o recuo de cada entrada: entrada principal (`p-indice`) ou subentrada (`p-indice-sub`). Sem PDF, só liga as páginas. Podes repetir à vontade.
+- **Limpar Índice Remissivo**: remove os números de páginas do índice remissivo importado. Abre primeiro o capítulo do índice (ou seleciona o texto); pede confirmação e podes anular.
+- **Ligar Índice Remissivo**: liga cada número de página ao marcador dessa página e, se o livro tiver PDF de impressão, lê dele o recuo de cada entrada: entrada principal (`p-indice`) ou subentrada (`p-indice-sub`). Sem PDF, só liga as páginas. Podes repetir à vontade.
 
 ### Lista de páginas (page-list)
 Para os leitores poderem saltar «para a página 57» como no livro em papel. A aplicação:
 - deteta os números de página no PDF importado e **marca os fins de página** no texto;
-- permite **Ferramentas → Auxílio → Atualização Pagelist** quando o livro muda;
+- permite **Ficheiro → Numeração de Páginas** quando o livro muda;
 - exporta a lista no EPUB.
 
 ---
 
 ## 10. Comentários, histórico e comparação
 
-- **Comentários**: seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
+- **Comentários** (**Ajustes → Comentários**): seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
 - **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados.
 - **Comparação**: compara o livro atual com um **ficheiro** que carregues ou com uma **versão do histórico**. Mostra o que foi acrescentado, removido ou modificado, e assinala quando só a formatação mudou. Clicar numa diferença leva ao parágrafo.
 - **PDF de Impressão**: se importaste a partir de um PDF, podes consultá-lo ao lado do texto e saltar para a página correspondente.
@@ -218,9 +219,9 @@ O assistente de IA também corre estas verificações por ti e explica os result
 
 ## 12. Exportar e pré-visualizar
 
-Menu **Exportar**:
+Na barra à direita do editor:
 
-- **Pré-visualizar**: vê o livro como num leitor de EPUB, antes de exportar.
+- **Pré-visualizar** (ícone do olho): vê o livro como num leitor de EPUB, antes de exportar.
 - **Descarregar EPUB** (Ctrl+E): gera o ficheiro EPUB3 final.
 
 O EPUB exportado inclui: capítulos separados, Índice de navegação, notas de rodapé clicáveis, lista de páginas (quando existe), capa, metadados (título, autor, editora, idioma) e cores ajustadas para serem legíveis. Os marcadores internos do editor (linhas tracejadas, âncoras visíveis…) **não** aparecem no ficheiro final.
@@ -231,7 +232,7 @@ Os dados do livro (título, autor, editora, idioma…) editam-se em **Edição d
 
 ## 13. Bruno
 
-Botão redondo no canto inferior direito do editor. Tu pedes em português normal («põe as aspas à portuguesa», «o livro está pronto?»), ele propõe e **só muda alguma coisa depois de carregares em Aplicar**. Tudo fica registado e pode ser revertido.
+Botão com o robô, ao fundo da barra lateral do editor. Tu pedes em português normal («põe as aspas à portuguesa», «o livro está pronto?»), ele propõe e **só muda alguma coisa depois de carregares em Aplicar**. Tudo fica registado e pode ser revertido.
 
 Resumo do que faz: alterar formatação em massa, criar e alterar estilos, apagar estilos sem uso, trocar texto no livro todo, arrumar a tipografia, mexer em títulos de capítulos e no Índice, auditar a formatação, correr as validações e dizer se o livro está pronto para exportar.
 
@@ -280,4 +281,4 @@ Esta secção só aparece aos administradores (menu do avatar → **Painel**):
 | Ctrl + T | Parágrafo de topo (espaço extra) |
 | Ctrl + 1 / 2 / 3 | Título 1 / Título 2 / Título 3 |
 
-A lista completa está em **Ferramentas → Atalhos de Teclado**.
+A lista completa está em **Ajuda → Atalhos de Teclado** (o **?** do cabeçalho).

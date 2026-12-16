@@ -6,7 +6,7 @@ import { join } from 'path';
 import { db, stmt } from './database.js';
 import { DATA_DIR, TEMP_DIR } from './config.js';
 import { b2Configured, b2RcloneRemote } from './b2-client.js';
-import { nextRun } from './cron-schedule.js';
+import { createScheduler } from './scheduled-cleanup.js';
 
 const DEFAULT_SCHEDULE = '0 3 * * *'; // 03:00 diariamente — usado sem valor guardado, ou valor inválido
 
@@ -66,31 +66,9 @@ export async function runAndLog(source) {
   }
 }
 
-let timer = null;
+// Sem B2 não se agenda nada: as variáveis só mudam com um reinício do servidor.
+const scheduler = createScheduler('backup_schedule', DEFAULT_SCHEDULE, '💾 [Mirror B2]', () => runAndLog('cron'));
 
-// Agenda a PRÓXIMA corrida (setTimeout, não setInterval) e relê o horário guardado de cada
-// vez — assim uma alteração feita a meio do intervalo (setBackupSchedule → rescheduleBackup)
-// é sempre aplicada na hora, nunca só na volta seguinte.
-function schedule() {
-  if (timer) clearTimeout(timer);
-  if (!b2Configured()) { timer = setTimeout(schedule, 24 * 3600 * 1000); return; } // sem B2, só confere 1x/dia se ficou configurado entretanto
-  const row = stmt.getSetting.get('backup_schedule');
-  const expr = row?.value?.trim() || DEFAULT_SCHEDULE;
-  let when;
-  try {
-    when = nextRun(expr);
-  } catch (err) {
-    console.error(`💾 [Mirror B2] agendamento "${expr}" inválido (${err.message}), a usar default "${DEFAULT_SCHEDULE}"`);
-    when = nextRun(DEFAULT_SCHEDULE);
-  }
-  console.log(`💾 [Mirror B2] próxima sincronização agendada: ${when.toLocaleString('pt-PT')}`);
-  const delay = Math.max(1000, when.getTime() - Date.now());
-  timer = setTimeout(async () => {
-    await runAndLog('cron');
-    schedule(); // reagenda a seguir
-  }, delay);
-}
-
-export function startBackupScheduler() { schedule(); }
-export function rescheduleBackup() { schedule(); } // chamado por setBackupSchedule (maintenance.js) depois de guardar
-export function stopBackupScheduler() { if (timer) clearTimeout(timer); }
+export function startBackupScheduler() { if (b2Configured()) scheduler.start(); }
+export function rescheduleBackup() { startBackupScheduler(); } // chamado por setBackupSchedule (maintenance.js) depois de guardar
+export function stopBackupScheduler() { scheduler.stop(); }

@@ -27,7 +27,7 @@ interface TextSidebarProps {
 const ICONS: Record<string, React.ReactNode> = {
     bold: <Bold size={15} />, italic: <Italic size={15} />, underline: <Underline size={15} />, strikethrough: <Strikethrough size={15} />,
     superscript: <Superscript size={15} />, subscript: <Subscript size={15} />,
-    'small-caps': <span className="text-[11px] font-semibold">Sc</span>, 'small-text': <span className="text-[10px] font-semibold">a</span>, uppercase: <span className="text-[11px] font-semibold">AA</span>,
+    'small-caps': <span className="text-[11px] font-semibold">Sc</span>, 'small-text': <span className="text-[11px] font-semibold">a</span>, uppercase: <span className="text-[11px] font-semibold">AA</span>,
 };
 
 // Os controlos de formato e aspeto: servem a seleção do texto (escrevem no editor) e o editor de um estilo (escrevem num rascunho).
@@ -94,12 +94,12 @@ const FormatFields: React.FC<{ value: SelectionInfo; onToggle: (format: string) 
 };
 
 const PanelHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
+    <div className="px-6 h-[47px] shrink-0 border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
         <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Estilos de Caracteres</h3>
         <div className="flex items-center gap-1">{children}</div>
     </div>
 );
-const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
+const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-all';
 
 // Editar um estilo de caracteres: os mesmos controlos, sobre um rascunho lido das declarações do estilo. As declarações que os
 // controlos não representam (`rest`) mantêm-se ao guardar.
@@ -118,7 +118,7 @@ const StyleEditor: React.FC<{
         <>
         <PanelHeader>
             <button onClick={save} title="Guardar" aria-label="Guardar" className={`${HEADER_ICON} hover:text-emerald-600`}><Check size={16} /></button>
-            <button onClick={onCancel} title="Fechar a edição" aria-label="Fechar a edição" className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
+            <button onClick={onCancel} title="Fechar a edição" aria-label="Fechar a edição" className={`${HEADER_ICON} hover:text-slate-700`}><X size={16} /></button>
         </PanelHeader>
         <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-8">
             <Section title="Estilo">
@@ -215,7 +215,7 @@ export const TextSidebar: React.FC<TextSidebarProps> = ({ info, css, html, onEdi
                     {hasOwnValues(info.selection) && newName === null && (
                         <button onClick={() => onEdit({ target: 'selection', patch: EMPTY_SELECTION })} title="Limpar alterações locais da seleção" aria-label="Limpar alterações locais da seleção" className={`${HEADER_ICON} hover:text-text-main`}><Eraser size={16} /></button>
                     )}
-                    <button onClick={newName !== null ? cancelCreate : onClose} title={newName !== null ? 'Cancelar' : undefined} className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
+                    <button onClick={newName !== null ? cancelCreate : onClose} title={newName !== null ? 'Cancelar' : undefined} className={`${HEADER_ICON} hover:text-slate-700`}><X size={16} /></button>
                 </PanelHeader>
             )}
             {editingCls ? (

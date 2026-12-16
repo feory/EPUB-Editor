@@ -58,3 +58,10 @@ test('parseArgs: --forcar existe no convert e no clean, não noutros comandos', 
     expect(parseArgs(['convert', 'a.epub']).force).toBe(false);
     expect(() => parseArgs(['validate', 'a.epub', '--forcar'])).toThrow();
 });
+
+test('fix não tem opções; apply-alt leva o ficheiro dos textos', () => {
+    expect(parseArgs(['fix', 'l.epub']).cmd).toBe('fix');
+    expect(() => parseArgs(['fix', 'l.epub', '--juntar-br'])).toThrow();
+    expect(parseArgs(['apply-alt', 'l.epub', 'a.json']).extra).toBe('a.json');
+    expect(() => parseArgs(['apply-alt', 'l.epub'])).toThrow();
+});

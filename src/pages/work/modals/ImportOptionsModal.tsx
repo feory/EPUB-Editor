@@ -14,6 +14,7 @@ import { ebooksApi } from '../../../api/ebooks-api';
 import { idmlStyleRequest } from '../../../../shared/idml-styles-contract.js';
 import { aiErrorMessage } from '../ai/aiError';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface ImportOptionsModalProps {
     file: File;
@@ -70,6 +71,7 @@ const CHAR_OPTIONS: { value: CharStyleTarget; label: string }[] = [
 
 const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, fileName, isbn, onConfirm, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [options, setOptions] = useState<ImportOptions>({
         indentAllParagraphs: false,
         topOnBoldParagraphs: false,
@@ -94,7 +96,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     const [req, setReq] = useState<{ busy: boolean | string; error: string }>({ busy: false, error: '' });
     const [onlyDoubts, setOnlyDoubts] = useState(false);
     // Lista compacta: cada estilo numa linha (nome + destino); ▸ abre os pormenores dessa linha.
-    const [compact, setCompact] = useState(false);
+    const [compact, setCompact] = useState(true);
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
     const toggleExpanded = (id: string) => setExpanded(prev => {
         const next = new Set(prev);
@@ -173,17 +175,11 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className={`relative bg-surface rounded-2xl shadow-2xl w-full ${isEpub ? 'max-w-md' : 'max-w-6xl'} max-h-[95vh] overflow-y-auto animate-in fade-in zoom-in duration-200`} onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className={`relative bg-surface rounded-2xl shadow-2xl w-full ${isEpub ? 'max-w-md' : 'max-w-6xl'} max-h-[95vh] overflow-y-auto animate-in fade-in zoom-in duration-200`} onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <FileUp size={20} />
                         Opções de Importação
-                        <span className="relative group shrink-0" tabIndex={0} aria-label={`Importar ${fileName} substituirá o conteúdo atual.`}>
-                            <Info size={16} className="text-text-muted hover:text-primary transition-colors" />
-                            <span className="absolute left-0 top-full mt-2 w-64 p-2.5 rounded-lg bg-slate-900 text-white text-xs font-normal leading-relaxed opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
-                                Importar <span className="font-bold">{fileName}</span> substituirá o conteúdo atual.
-                            </span>
-                        </span>
                     </h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>
@@ -299,8 +295,8 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                                     )}
                                                     <span className="text-sm font-medium text-text-main break-words">{displayStyleName(s.name)}</span>
                                                     <span className="shrink-0 text-xs px-1.5 py-0.5 rounded-full bg-slate-200 text-text-muted">{s.count}</span>
-                                                    {changed.has(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-700 text-white" title="Mudado pela sugestão da IA">IA</span>}
-                                                    {session.doubts.includes(s.styleId) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
+                                                    {changed.has(s.styleId) && <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-slate-700 text-white" title="Mudado pela sugestão da IA">IA</span>}
+                                                    {session.doubts.includes(s.styleId) && <span className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full border border-slate-400 text-slate-700" title="A IA não tem a certeza: revê esta escolha">dúvida</span>}
                                                 </div>
                                                 {open && <>
                                                 {s.sample && <p className="text-xs text-text-muted truncate">{s.sample}</p>}
@@ -311,7 +307,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             </div>
                                             {/* Duas zonas: à direita uma coluna fixa com o destino e as opções, alinhada em todas as linhas. */}
                                             <div className="w-48 shrink-0 flex flex-col justify-center gap-1.5 pl-3 border-l border-border">
-                                                    <select
+                                                    <select aria-label={`Destino de ${s.name}`}
                                                         value={mapping[s.styleId]?.custom ? CUSTOM : mapping[s.styleId]?.target ?? 'auto'}
                                                         onChange={e => setTarget(s.styleId, e.target.value)}
                                                         className="w-full text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
@@ -356,7 +352,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             {/* Indicação para a IA: largura toda da linha, por baixo do destino. */}
                                             {hint?.id === s.styleId && (
                                                 <form className="basis-full flex items-center gap-1.5" onSubmit={e => { e.preventDefault(); void suggest(hint); }}>
-                                                    <textarea autoFocus rows={1} value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
+                                                    <textarea aria-label="Indicação para a IA" autoFocus rows={1} value={hint.text} onChange={e => setHint({ id: s.styleId, text: e.target.value })} maxLength={200}
                                                         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void suggest(hint); } }}
                                                         placeholder="Indicação para a IA (opcional), ex.: é a assinatura do autor"
                                                         className="flex-1 min-w-0 text-sm rounded-md border border-border bg-white px-2 py-1.5 resize-none" />
@@ -392,7 +388,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                                             {c.sample && <p className="text-xs text-text-muted truncate">{c.sample}</p>}
                                             {entry?.custom && <p className="text-xs text-emerald-700 truncate" title={entry.custom.body}>.{entry.custom.cls} {'{'} {entry.custom.body} {'}'}</p>}
                                         </div>
-                                        <select
+                                        <select aria-label={`Destino de ${c.name}`}
                                             value={entry?.custom ? CUSTOM : entry?.char ?? 'auto'}
                                             onChange={e => setCharTarget(c, e.target.value)}
                                             className="shrink-0 text-sm rounded-lg border border-border bg-white px-2 py-1.5 text-text-main"
@@ -429,7 +425,9 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                     )}
                 </div>
 
-                <div className="p-6 bg-slate-50 border-t border-border flex gap-3">
+                <div className="p-6 bg-slate-50 border-t border-border flex flex-col gap-3">
+                    <p className="text-sm text-slate-700"><b className="break-all">{fileName}</b> substitui o texto atual do livro.</p>
+                    <div className="flex gap-3">
                     <button
                         className="flex-1 py-3 border border-border text-text-main rounded-xl font-bold transition-all hover:bg-slate-100 active:scale-95"
                         onClick={onClose}
@@ -440,8 +438,9 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                         className="flex-1 py-3 bg-slate-700 hover:bg-slate-800 text-white rounded-xl font-bold transition-all shadow-md active:scale-95"
                         onClick={() => onConfirm(options, isMapping ? mapping : undefined)}
                     >
-                        Importar
+                        Substituir conteúdo
                     </button>
+                    </div>
                 </div>
             </div>
         </div>

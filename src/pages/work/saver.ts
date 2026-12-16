@@ -30,8 +30,10 @@ export interface SaverDeps {
     readOnly(): boolean;
     onSaved(content: string, notify: boolean): void;
     /** `exit` = falhou a gravar na saída da app (não há UI para avisar). */
-    onFailed(notify: boolean, exit: boolean): void;
+    onFailed(notify: boolean, exit: boolean, error?: unknown): void;
     onBusy?(busy: boolean): void;
+    /** Há texto que o servidor ainda não tem (avisado quando o texto assenta e depois de gravar). */
+    onDirty?(dirty: boolean): void;
     autosaveMs?: number;
     draftDelayMs?: number;
 }
@@ -65,11 +67,13 @@ export function createSaver(deps: SaverDeps) {
             failed = false;
             // Sem edição mais recente: qualquer rascunho (mesmo de um texto anterior ao enviado) ficou para trás.
             // Com edição nova a meio, só o rascunho deste mesmo texto cai — o novo escreve-se a seguir.
-            void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
+            // Com a oferta de recuperação aberta, o rascunho guardado é o dela: fica até o utilizador decidir.
+            if (!holdDrafts) void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
             deps.onSaved(content, notify);
-        } catch {
+            deps.onDirty?.(pending() !== null);
+        } catch (error) {
             failed = true;
-            deps.onFailed(notify, exit);
+            deps.onFailed(notify, exit, error);
         } finally {
             busy(-1);
         }
@@ -114,10 +118,11 @@ export function createSaver(deps: SaverDeps) {
         /** O texto mudou: (re)agenda o rascunho local para quando assentar. */
         contentChanged() {
             clearTimeout(draftTimer);
-            if (holdDrafts || deps.readOnly()) return;
+            if (deps.readOnly()) return;
             draftTimer = setTimeout(() => {
                 const content = pending();
-                if (content) void deps.drafts.save(isbn, content);
+                deps.onDirty?.(content !== null);
+                if (content && !holdDrafts) void deps.drafts.save(isbn, content); // com a oferta aberta, escrever apagava o rascunho
             }, deps.draftDelayMs ?? 2000);
         },
 
@@ -145,10 +150,9 @@ export function createSaver(deps: SaverDeps) {
         exit(kind: 'app' | 'unload'): boolean {
             const content = pending();
             if (!content) return false;
-            if (kind === 'unload') {
-                if (!holdDrafts) void deps.drafts.save(isbn, content); // o pedido pode não caber/concluir → fica recuperável
-                deps.sendOnUnload(content);
-            }
+            // O pedido pode falhar (ou não caber) e o rascunho agendado já não corre → fica recuperável; o save com sucesso apaga-o.
+            if (!holdDrafts) void deps.drafts.save(isbn, content);
+            if (kind === 'unload') deps.sendOnUnload(content);
             else void send(content, false, true);
             return true;
         },

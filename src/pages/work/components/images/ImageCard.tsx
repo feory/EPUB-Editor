@@ -39,9 +39,9 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
     return (
     <div
         data-image-id={image.id}
-        className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-all group"
+        className="bg-surface rounded-xl border border-border overflow-hidden hover:border-slate-300 hover:shadow-sm transition-all group"
     >
-        <div className="aspect-square bg-slate-100 relative overflow-hidden group/thumb">
+        <div className="aspect-square bg-slate-50 border-b border-border relative overflow-hidden group/thumb">
             {image.loading && (
                 <div className="absolute inset-0 flex items-center justify-center">
                     <Loader2 size={24} className="animate-spin text-primary" />
@@ -93,7 +93,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
         <div className="p-3 space-y-2">
             {isRenaming ? (
                 <div className="flex items-center gap-1">
-                    <input
+                    <input aria-label="Novo nome da imagem"
                         type="text"
                         value={newName}
                         onChange={(e) => onNewNameChange(e.target.value)}
@@ -127,7 +127,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
                     </div>
                     <button
                         onClick={() => onStartRename(image.id)}
-                        className="opacity-0 group-hover/name:opacity-100 p-1 hover:bg-slate-100 text-slate-400 hover:text-primary rounded transition-all"
+                        className="opacity-0 group-hover/name:opacity-100 focus-visible:opacity-100 p-1 hover:bg-slate-100 text-slate-500 hover:text-primary rounded transition-all"
                         title="Renomear"
                     >
                         <Edit2 size={12} />
@@ -136,7 +136,7 @@ const ImageCardComponent: React.FC<ImageCardProps> = ({
             )}
 
             {image.dimensions && (
-                <div className="text-[10px] text-slate-400 flex items-center justify-between">
+                <div className="text-[11px] text-slate-500 flex items-center justify-between">
                     <span>{image.dimensions.width} × {image.dimensions.height}</span>
                     <span>{formatFileSize(image.size)}</span>
                 </div>

@@ -33,7 +33,7 @@ const Row: React.FC<{ row: StyleRow }> = ({ row }) => (
             <span className="truncate" style={row.preview}>{row.label}</span>
             {row.plus && <span title="Tem alterações locais por cima do estilo" className="shrink-0 font-bold text-amber-600">+</span>}
         </button>
-        {row.count !== undefined && <span className="shrink-0 text-xs tabular-nums text-text-muted" title="Usos no livro">{row.count}</span>}
+        {row.count !== undefined && <span className="shrink-0 text-xs tabular-nums text-text-muted" title="Usos no livro">{row.count || ''}</span>}
         {row.onEdit && (
             <button type="button" onClick={row.onEdit} title={`Editar ${row.label} em todo o projeto`} aria-label={`Editar ${row.label}`}
                 className="shrink-0 p-1 rounded-md text-slate-400 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-slate-700"><Pencil size={13} /></button>
@@ -55,7 +55,7 @@ export const StyleList: React.FC<{ groups: StyleGroup[]; toolbar?: React.ReactNo
     const q = fold(query.trim());
     const shown = groups.map((g) => ({ ...g, rows: q ? g.rows.filter((r) => fold(r.label).includes(q)) : g.rows })).filter((g) => g.rows.length > 0);
     return (
-        <div className="flex flex-col gap-3">
+        <div className="w-full max-w-sm flex flex-col gap-3">
             <div className="flex items-center gap-2 h-9">
                 {toolbar}
                 {searching ? (
@@ -77,7 +77,7 @@ export const StyleList: React.FC<{ groups: StyleGroup[]; toolbar?: React.ReactNo
                     <section key={g.title} className="flex flex-col gap-1">
                         <h4>
                             <button type="button" onClick={() => toggleGroup(g.title)} aria-expanded={open} disabled={!!q}
-                                className="w-full flex items-center gap-1 px-1 py-0.5 rounded-md text-[10px] font-bold text-text-muted uppercase tracking-widest hover:text-slate-700 disabled:hover:text-text-muted">
+                                className="w-full flex items-center gap-1 px-1 py-0.5 rounded-md text-[11px] font-bold text-text-muted uppercase tracking-widest hover:text-slate-700 disabled:hover:text-text-muted">
                                 {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                                 <span>{g.title}</span>
                                 {!open && <span className="ml-auto font-normal normal-case tracking-normal tabular-nums">{g.rows.length}</span>}

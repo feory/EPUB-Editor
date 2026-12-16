@@ -54,3 +54,27 @@ test('mesmo texto em gzip com cabeçalho (data) diferente também conta como igu
   await wait(5);
   expect((await save(gz('<p>gz2</p>', 2000))).message).toBe('Saved');
 });
+
+test('gravar a partir de uma versão que já não é a última dá 409; o próprio separador não colide consigo', async () => {
+  const as = (clientId, content, base) => saveContent(new Request('http://x/c', {
+    method: 'POST', headers: { 'x-client-id': clientId }, body: JSON.stringify({ content, base }),
+  }), isbn);
+  await wait(5);
+  const v1 = (await (await as('b', 'UNCOMPRESSED:<p>do B</p>')).json()).filename;
+  await wait(5);
+  expect((await as('a', 'UNCOMPRESSED:<p>velho</p>', 'content_antigo.html')).status).toBe(409);
+  expect((await as('b', 'UNCOMPRESSED:<p>B outra vez</p>', 'content_antigo.html')).status).toBe(200); // resposta perdida
+  await wait(5);
+  expect((await as('a', 'UNCOMPRESSED:<p>A atualizado</p>', v1)).status).toBe(409); // v1 já não é a última
+});
+
+test('dois saves em simultâneo a partir da mesma versão: só um passa', async () => {
+  const as = (clientId, content, base) => saveContent(new Request('http://x/c', {
+    method: 'POST', headers: { 'x-client-id': clientId }, body: JSON.stringify({ content, base }),
+  }), isbn);
+  await wait(5);
+  const base = (await (await as('c', 'UNCOMPRESSED:<p>base</p>')).json()).filename;
+  await wait(5);
+  const both = await Promise.all([as('x', 'UNCOMPRESSED:<p>X</p>', base), as('y', 'UNCOMPRESSED:<p>Y</p>', base)]);
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+});

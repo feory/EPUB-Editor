@@ -4,6 +4,7 @@ import { printPdfs } from '../printPdfs';
 import { anchorsFromPages, type PageAnchor } from '../../../services/page-list/pdf-text';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface PagelistUpdateModalProps {
     isbn: string;
@@ -15,6 +16,7 @@ type Status = 'idle' | 'busy' | 'error';
 
 const PagelistUpdateModalComponent: React.FC<PagelistUpdateModalProps> = ({ isbn, onGenerate, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [file, setFile] = useState<File | null>(null);
     const [status, setStatus] = useState<Status>('idle');
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -47,11 +49,11 @@ const PagelistUpdateModalComponent: React.FC<PagelistUpdateModalProps> = ({ isbn
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border flex items-center justify-between">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <RefreshCw size={18} className="text-slate-500" />
-                        Atualização Pagelist
+                        Numeração de Páginas
                     </h2>
                     <ModalCloseButton onClick={onClose} />
                 </div>

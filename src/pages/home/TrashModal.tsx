@@ -4,6 +4,7 @@ import type { Ebook } from '../../api/ebooks-api';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { Pagination } from '../../components/Pagination';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
+import { useDialog } from '../../hooks/useDialog';
 
 const PAGE_SIZE = 5;
 
@@ -64,15 +65,16 @@ export const TrashModal: React.FC<TrashModalProps> = ({
     const safePage = Math.min(page, totalPages);
     const pageEbooks = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
+    const handleClose = () => { setPermDeleteIsbn(null); setRestoreConfirmIsbn(null); setConfirmDeleteAll(false); setQuery(''); setPage(1); setSearchOpen(false); onClose(); };
+    const dialogRef = useDialog(handleClose);
     if (!isOpen) return null;
 
-    const handleClose = () => { setPermDeleteIsbn(null); setRestoreConfirmIsbn(null); setConfirmDeleteAll(false); setQuery(''); setPage(1); setSearchOpen(false); onClose(); };
     const handleQueryChange = (value: string) => { setQuery(value); setPage(1); };
 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={handleClose} />
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-4xl xl:max-w-5xl h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-4xl xl:max-w-5xl h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in duration-200">
                 <div className="flex items-center justify-between p-6 border-b border-border shrink-0 gap-4">
                     <div className="flex items-center gap-3 shrink-0">
                         <h2 className="text-xl font-bold text-slate-700">Reciclagem</h2>
@@ -104,7 +106,7 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                             ) : (
                                 <button
                                     onClick={() => setConfirmDeleteAll(true)}
-                                    className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-400 hover:text-rose-600 transition-all shrink-0"
+                                    className="p-1.5 hover:bg-rose-50 rounded-lg text-slate-500 hover:text-rose-600 transition-all shrink-0"
                                     title="Eliminar tudo"
                                 >
                                     <Trash2 size={16} />
@@ -115,18 +117,18 @@ export const TrashModal: React.FC<TrashModalProps> = ({
                             searchOpen ? (
                                 <div ref={searchRef} className="relative w-56 animate-in fade-in slide-in-from-right-2 duration-200">
                                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                    <input
+                                    <input aria-label="Pesquisar na Reciclagem"
                                         type="text"
                                         autoFocus
                                         placeholder="ISBN, título ou autor..."
                                         value={query}
                                         onChange={e => handleQueryChange(e.target.value)}
-                                        onKeyDown={e => { if (e.key === 'Escape') { handleQueryChange(''); setSearchOpen(false); } }}
+                                        onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); handleQueryChange(''); setSearchOpen(false); } }}
                                         className="w-full pl-8 pr-3 h-9 rounded-lg border border-border bg-slate-50 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-sm transition-all"
                                     />
                                 </div>
                             ) : (
-                                <button onClick={() => setSearchOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-slate-700 transition-all shrink-0" title="Pesquisar">
+                                <button onClick={() => setSearchOpen(true)} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all shrink-0" title="Pesquisar">
                                     <Search size={16} />
                                 </button>
                             )

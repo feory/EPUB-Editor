@@ -5,7 +5,49 @@ import { DATA_DIR, EPUBCHECK_JAR, TEMP_DIR } from '../config.js';
 
 // Um EPUBCheck/Ace pendurado prendia o pedido para sempre; morto a meio, o output vinha vazio e o livro saía "válido".
 const TOOL_TIMEOUT_MS = 5 * 60_000;
+// Cada validação é um Java ou um Ace com Electron (centenas de MB): no máximo 2 ao mesmo tempo, as outras esperam a vez.
+export function createLimit(max) {
+  let running = 0;
+  const waiting = [];
+  return async (task) => {
+    if (running >= max) await new Promise((resolve) => waiting.push(resolve)); // quem acorda herda o lugar
+    else running++;
+    try { return await task(); }
+    finally { const next = waiting.shift(); if (next) next(); else running--; }
+  };
+}
+const limit = createLimit(2);
+
+/** Corre a ferramenta (na sua vez) e devolve o processo terminado e o que escreveu. */
+const runTool = (cmd) => limit(async () => {
+  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
+  const [stdout, stderr] = await Promise.all([Bun.readableStreamToText(proc.stdout), Bun.readableStreamToText(proc.stderr)]);
+  await proc.exited;
+  return { proc, stdout, stderr };
+});
+
 const timedOut = (proc, tool) => proc.signalCode && new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
+
+// Ferramenta ausente: o livro NÃO foi verificado, por isso nunca sai "válido".
+const notRun = (req, message, summary) => jsonResponse({
+  valid: false, errors: [{ message }], warnings: [], summary, timestamp: new Date().toISOString(),
+}, req, corsHeaders);
+
+/** Saída do EPUBCheck → erros e avisos. Falhar sem nenhum erro legível (Java sem memória, jar estragado) é exceção, não um livro válido. */
+export function parseEpubcheck(exitCode, text) {
+  const errors = [], warnings = [];
+  for (const l of text.split('\n')) {
+    const line = l.trim();
+    if (line.startsWith('ERROR') || line.includes('ERROR('))
+      errors.push({ message: line.replace(/^ERROR[:\s]*/, '').trim() });
+    else if (line.startsWith('WARNING') || line.includes('WARNING('))
+      warnings.push({ message: line.replace(/^WARNING[:\s]*/, '').trim() });
+    else if (line.includes('FATAL'))
+      errors.push({ message: line.replace(/^FATAL[:\s]*/, '').trim() });
+  }
+  if (exitCode !== 0 && errors.length === 0) throw new Error(`EPUBCheck falhou (código ${exitCode}): ${text.trim().slice(0, 300)}`);
+  return { errors, warnings };
+}
 
 export async function validate(req) {
   const formData = await req.formData();
@@ -17,39 +59,20 @@ export async function validate(req) {
   try {
     if (!existsSync(EPUBCHECK_JAR)) {
       console.error('[EPUBCheck] JAR não encontrado em:', EPUBCHECK_JAR);
-      return jsonResponse({
-        valid: true, errors: [],
-        warnings: [{ message: "EPUBCheck não encontrado. Validação ignorada." }],
-        summary: "Validação ignorada (ferramenta ausente).",
-        timestamp: new Date().toISOString(),
-      }, req, corsHeaders);
+      return notRun(req, "EPUBCheck não encontrado. Validação ignorada.", "Validação ignorada (ferramenta ausente).");
     }
 
     await Bun.write(tempPath, epubFile);
     console.log('[EPUBCheck] Validando EPUB 3.3:', tempPath);
 
-    const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, tempPath], { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
-    const [stdout, stderr] = await Promise.all([
-      Bun.readableStreamToText(proc.stdout),
-      Bun.readableStreamToText(proc.stderr),
-    ]);
-    await proc.exited;
+    const { proc, stdout, stderr } = await runTool(["java", "-jar", EPUBCHECK_JAR, tempPath]);
     const killed = timedOut(proc, 'EPUBCheck');
     if (killed) throw killed;
 
     const text = stdout + stderr;
     console.log('[EPUBCheck] Output:', text.substring(0, 500));
 
-    const errors = [], warnings = [];
-    text.split('\n').forEach(l => {
-      const line = l.trim();
-      if (line.startsWith('ERROR') || line.includes('ERROR('))
-        errors.push({ message: line.replace(/^ERROR[:\s]*/, '').trim() });
-      else if (line.startsWith('WARNING') || line.includes('WARNING('))
-        warnings.push({ message: line.replace(/^WARNING[:\s]*/, '').trim() });
-      else if (line.includes('FATAL'))
-        errors.push({ message: line.replace(/^FATAL[:\s]*/, '').trim() });
-    });
+    const { errors, warnings } = parseEpubcheck(proc.exitCode, text);
 
     const isValid = errors.length === 0;
     console.log(`[EPUBCheck] ${isValid ? 'VÁLIDO' : 'INVÁLIDO'} - ${errors.length} erros, ${warnings.length} avisos`);
@@ -62,12 +85,7 @@ export async function validate(req) {
   } catch (err) {
     console.error('[EPUBCheck] Erro durante validação:', err);
     if (err.message.includes("Executable not found") || err.message.includes("ENOENT")) {
-      return jsonResponse({
-        valid: true, errors: [],
-        warnings: [{ message: "Java não encontrado. Instale Java para validação EPUB." }],
-        summary: "Validação ignorada (Java ausente).",
-        timestamp: new Date().toISOString(),
-      }, req, corsHeaders);
+      return notRun(req, "Java não encontrado. Instale Java para validação EPUB.", "Validação ignorada (Java ausente).");
     }
     return Response.json({ error: "EpubCheck failed", details: err.message }, { status: 500, headers: corsHeaders });
   } finally {
@@ -93,12 +111,7 @@ export async function validateAccessibility(req, isbn = null) {
     console.log('[Ace] Validando acessibilidade:', tempPath);
     console.log('[Ace] Relatório será guardado em:', outputDir);
 
-    const proc = Bun.spawn(["ace", "-o", outputDir, tempPath, "--silent"], { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
-    const [stdout, stderr] = await Promise.all([
-      Bun.readableStreamToText(proc.stdout),
-      Bun.readableStreamToText(proc.stderr),
-    ]);
-    await proc.exited;
+    const { proc, stdout, stderr } = await runTool(["ace", "-o", outputDir, tempPath, "--silent"]);
     const killed = timedOut(proc, 'Ace');
     if (killed) throw killed;
 
@@ -176,12 +189,7 @@ export async function validateAccessibility(req, isbn = null) {
   } catch (err) {
     console.error('[Ace] Erro durante validação:', err);
     if (err.message.includes("Executable not found") || err.message.includes("ENOENT")) {
-      return jsonResponse({
-        valid: true, errors: [],
-        warnings: [{ message: "Ace não encontrado. Instale @daisy/ace para validação de acessibilidade." }],
-        summary: "Validação de acessibilidade ignorada (ferramenta ausente).",
-        timestamp: new Date().toISOString(),
-      }, req, corsHeaders);
+      return notRun(req, "Ace não encontrado. Instale @daisy/ace para validação de acessibilidade.", "Validação de acessibilidade ignorada (ferramenta ausente).");
     }
     return Response.json({ error: "Ace failed", details: err.message }, { status: 500, headers: corsHeaders });
   } finally {

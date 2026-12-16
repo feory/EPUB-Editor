@@ -1,12 +1,14 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { tinymceTheme } from './vite-tinymce-theme.ts'
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    tinymceTheme(),
   ],
   server: {
     proxy: {
@@ -15,8 +17,10 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
+        // Sem isto o Rolldown (Vite 8) corre os plugins do TinyMCE antes do núcleo no bloco 'tinymce': "tinymce is not defined".
+        strictExecutionOrder: true,
         // Granular chunking for better caching and performance
         manualChunks: (id) => {
           // PDF.js workers

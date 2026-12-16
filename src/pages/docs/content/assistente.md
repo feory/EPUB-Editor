@@ -8,7 +8,7 @@ O Bruno é o assistente de IA, um ajudante que vive dentro do editor. Tu dizes-l
 
 ## 1. Como abrir e usar
 
-1. No editor, carrega no botão redondo do **assistente** (canto inferior direito). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo. Com o **botão direito** no mesmo botão aparecem os pedidos frequentes (**Auditoria** e **O que falta?**), que se enviam logo sobre o livro todo.
+1. No editor, carrega no botão do **assistente** (o robô ao fundo da barra lateral). Abre-se uma janela de conversa; os painéis laterais podem ficar abertos ao mesmo tempo. Com o **botão direito** no mesmo botão aparecem os pedidos frequentes (**Auditoria** e **O que falta?**), que se enviam logo sobre o livro todo.
 2. Escreve o que queres numa frase normal, como falarias com um colega. Carrega em **Enter** para enviar.
 3. O assistente responde e, se o pedido implicar alterações, aparece uma caixa **Proposta** com o resumo do que vai mudar.
 4. Lê a proposta. Se estiver bem, carrega em **Aplicar**. Se não, em **Descartar** (nada acontece).
@@ -154,7 +154,7 @@ Se o EPUB está pesado, o assistente reduz as imagens: as que forem **mais larga
 - *«Reduz as imagens para 1200 px de largura.»*
 - *«O ebook está pesado.»* → o assistente explica o que faria e **pergunta** se queres, antes de mexer.
 
-> **Atenção:** é a única coisa que o assistente faz **sem Aplicar e sem Reverter**: os ficheiros das imagens são substituídos no servidor e **não se desfaz**. Por isso ele só comprime quando lho pedes. Fazer isto também está em Ferramentas → Auxílio → Compressão de Imagens.
+> **Atenção:** é a única coisa que o assistente faz **sem Aplicar e sem Reverter**: os ficheiros das imagens são substituídos no servidor e **não se desfaz**. Por isso ele só comprime quando lho pedes. Fazer isto também está em Ajustes → Compressão de Imagens.
 
 ---
 
@@ -236,13 +236,13 @@ Sem PDF carregado, as secções que dependem dele ficam marcadas como não feita
 
 O texto alternativo é uma frase curta que descreve a imagem para quem não a consegue ver (leitores de ecrã). É importante para a acessibilidade.
 
-1. Abre a **Galeria** (botão na barra de topo) e escolhe o separador **Texto alternativo**.
+1. Abre a **Galeria** (ícone na barra à direita do editor) e escolhe o separador **Texto alternativo**.
 2. Vês todas as imagens do livro, com o texto atual (ou «sem texto»).
-3. Podes escrever tu o texto, marcar a imagem como **Decorativa** (não precisa de descrição) ou carregar em **Gerar** para a IA sugerir um texto.
-4. Para as imagens todas de uma vez: **Gerar com IA as N sem texto**. A app pede confirmação e diz quantas imagens vão ser enviadas.
+3. Podes escrever tu o texto ou carregar no ícone ✨ do cartão da imagem para a IA sugerir um texto.
+4. Para as imagens todas de uma vez: **Gerar com IA**. A app pede confirmação e diz quantas imagens vão ser enviadas.
 5. Nada fica gravado até carregares em **Guardar**.
 
-> **Privacidade:** para descrever uma imagem, ela e o texto à volta são enviados ao fornecedor de IA configurado. Por isso a app pede a tua confirmação antes de gerar em lote; o botão **Gerar** de uma imagem envia logo essa imagem.
+> **Privacidade:** para descrever uma imagem, ela e o texto à volta são enviados ao fornecedor de IA configurado. Por isso a app pede a tua confirmação antes de gerar em lote; o ícone ✨ de uma imagem envia logo essa imagem.
 
 ---
 
@@ -261,7 +261,7 @@ O assistente fica a saber que reverteste, por isso não se engana quando lhe ped
 2. Escreves: *«Apaga os estilos que ninguém usa.»* → a proposta diz «Apagar estilo .teste (ninguém o usa)» → Aplicar.
 3. Afinal querias o estilo! Escreves: *«Reverte a alteração dos estilos apagados.»* → **Confirmar**. O estilo voltou.
 
-O texto também se recupera em **Ferramentas → Histórico** (versões «Antes de IA»); os estilos só se recuperam pelo Bruno.
+O texto também se recupera em **Ficheiro → Histórico** (versões «Antes de IA»); os estilos só se recuperam pelo Bruno.
 
 ---
 

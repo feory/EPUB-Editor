@@ -11,7 +11,7 @@ export interface NoteDef { marker: string; kind: NoteKind; /** Texto da nota, se
 export interface NoteRef { marker: string; /** O texto à volta, para o localizar. */ context: string }
 export interface Notes { defs: NoteDef[]; refs: NoteRef[] }
 
-const PAGEBREAK = /<span class="pagebreak"[^>]*><\/span>/g;
+export const PAGEBREAK = /<span class="pagebreak"[^>]*><\/span>/g;
 const HAS_FOOTNOTE_CLASS = /(^|\s)footnote(\s|$)/;
 /** O que abre uma nota: [espaços] [<a>] [parêntese] <sup>marcador</sup> [parêntese]. */
 const LEAD = /^(?:\s|&nbsp;)*(?:<a\b[^>]*>)?\s*\(?\s*<sup[^>]*>\s*(\d+|\*+)\s*<\/sup>\s*\)?(?:<\/a>)?/;

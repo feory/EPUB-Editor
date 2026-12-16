@@ -4,7 +4,8 @@ import type { useAiAssistant } from '../ai/useAiAssistant';
 import { takeChoices } from '../ai/aiAgent';
 import { STARTERS } from '../ai/starters';
 import type { Suggestion } from '../ai/tools/aiTool';
-import type { Card } from '../ai/cards';
+import type { Card, StyleGroup } from '../ai/cards';
+import { loadIgnored, saveIgnored } from '../ai/ignoredDiffs';
 import { changeAction } from '../ai/tools/revertChange';
 import { ProposalPreview } from './ProposalPreview';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
@@ -29,17 +30,60 @@ const inline = (text: string, go?: (chapter: number, block?: number) => void, ti
             ? [<button key={`l${k}`} onClick={() => goPlace?.(piece.place)} className={LINK_BTN}>{piece.label} ▸</button>]
         : 'chapter' in piece
             ? [<button key={`l${k}`} onClick={() => go?.(piece.chapter, piece.block)} title={titles[piece.chapter]?.replace(/^\[hidden\]/, '') || undefined} className={LINK_BTN}>
-                Cap. {piece.chapter}{titles[piece.chapter] ? ` · ${chapterLabel(titles[piece.chapter])}` : ''} ▸</button>]
+                {titles[piece.chapter] ? chapterLabel(titles[piece.chapter]) : `Cap. ${piece.chapter}`} ▸</button>]
             : [<button key={`l${k}`} onClick={() => goPdf?.(piece)} title="Abrir o PDF nesta página" className={LINK_BTN}>p. {'pdf' in piece ? piece.pdf : piece.folio} ▸</button>]);
 
+const CASES_SHOWN = 2;
 const STATE_ICON = { ok: '✔', falta: '✘', aviso: '⚠', info: 'ℹ' } as const;
-const STATE_TONE = { ok: 'text-emerald-600', falta: 'text-rose-600', aviso: 'text-amber-600', info: 'text-slate-400' } as const;
+const STATE_TONE = { ok: 'text-emerald-600', falta: 'text-rose-600', aviso: 'text-amber-600', info: 'text-slate-500' } as const;
 
 const OK = <span className="text-emerald-600 w-4 shrink-0 text-center font-bold" aria-label="ok">✔</span>;
 const BAD = <span className="text-rose-600 w-4 shrink-0 text-center font-bold" aria-label="problemas">✘</span>;
 
+/** Os grupos de diferenças de estilo, todos marcados à partida: o botão propõe só os escolhidos. Um caso mal avaliado ignora-se (fica guardado por livro). */
+const StyleChoice: React.FC<{ groups: StyleGroup[]; isbn: string; render: (text: string) => React.ReactNode; onFix: (only: string[], total: number) => void; disabled: boolean }> = ({ groups, isbn, render, onFix, disabled }) => {
+    const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+    const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+    const [ignored, setIgnored] = useState<ReadonlySet<string>>(() => loadIgnored(isbn));
+    const flip = (set: ReadonlySet<string>, v: string) => { const next = new Set(set); if (!next.delete(v)) next.add(v); return next; };
+    const keep = (next: ReadonlySet<string>) => { setIgnored(next); saveIgnored(isbn, next); };
+    // cartões guardados antes desta versão não têm `cases`
+    const shown = groups.map((g) => ({ ...g, cases: (g.cases ?? []).filter((c) => !ignored.has(c.key)) })).filter((g) => g.cases.length);
+    const chosen = shown.filter((g) => !off.has(g.why));
+    const total = chosen.reduce((n, g) => n + g.cases.length, 0);
+    const here = new Set(groups.flatMap((g) => (g.cases ?? []).map((c) => c.key)));
+    const hidden = [...ignored].filter((k) => here.has(k)).length;
+    return (
+        <>
+            {shown.map((g) => (
+                <li key={g.why}>
+                    <label className="flex gap-2 cursor-pointer">
+                        <input type="checkbox" checked={!off.has(g.why)} onChange={() => setOff((now) => flip(now, g.why))} className="mt-0.5 shrink-0" />
+                        <span className="min-w-0">
+                            <span className="font-semibold">{g.why}</span><span className="text-slate-600"> ({g.cases.length})</span>
+                            <span className="block text-slate-600">{[g.add.length && `acrescentar ${g.add.join(', ')}`, g.remove.length && `tirar ${g.remove.join(', ')}`].filter(Boolean).join('; ')}</span>
+                        </span>
+                    </label>
+                    <ul className={`pl-6 ${open.has(g.why) ? 'max-h-60 overflow-y-auto' : ''}`}>
+                        {g.cases.slice(0, open.has(g.why) ? undefined : CASES_SHOWN).map((c, i) => (
+                            <li key={`${c.key}.${i}`} className="flex items-baseline gap-1 text-slate-500">
+                                <span className="shrink-0">{render(`[[pdf:${c.page}]]`)}</span>
+                                <span className="truncate min-w-0 flex-1">{c.text}</span>
+                                <button onClick={() => keep(new Set([...ignored, c.key]))} title="Ignorar este caso" aria-label={`Ignorar o caso da página ${c.page}`} className="shrink-0 px-1 rounded hover:bg-slate-200 text-slate-500">✕</button>
+                            </li>
+                        ))}
+                    </ul>
+                    {g.cases.length > CASES_SHOWN && <button onClick={() => setOpen((now) => flip(now, g.why))} className={`${LINK_BTN} ml-6`}>{open.has(g.why) ? 'Mostrar menos' : `Ver todos (${g.cases.length})`}</button>}
+                </li>
+            ))}
+            {hidden > 0 && <li className="text-slate-500">{hidden} {hidden === 1 ? 'caso ignorado' : 'casos ignorados'}. <button onClick={() => keep(new Set([...ignored].filter((k) => !here.has(k))))} className={LINK_BTN}>Repor</button></li>}
+            <li><button onClick={() => onFix(chosen.map((g) => g.why), total)} disabled={disabled || !total} className="px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50">Corrigir {total} {total === 1 ? 'selecionado' : 'selecionados'}</button></li>
+        </>
+    );
+};
+
 /** O resultado de uma ferramenta desenhado pelo editor (o modelo só escreve a frase em cima): uma linha por item, com o sítio onde se resolve. */
-const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode; onGenerateAlt: () => void; onEditInfo: () => void; onEditCover: () => void; disabled: boolean }> = ({ card, render, onGenerateAlt, onEditInfo, onEditCover, disabled }) => (
+const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode; onGenerateAlt: () => void; onEditInfo: () => void; onEditCover: () => void; onFixStyles: (only: string[], total: number) => void; isbn: string; disabled: boolean }> = ({ card, render, onGenerateAlt, onEditInfo, onEditCover, onFixStyles, isbn, disabled }) => (
     <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2 text-xs">
         {card.kind === 'checklist' && card.items.map((it) => {
             // Cartões guardados antes dos botões (sem `acao`): Capa e Metadados ganham-nos; a Capa deixa o caminho da Home
@@ -70,6 +114,7 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
                 </span>
             </li>
         ))}
+        {card.kind === 'styles' && <StyleChoice groups={card.groups} isbn={isbn} render={render} onFix={onFixStyles} disabled={disabled} />}
         {card.kind === 'counts' && card.rows.map((r) => (
             <li key={r.label} className="flex gap-2">{r.n ? BAD : OK}<span><span className="font-semibold">{r.label}</span><span className="text-slate-600"> — {r.n ? `${r.n} ${r.n === 1 ? 'falha' : 'falhas'}` : 'sem falhas'}</span></span></li>
         ))}
@@ -120,7 +165,7 @@ async function openReport(text: string, isbn: string) {
     } catch { win?.close(); }
 }
 
-const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
+const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-all';
 
 export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (chapter: number, block?: number) => void; onGoToPdf: (page: PdfTarget) => void; onGoToPlace: (place: AppPlace) => void; onGenerateAlt: () => void; onEditCover: () => void; isbn: string; readOnly: boolean; onClearScope: () => void; onClose: () => void }> = ({ ai, chapterTitles, onGoTo, onGoToPdf, onGoToPlace, onGenerateAlt, onEditCover, isbn, readOnly, onClearScope, onClose }) => {
     const [text, setText] = useState('');
@@ -150,6 +195,10 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
         else void (s.direct ? ai.direct(s.prompt, s.direct) : ai.send(s.prompt));
     };
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
+    const changedOps = ai.proposal?.opResults.filter((o) => o.changed).length ?? 0;
+    // Só com operações (ex. distribuir notas) não há nada para ilustrar: mostram-se logo os resumos, com as contagens.
+    const hasExample = !!ai.proposal && (ai.proposal.styles.length > 0 || ai.proposal.edits.length > 0 || ai.proposal.reports.some((r) => r.samples.length > 0));
+    const counts = !ai.proposal ? '' : ([[total, 'bloco', 'blocos'], [ai.proposal.styles.length, 'estilo novo', 'estilos novos'], [hasExample ? changedOps : 0, 'operação', 'operações'], [ai.proposal.edits.length, 'estilo alterado', 'estilos alterados'], [ai.proposal.removals.length, 'estilo apagado', 'estilos apagados']] as const).filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(' + ');
     // Se o pedido não correu (erro, cancelado), o texto volta à caixa para não ter de se reescrever (sem pisar o que entretanto se escreveu).
     // O texto que chega aos bocados: sem as opções já completas ([[opcao:…]]) nem uma ligação [[…]] ainda a meio
     const streaming = takeChoices(ai.draft).text.replace(/\[\[[^\]]*\]?$/, '');
@@ -187,7 +236,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                     <p className="text-text-muted">O que posso ajudar?</p>
                 )}
                 {ai.lines.map((l, i) => (
-                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} onGenerateAlt={onGenerateAlt} onEditInfo={() => onGoToPlace('metadata')} onEditCover={onEditCover} disabled={readOnly || ai.busy} />}</>}</div>
+                    <div key={i} className={l.role === 'user' ? 'self-end max-w-[85%] rounded-xl bg-slate-700 text-white px-3 py-2' : 'self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap'}>{l.role === 'user' ? l.text : <>{inline(l.text, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}{l.card && <CardView card={l.card} render={(t) => inline(t, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)} onGenerateAlt={onGenerateAlt} onEditInfo={() => onGoToPlace('metadata')} onEditCover={onEditCover} onFixStyles={(only, n) => void ai.direct(`Corrige os estilos escolhidos (${n})`, 'fix_styles', only)} isbn={isbn} disabled={readOnly || ai.busy} />}</>}</div>
                 ))}
                 {ai.busy && streaming && <div className="self-start max-w-[90%] rounded-xl bg-slate-100 text-slate-800 px-3 py-2 whitespace-pre-wrap">{inline(streaming, onGoTo, chapterTitles, onGoToPdf, onGoToPlace)}</div>}
                 {ai.lastApplied && !ai.busy && (
@@ -229,19 +278,19 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
 
                 {ai.proposal && (
                     <div className="rounded-xl border border-border p-3 flex flex-col gap-2">
-                        <p className="font-bold text-slate-700">Proposta: {total} {total === 1 ? 'bloco' : 'blocos'}{ai.proposal.styles.length > 0 && ` + ${ai.proposal.styles.length} ${ai.proposal.styles.length === 1 ? 'estilo novo' : 'estilos novos'}`}{ai.proposal.opResults.some((o) => o.changed) && ` + ${ai.proposal.opResults.filter((o) => o.changed).length} ${ai.proposal.opResults.filter((o) => o.changed).length === 1 ? 'operação' : 'operações'}`}{ai.proposal.edits.length > 0 && ` + ${ai.proposal.edits.length} ${ai.proposal.edits.length === 1 ? 'estilo alterado' : 'estilos alterados'}`}{ai.proposal.removals.length > 0 && ` + ${ai.proposal.removals.length} ${ai.proposal.removals.length === 1 ? 'estilo apagado' : 'estilos apagados'}`}</p>
-                        <div className="flex gap-1 text-xs font-bold">
+                        <p className="font-bold text-slate-700">Proposta{counts && `: ${counts}`}</p>
+                        {hasExample && <div className="flex gap-1 text-xs font-bold">
                             {(['example', 'code'] as const).map((v) => (
                                 <button key={v} onClick={() => setProposalView(v)} className={`px-2.5 h-6 rounded-md ${proposalView === v ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{v === 'example' ? 'Exemplo' : 'Código'}</button>
                             ))}
-                        </div>
-                        {proposalView === 'example' && ai.previewCss && <ProposalPreview proposal={ai.proposal} css={ai.previewCss} />}
+                        </div>}
+                        {hasExample && proposalView === 'example' && ai.previewCss && <ProposalPreview proposal={ai.proposal} css={ai.previewCss} />}
                         {ai.proposal.styles.map((s) => (
                             <NewStyleRow key={s.cls} cls={s.cls} body={s.body} disabled={ai.busy} onRename={(name) => ai.renameStyle(s.cls, name)} />
                         ))}
-                        {proposalView === 'code' && <>
+                        {(!hasExample || proposalView === 'code') && <>
                         {ai.proposal.opResults.filter((o) => o.changed).map((o, i) => (
-                            <p key={i} className="text-xs text-slate-600"><span className="font-semibold">{o.label}</span>: {o.summary}</p>
+                            <p key={i} className="text-xs text-slate-600 whitespace-pre-line"><span className="font-semibold">{o.label}</span>: {o.summary}</p>
                         ))}
                         {ai.proposal.removals.map((cls) => (
                             <p key={cls} className="text-xs text-slate-600"><span className="font-semibold">Apagar estilo</span> <code>.{cls}</code> <span className="text-text-muted">(ninguém o usa)</span></p>
@@ -274,9 +323,9 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                 </div>
             )}
             <div className="p-3 border-t border-border flex gap-2">
-                <textarea ref={inputRef} value={text} onChange={(e) => { setText(e.target.value); setRecall(null); }} rows={1} placeholder={ai.scoped ? (ai.scoped.texts.length === 1 ? 'O que queres alterar neste bloco?' : 'O que queres alterar nestes blocos?') : 'O que queres alterar no livro?'}
+                <textarea aria-label="Mensagem para o Bruno" ref={inputRef} value={text} onChange={(e) => { setText(e.target.value); setRecall(null); }} rows={1} placeholder={ai.scoped ? (ai.scoped.texts.length === 1 ? 'O que queres alterar neste bloco?' : 'O que queres alterar nestes blocos?') : 'O que queres alterar no livro?'}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } else browse(e); }}
-                    className="flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
+                    className="placeholder:text-slate-500 flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
                 <button onClick={submit} disabled={ai.busy || !text.trim()} aria-label="Enviar" className="self-center shrink-0 h-[38px] w-11 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
             </div>
         </aside>

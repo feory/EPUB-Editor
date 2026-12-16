@@ -8,7 +8,10 @@ import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
 import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
+import { ConfirmModal, type Confirmation } from './work/modals/ConfirmModal';
 import { ConversionsModal } from './work/modals/ConversionsModal';
+import { ExportWarningModal } from './work/modals/ExportWarningModal';
+import { exportBlockers } from './work/utils/export-blockers';
 import { PagelistUpdateModal } from './work/modals/PagelistUpdateModal';
 import type { PageAnchor } from '../services/page-list/pdf-text';
 import { EpubMappingModal } from './EpubMappingModal';
@@ -32,7 +35,11 @@ import { CommentSidebar } from './work/components/CommentSidebar';
 import { BlockSidebar } from './work/components/BlockSidebar';
 import { TextSidebar } from './work/components/TextSidebar';
 import { ParagraphStylesSidebar } from './work/components/ParagraphStylesSidebar';
+import { pageNumbers } from '../services/page-list/marker';
+import { splitChapters } from '../utils/chapters';
 import { StylesRail } from './work/components/StylesRail';
+import { ToolsMenu, type ToolsMenuProps } from './work/components/ToolsMenu';
+import { ExportButton, ValidationMenu } from './work/components/RailMenus';
 import { useFormatPainter } from './work/hooks/useFormatPainter';
 import { PanelResizeHandle } from './work/components/PanelResizeHandle';
 import { AiSidebar, type PdfTarget } from './work/components/AiSidebar';
@@ -56,7 +63,7 @@ import { DiffSidebar } from './work/components/DiffSidebar';
 import { PrintPdfSidebar } from './work/components/PrintPdfSidebar';
 import { useDiffComparison } from './work/hooks/useDiffComparison';
 import { useWorkPanels } from './work/hooks/useWorkPanels';
-import { useWorkPageSidebars } from './work/hooks/useWorkPageSidebars';
+import { NARROW_PX, useWorkPageSidebars } from './work/hooks/useWorkPageSidebars';
 import { useChapterNavigator } from './work/hooks/useChapterNavigator';
 import { useGrammarAvailable } from './work/hooks/useGrammarAvailable';
 import { useNotification } from '../context/NotificationContext';
@@ -67,6 +74,7 @@ import { sanitizeImageFilename } from '../utils/format';
 import { getStoredFont, storeFont, getStoredFontSize, storeFontSize } from './work/utils/editorFonts';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { imageTag } from '../utils/book-image';
+import { useDialog } from '../hooks/useDialog';
 
 const HistoryModal = lazy(() => import('./work/modals/HistoryModal').then(m => ({ default: m.HistoryModal })));
 const CompareModal = lazy(() => import('./work/modals/CompareModal').then(m => ({ default: m.CompareModal })));
@@ -92,11 +100,11 @@ export function WorkPage() {
   const { setCustomCss, getCurrentCss } = useStyles();
   const editorRef = useRef<WorkEditorRef>(null);
   const [selectedBlock, setSelectedBlock] = useState<SelectedBlocks | null>(null); // para o assistente de IA ("só estes blocos")
-  const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, selection: null });
+  const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, table: null, selection: null });
   const work = useEbookWork(isbn, editorRef);
   const { user } = useAuth();
   const comments = useComments(isbn);
-  // "Ligação e Recuos do Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
+  // "Ligar Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
   const handleFormatIndex = async () => {
     const entry = isbn ? await printPdfs.get(isbn).catch(() => null) : null;
     work.handleFormatIndex(entry ? await entry.pdf.pages().catch(() => null) : null);
@@ -154,6 +162,8 @@ export function WorkPage() {
   const [aiOpen, setAiOpen] = useState(false); // janela de conversa flutuante: independente dos painéis laterais
   const [galleryTab, setGalleryTab] = useState<GalleryTab>('images');
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const openShortcuts = useCallback(() => setShowShortcuts(true), []);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [showStats, setShowStats] = useState(false);
   const [showCompressImages, setShowCompressImages] = useState(false);
   const [showStyleEditor, setShowStyleEditor] = useState(false);
@@ -161,6 +171,7 @@ export function WorkPage() {
   const [editorFont, setEditorFont] = useState<string>(getStoredFont);
   const [editorFontSize, setEditorFontSize] = useState<string>(getStoredFontSize);
   const [showConversions, setShowConversions] = useState(false);
+  const [exportWarning, setExportWarning] = useState<{ notes: number; links: number } | null>(null);
   const [showPagelistUpdate, setShowPagelistUpdate] = useState(false);
   const [pdfVersion, setPdfVersion] = useState(0);
   const [showToc, setShowToc] = useState(false);
@@ -171,6 +182,8 @@ export function WorkPage() {
   const [selectedGrammarIndex, setSelectedGrammarIndex] = useState<number | null>(null);
   const [freedDismissed, setFreedDismissed] = useState(false);
   useBodyScrollLock(grammarChoiceOpen || (work.presence.freed && !freedDismissed));
+  const freedDialogRef = useDialog(() => setFreedDismissed(true));
+  const grammarDialogRef = useDialog(() => setGrammarChoiceOpen(false));
 
   const sidebars = useWorkPageSidebars();
 
@@ -183,7 +196,26 @@ export function WorkPage() {
     },
   });
 
+  // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
+  const assistant = (inRail = false) => (
+    <AiLauncher inRail={inRail} onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt); }} />
+  );
+
+  const requestExport = () => {
+    const found = exportBlockers(work.getLatestHtmlContent());
+    if (found.notes || found.links) setExportWarning(found);
+    else void work.handleExportEpub();
+  };
+
   const panels = useWorkPanels({ sidebars, diff, versionDiff: work.versionDiff, fullHtml: work.fullHtmlContent });
+
+  // Em janela estreita a Estrutura está por cima do editor: escolhido o capítulo, sai da frente.
+  const { setActiveChapterIndex } = work;
+  const { setIsSidebarOpen } = sidebars;
+  const handleSelectChapter = useCallback((index: number) => {
+    setActiveChapterIndex(index);
+    if (window.innerWidth < NARROW_PX) setIsSidebarOpen(false);
+  }, [setActiveChapterIndex, setIsSidebarOpen]);
 
   const handleToggleSidebar = useCallback(() => {
     sidebars.setIsSidebarOpen(v => !v);
@@ -203,6 +235,8 @@ export function WorkPage() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isFocusMode) setIsFocusMode(false);
+      // Esc fecha o painel lateral, salvo com um menu ou diálogo aberto (esse fecha-se primeiro).
+      else if (e.key === 'Escape' && !e.defaultPrevented && panels.anyOpen && !document.querySelector('[role=dialog], [role=menu], nav [aria-expanded=true], .tox [aria-expanded=true]')) panels.closeAll();
       if (e.key === 'F' && e.shiftKey && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         handleToggleFocusMode();
@@ -210,7 +244,7 @@ export function WorkPage() {
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isFocusMode, handleToggleFocusMode]);
+  }, [isFocusMode, handleToggleFocusMode, panels]);
 
   // Auto-open validation sidebar when results arrive; close it when they clear
   // (e.g. another validator returns no errors) so the reserved space is released.
@@ -228,7 +262,7 @@ export function WorkPage() {
   // Caracteres, aberto pela barra de estilos) também serve sem seleção — gere a lista de estilos.
   // Aberto no separador Caixa (botão Caixa / barra da caixa) fica: a seleção serve para pôr o bloco numa caixa.
   const [blockTab, setBlockTab] = useState<{ tab: 'caixa'; n: number } | null>(null);
-  const blockPanelOpen = sidebars.activePanel === 'box' && blockTab?.tab !== 'caixa';
+  const blockPanelOpen = sidebars.activePanel === 'box' && !blockTab?.tab;
   useEffect(() => {
     if (blockPanelOpen && blockInfo.selection) openPanel('text');
   }, [blockPanelOpen, blockInfo, openPanel]);
@@ -253,7 +287,7 @@ export function WorkPage() {
   const processFile = useCallback((file: File) => {
     const format = detectFormat(file);
     if (!format) {
-      showNotification('error', 'Formato não suportado. Use PDF, DOCX, IDML/ZIP, EPUB ou HTML.');
+      showNotification('error', 'Formato não suportado. Usa PDF, DOCX, IDML/ZIP, EPUB ou HTML.');
       return;
     }
     if (format !== 'epub') { setPendingImportFile(file); return; }
@@ -295,6 +329,13 @@ export function WorkPage() {
     );
     refreshGallery();
   }, [isbn, refreshGallery]);
+
+  // Nº de página do livro inteiro e dos capítulos antes do aberto (janela "Marcador de página").
+  const getBookPages = () => {
+    const html = work.getLatestHtmlContent();
+    const before = work.activeChapterIndex > 0 ? splitChapters(html).slice(0, work.activeChapterIndex).join('') : '';
+    return { all: pageNumbers(html), previous: pageNumbers(before) };
+  };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -363,7 +404,7 @@ export function WorkPage() {
       metadata: () => setShowMetadata(true), // a janela da Home, aqui mesmo (sem sair do livro)
       pdfPanel: () => panels.open('printPdf'),
       preview: () => { void work.handlePreview(); },
-      export: () => { void work.handleExportEpub(); },
+      export: () => requestExport(),
       alt: () => openGallery('alt'),
       notes: work.handleValidate,
       links: work.handleValidateLinks,
@@ -402,7 +443,7 @@ export function WorkPage() {
     removeAnchorFromBook: work.handleRemoveCommentAnchor,
   });
 
-  // Ferramenta "Atualização Pagelist": PDF trocado com o painel PDF de Impressão eventualmente
+  // Ferramenta "Numeração de Páginas": PDF trocado com o painel PDF de Impressão eventualmente
   // aberto — o painel só relê o ficheiro no mount; bump de pdfVersion força-o a remontar.
   const handlePagelistUpdated = useCallback((anchors: PageAnchor[]) => {
     work.handleGeneratePageList(anchors);
@@ -469,11 +510,57 @@ export function WorkPage() {
   const presence = work.presence;
   const presenceBanner = work.readOnly
     ? (presence.freed
-      ? { tone: 'amber', text: 'Edição libertada — recarregue a página para começar a editar.' }
-      : { tone: 'amber', text: `Modo leitura — ${presence.holderEmail ?? 'outro utilizador'} está a editar este projeto.` })
+      ? { tone: 'amber', text: 'Edição libertada — recarrega a página para começar a editar.' }
+      : { tone: 'amber', text: presence.holderEmail && presence.holderEmail === user?.email
+        ? 'Modo leitura — este projeto está aberto noutro separador ou computador com a tua conta. Fecha-o lá e recarrega esta página.'
+        : `Modo leitura — ${presence.holderEmail ?? 'outro utilizador'} está a editar este projeto.` })
     : (presence.others.length > 0
       ? { tone: 'slate', text: `${presence.others.join(', ')} também está a ver este projeto.` }
       : null);
+
+  const handleCleanIndex = () => {
+    const isIndex = /[íi]ndice/i.test(work.chapters[work.activeChapterIndex]?.title ?? '');
+    const plan = editorRef.current?.planIndexCleanup(isIndex);
+    if (plan === 'no-scope') showNotification('info', 'Abre o capítulo do Índice Remissivo ou seleciona o texto a limpar.', 6000);
+    else if (!plan) showNotification('info', 'Não há números de página para limpar.');
+    else setConfirmation({
+      title: 'Limpar o Índice Remissivo?',
+      message: `Os números de página saem de ${plan.changed} ${plan.changed === 1 ? 'parágrafo' : 'parágrafos'}. Podes anular no editor.`,
+      confirmLabel: 'Limpar',
+      onConfirm: plan.apply,
+    });
+  };
+
+  // Recuperar substitui o texto: se já houve edições desde que o livro abriu, pergunta primeiro.
+  const handleRestoreDraft = () => {
+    if (!work.unsaved && !work.lastSaved) { work.restoreDraft(); return; }
+    setConfirmation({
+      title: 'Substituir o texto atual?',
+      message: 'O rascunho é anterior ao que escreveste desde que abriste o livro. O que já gravaste continua no Histórico; o que ainda não gravaste perde-se.',
+      confirmLabel: 'Recuperar',
+      onConfirm: work.restoreDraft,
+    });
+  };
+
+  const toolsMenuProps: ToolsMenuProps = {
+    onOpenComments: () => panels.toggle('comments'),
+    unresolvedComments: comments.unresolvedCount,
+    isLoading: work.isLoading,
+    onFetchHistory: work.fetchHistory,
+    onFileSelect: handleFileUpload,
+    onOpenCompare: openCompare,
+    onShowStats: () => setShowStats(true),
+    onShowStyleEditor: () => setShowStyleEditor(true),
+    onShowFonts: () => setShowFonts(true),
+    onCleanIndex: handleCleanIndex,
+    onConversions: () => setShowConversions(true),
+    onCompressImages: () => setShowCompressImages(true),
+    onUpdatePageList: () => setShowPagelistUpdate(true),
+    onLinkIndiceEntries: () => setShowIndiceLinks(true),
+    onFormatIndex: handleFormatIndex,
+    onEditToc: () => setShowToc(true),
+    readOnly: work.readOnly,
+  };
 
   return (
     <div className="flex flex-col min-h-screen bg-bg-color">
@@ -490,8 +577,8 @@ export function WorkPage() {
       )}
       {work.draft && !work.readOnly && (
         <div className="w-full px-6 py-2 text-sm font-semibold text-center bg-amber-100 text-amber-800 border-b border-amber-200">
-          Há alterações não gravadas de {new Date(work.draft.ts).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}.{' '}
-          <button className="underline mx-2" onClick={work.restoreDraft}>Recuperar</button>
+          Há um rascunho por recuperar, de {new Date(work.draft.ts).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' })}.{' '}
+          <button className="underline mx-2" onClick={handleRestoreDraft}>Recuperar</button>
           <button className="underline mr-2" onClick={() => panels.compareWithDraft(work.draft!)}>Ver alterações</button>
           <button className="underline" onClick={() => {
             if (work.versionDiff.labels?.draft) work.versionDiff.close(); // o diff do rascunho deixa de ter objeto
@@ -501,40 +588,12 @@ export function WorkPage() {
       )}
       {!isFocusMode && (
         <WorkToolbar
-          isLoading={work.isLoading}
-          htmlContent={work.htmlContent}
-          lastSaved={work.lastSaved}
-          onSave={work.saveContent}
-          onFetchHistory={work.fetchHistory}
-          onValidate={work.handleValidate}
-          onValidateEpub={work.handleValidateEpub}
-          onValidateAccessibility={work.handleValidateAccessibility}
-          onValidateLinks={work.handleValidateLinks}
-          onPreview={work.handlePreview}
-          onExport={work.handleExportEpub}
-          onFileSelect={handleFileUpload}
-          onToggleGrammar={handleGrammarValidation}
-          grammarAvailable={grammarAvailable}
-          onToggleImageGallery={() => {
-            setGalleryTab('images');
-            panels.toggle('imageGallery');
-          }}
-          onToggleComments={() => panels.toggle('comments')}
-          unresolvedCommentsCount={comments.unresolvedCount}
-          onOpenCompare={openCompare}
-          onShowShortcuts={() => setShowShortcuts(true)}
-          onShowStats={() => setShowStats(true)}
-          onShowStyleEditor={() => setShowStyleEditor(true)}
-          onShowFonts={() => setShowFonts(true)}
-          onCleanIndex={() => editorRef.current?.cleanIndexSelection()}
-          onConversions={() => setShowConversions(true)}
-          onCompressImages={() => setShowCompressImages(true)}
-          onUpdatePageList={() => setShowPagelistUpdate(true)}
-          onLinkIndiceEntries={() => setShowIndiceLinks(true)}
-          onFormatIndex={handleFormatIndex}
-          onEditToc={() => setShowToc(true)}
+          title={work.title}
+          onShowShortcuts={openShortcuts}
           editorRightInset={panels.reserveSpace ? panels.rightPad : undefined}
-          readOnly={work.readOnly}
+          // Margem do <main> (px-12 ou px-6 centrado) + metade da Estrutura (330px).
+          structureCenter={!sidebars.isSidebarOpen ? undefined
+            : anySidebarOpen || panels.reserveSpace ? 'calc(3rem + 165px)' : 'calc(max(0px, (100vw - 1800px) / 2) + 1.5rem + 165px)'}
         />
       )}
       </div>
@@ -551,6 +610,7 @@ export function WorkPage() {
       )}
 
       <main
+        aria-label="Editor do livro"
         className={`flex-1 w-full ${isFocusMode
           ? 'py-16 max-w-[1400px] mx-auto px-8'
           : (anySidebarOpen || panels.reserveSpace)
@@ -573,7 +633,7 @@ export function WorkPage() {
               isFocusMode={isFocusMode}
               isSidebarOpen={sidebars.isSidebarOpen}
               onToggleSidebar={handleToggleSidebar}
-              onSelectChapter={work.setActiveChapterIndex}
+              onSelectChapter={handleSelectChapter}
               actions={work.chapterActions}
               readOnly={work.readOnly}
             />
@@ -617,10 +677,11 @@ export function WorkPage() {
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
                 onDrop={handleDrop}
+                getBookPages={getBookPages}
                 onGrammarCheck={handleGrammarCheck}
                 onGrammarClick={(index) => setSelectedGrammarIndex(index)}
                 onSave={work.saveContent}
-                onExport={work.handleExportEpub}
+                onExport={requestExport}
                 grammarCache={work.grammarCache}
                 onImageUploaded={refreshGallery}
                 readOnly={work.readOnly}
@@ -628,12 +689,33 @@ export function WorkPage() {
                 editorFontSize={editorFontSize}
               />
             </div>
-            {!isFocusMode && <StylesRail active={sidebars.activePanel} onToggle={(panel) => {
+            {!isFocusMode && <StylesRail active={sidebars.activePanel} readOnly={work.readOnly} onToggle={(panel) => {
               if (panel === 'box') setBlockTab((t) => ({ tab: 'caixa', n: (t?.n ?? 0) + 1 })); // abre no separador Caixa (fora de uma caixa mostra o bloco)
+              if (panel === 'imageGallery') setGalleryTab('images');
               panels.toggle(panel);
             }} painter={{
               on: !!formatPainter.painter, canLoad: formatPainter.canLoad, onToggle: formatPainter.toggle,
               label: formatPainter.label,
+            }} preview={{
+              disabled: work.isLoading || !work.htmlContent, onPreview: work.handlePreview,
+            }} assistant={assistant(true)} tools={<>
+              <ToolsMenu {...toolsMenuProps} />
+              <ValidationMenu
+                onValidate={work.handleValidate}
+                onValidateEpub={work.handleValidateEpub}
+                onValidateAccessibility={work.handleValidateAccessibility}
+                onValidateLinks={work.handleValidateLinks}
+                onToggleGrammar={handleGrammarValidation}
+                grammarAvailable={grammarAvailable}
+                readOnly={work.readOnly}
+              />
+              <ExportButton
+                onExport={requestExport}
+                isLoading={work.isLoading}
+                htmlContent={work.htmlContent}
+              />
+            </>} save={{
+              disabled: work.isLoading || !work.htmlContent || work.readOnly, lastSaved: work.lastSaved, unsaved: work.unsaved, onSave: work.saveContent,
             }} />}
           </div>
         )}
@@ -687,6 +769,18 @@ export function WorkPage() {
         />
       )}
 
+      {sidebars.showTableSidebar && (
+        <BlockSidebar
+          tableOnly
+          info={blockInfo}
+          css={getCurrentCss()}
+          onEdit={(edit) => editorRef.current?.editBlock(edit)}
+          styles={styles}
+          onClose={panels.close}
+          {...panels.frame}
+        />
+      )}
+
       {sidebars.showParagraphSidebar && (
         <ParagraphStylesSidebar
           info={blockInfo}
@@ -703,10 +797,8 @@ export function WorkPage() {
       {aiOpen && (
         <AiSidebar ai={ai} chapterTitles={work.chapters.map((c) => c.title)} onGoTo={handleGoToAiLocation} onGoToPdf={handleGoToAiPdfPage} onGoToPlace={handleGoToAiPlace} onGenerateAlt={handleGenerateAltFromAi} onEditCover={() => { if (work.ebook) void cover.open(work.ebook); }} isbn={isbn ?? ''} readOnly={work.readOnly} onClearScope={() => editorRef.current?.clearAiSelection()} onClose={() => setAiOpen(false)} />
       )}
-      {!aiOpen && (
-        // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
-        <AiLauncher onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt); }} />
-      )}
+      {/* No modo foco não há barra lateral: o botão volta a flutuar. */}
+      {!aiOpen && isFocusMode && assistant()}
 
       {sidebars.showTextSidebar && (
         <TextSidebar
@@ -868,11 +960,21 @@ export function WorkPage() {
         </Suspense></ErrorBoundary>
       )}
 
+      {exportWarning && (
+        <ExportWarningModal
+          {...exportWarning}
+          onClose={() => setExportWarning(null)}
+          onReview={() => { if (exportWarning.notes) work.handleValidate(); else void work.handleValidateLinks(); setExportWarning(null); }}
+          onExport={() => { setExportWarning(null); void work.handleExportEpub(); }}
+        />
+      )}
+
       {showConversions && (
         <ConversionsModal
           onApply={(options) => editorRef.current?.applyConversions(options)}
           onApplyDropCaps={work.handleApplyDropCaps}
           onClose={() => setShowConversions(false)}
+          chapter={work.activeChapterIndex === -1 ? null : work.chapters[work.activeChapterIndex]?.title ?? ''}
         />
       )}
 
@@ -918,6 +1020,7 @@ export function WorkPage() {
         />
       )}
 
+      {confirmation && <ConfirmModal {...confirmation} onClose={() => setConfirmation(null)} />}
       {pendingImportFile && (
         <ImportOptionsModal
           file={pendingImportFile}
@@ -931,7 +1034,7 @@ export function WorkPage() {
       {grammarChoiceOpen && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setGrammarChoiceOpen(false)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
+          <div ref={grammarDialogRef} className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
             <h3 className="text-lg font-bold text-slate-700">Revisão Gramatical</h3>
             <p className="text-sm text-text-muted">Existe uma revisão anterior. O que pretende fazer?</p>
             <div className="flex gap-3">
@@ -955,7 +1058,7 @@ export function WorkPage() {
       {work.presence.freed && !freedDismissed && (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setFreedDismissed(true)} />
-          <div className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
+          <div ref={freedDialogRef} className="relative bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 space-y-4">
             <h3 className="text-lg font-bold text-slate-700">Edição libertada</h3>
             <p className="text-sm text-text-muted">O outro utilizador saiu do projeto. Quer atualizar a página para passar a editar? As alterações dele serão carregadas.</p>
             <div className="flex gap-3">

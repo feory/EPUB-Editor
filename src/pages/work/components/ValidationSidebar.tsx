@@ -34,7 +34,7 @@ const ValidationSidebarComponent: React.FC<ValidationSidebarProps> = ({
     <aside style={{ width }} className="fixed right-4 top-[calc(var(--wp-header-h,57px)_+_32px)] bottom-8 bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.05)] border border-border rounded-2xl overflow-hidden flex flex-col z-40 animate-in slide-in-from-right duration-300">
       <PanelResizeHandle width={width} onResize={onResize} />
       {/* Header */}
-      <div className="p-5 border-b border-border flex items-center justify-between bg-white">
+      <div className="px-5 h-[47px] shrink-0 border-b border-border flex items-center justify-between bg-white">
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
             hasIssues ? 'bg-rose-50 text-rose-500' : 'bg-emerald-50 text-emerald-500'
@@ -43,14 +43,14 @@ const ValidationSidebarComponent: React.FC<ValidationSidebarProps> = ({
           </div>
           <div>
             <h3 className="font-black text-slate-900 leading-tight">Validação</h3>
-            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
               {totalIssues === 0 ? 'Tudo em ordem' : `${totalIssues} ${totalIssues === 1 ? 'Problema' : 'Problemas'}`}
             </p>
           </div>
         </div>
-        <button
+        <button aria-label="Fechar" title="Fechar"
           onClick={onClose}
-          className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all"
+          className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all"
         >
           <X size={20} />
         </button>

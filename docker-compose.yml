@@ -23,10 +23,12 @@ services:
       - LANGUAGETOOL_URL=http://languagetool:8010
       - ALLOWED_ORIGIN=http://localhost:8049
       - NODE_ENV=production
+      - EPUB_DB=/app/db/ebooks.db
     shm_size: '2gb'
     volumes:
       - ./data:/app/data
-      - ./ebooks.db:/app/ebooks.db
+      # A pasta toda, não só o ficheiro: o SQLite (WAL) escreve também em ebooks.db-wal, que tem de sobreviver ao contentor.
+      - ./db:/app/db
     depends_on:
       - languagetool
     healthcheck:

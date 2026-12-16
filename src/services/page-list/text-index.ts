@@ -49,5 +49,11 @@ export class TextIndex {
         return -1;
     }
 
+    /** Se `q` aparece exatamente uma vez (curtas: indexOf nativo). */
+    once(q: string): boolean {
+        const first = this.indexOf(q);
+        return first >= 0 && this.text.indexOf(q, first + 1) < 0;
+    }
+
     includes(q: string): boolean { return this.indexOf(q) >= 0; }
 }

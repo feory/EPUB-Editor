@@ -1,6 +1,7 @@
 // Atributos de um bloco de texto (p, h1-h6, li…): vêm do style inline do bloco ("Este bloco")
 // ou da regra CSS do livro ("Estilo"). '' / null = sem valor próprio (herda).
 import { readRule } from '../../../utils/css-rule';
+import { hexColor } from './appearance';
 
 export type TextAlign = '' | 'left' | 'center' | 'right' | 'justify';
 
@@ -50,7 +51,7 @@ export function textPropsFrom(get: (cssName: string) => string): TextProps {
     const out: Record<string, string | Len | null> = {};
     for (const k of KEYS) {
         const v = get(FIELDS[k]).replace(/\s*!important\s*$/i, '').trim();
-        out[k] = LEN_KEYS.has(k) ? parseLen(v) : v;
+        out[k] = LEN_KEYS.has(k) ? parseLen(v) : k === 'color' || k === 'background' ? hexColor(v) : v;
     }
     return out as unknown as TextProps;
 }

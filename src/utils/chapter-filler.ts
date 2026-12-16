@@ -22,7 +22,7 @@ export const isStructureBlock = (el: Element): boolean => /\bchapter-(break|anch
 
 /** Bloco sem conteúdo: estrutura, `hr` ou vazio (a div do marcador de página, o <p> só com ele, um <p></p>). Salta-se ao procurar o bloco anterior. */
 export const isFillerBlock = (el: Element): boolean =>
-    isStructureBlock(el) || el.tagName === 'HR' || (!(el.textContent || '').trim() && !el.querySelector('img,table,svg'));
+    isStructureBlock(el) || el.tagName === 'HR' || (!(el.textContent || '').trim() && !el.matches('img,table,svg') && !el.querySelector('img,table,svg'));
 
 /** O marcador de capítulo deste bloco (o primeiro irmão anterior que não é enchimento), ou null. `anchor` pode ter enchimento pelo meio. */
 export function markerBefore(anchor: Element): Element | null {
@@ -39,5 +39,5 @@ export function createPageHolder(doc: Document, pagebreak: Element): HTMLDivElem
     return holder;
 }
 
-/** O enchimento em texto, logo a seguir ao marcador: a div do marcador de página, o <p> só com ele, âncora, `hr` e parágrafos vazios. */
-export const LEADING_FILLER_RE = /^(?:\s*(?:<div>\s*<span class="pagebreak"[^>]*><\/span>(?:&nbsp;|\u00a0|\s)*<\/div>|<p\b[^>]*>\s*(?:<span class="pagebreak"[^>]*><\/span>|<br\s*\/?>)?\s*<\/p>|<hr\b[^>]*>))*/i;
+/** O enchimento em texto, logo a seguir ao marcador: hr e <div>/<p> vazios (espaços, &nbsp;, <br>) ou só com o marcador de página — inclui a âncora. */
+export const LEADING_FILLER_RE = /^(?:\s*(?:<(div|p)\b[^>]*>(?:\s|&nbsp;|\u00a0|<br\b[^>]*>|<span class="pagebreak"[^>]*><\/span>)*<\/\1>|<hr\b[^>]*>))*/i;

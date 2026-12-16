@@ -168,7 +168,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                     <FileText size={16} className="text-primary shrink-0" />
                     <h3 className="font-black text-slate-900 text-sm leading-tight">PDF de Impressão</h3>
                 </div>
-                <button onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all shrink-0">
+                <button aria-label="Fechar" title="Fechar" onClick={onClose} className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all shrink-0">
                     <X size={18} />
                 </button>
             </div>
@@ -179,7 +179,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                 items-center/m-auto (eixo cruzado) continuam a centrar horizontalmente quando cabe. */}
             <div className="flex-1 overflow-auto bg-slate-50/40 flex flex-col items-center justify-start p-3 pb-0">
                 {status === 'loading' && (
-                    <div className="flex flex-col items-center gap-3 text-slate-400">
+                    <div className="flex flex-col items-center gap-3 text-slate-500">
                         <Loader2 size={24} className="animate-spin" />
                         <p className="text-sm font-semibold">A carregar PDF...</p>
                     </div>
@@ -188,10 +188,10 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                     <p className="text-sm text-rose-500">Erro ao carregar o PDF.</p>
                 )}
                 {status === 'missing' && (
-                    <div className="m-auto flex flex-col items-center gap-3 text-slate-400 text-center px-6">
+                    <div className="m-auto flex flex-col items-center gap-3 text-slate-500 text-center px-6">
                         <FileText size={28} />
                         <p className="text-sm font-semibold text-slate-600">Sem PDF guardado</p>
-                        <p className="text-xs">Carregue o PDF de impressão deste livro para o ver aqui.</p>
+                        <p className="text-xs">Carrega o PDF de impressão deste livro para o ver aqui.</p>
                         <button
                             onClick={() => fileInputRef.current?.click()}
                             disabled={uploading}
@@ -234,11 +234,11 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                     <div className="sticky bottom-0 left-1/2 -translate-x-1/2 pt-6 pb-3 flex items-center gap-3 bg-gradient-to-t from-white via-white/95 to-transparent opacity-0 hover:opacity-100 transition-opacity duration-300">
                         {pageCount > 1 && (
                             <>
-                                <button onClick={() => step(Math.max(1, page - 1))} disabled={page <= 1} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
+                                <button aria-label="Página anterior" title="Página anterior" onClick={() => step(Math.max(1, page - 1))} disabled={page <= 1} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
                                     <ChevronLeft size={16} />
                                 </button>
                                 <span className="flex items-center gap-1 text-xs font-semibold text-slate-600 tabular-nums">
-                                    <input
+                                    <input aria-label="Ir para a página"
                                         key={page}
                                         type="number"
                                         min={1}
@@ -252,17 +252,17 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
                                     />
                                     / {pageCount}
                                 </span>
-                                <button onClick={() => step(Math.min(pageCount, page + 1))} disabled={page >= pageCount} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
+                                <button aria-label="Página seguinte" title="Página seguinte" onClick={() => step(Math.min(pageCount, page + 1))} disabled={page >= pageCount} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
                                     <ChevronRight size={16} />
                                 </button>
                                 <span className="w-px h-4 bg-slate-200 mx-1" />
                             </>
                         )}
-                        <button onClick={zoomOut} disabled={scale <= MIN_SCALE} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
+                        <button aria-label="Reduzir" title="Reduzir" onClick={zoomOut} disabled={scale <= MIN_SCALE} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
                             <ZoomOut size={16} />
                         </button>
                         <span className="text-xs font-semibold text-slate-600 tabular-nums w-10 text-center">{Math.round(scale / 1.4 * 100)}%</span>
-                        <button onClick={zoomIn} disabled={scale >= MAX_SCALE} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
+                        <button aria-label="Ampliar" title="Ampliar" onClick={zoomIn} disabled={scale >= MAX_SCALE} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 disabled:opacity-30 transition-colors">
                             <ZoomIn size={16} />
                         </button>
                     </div>

@@ -18,7 +18,7 @@ const NO_FILTERS = { vision: false, price: 'all' as 'all' | 'free' | 'paid', com
 /** Cartão que recolhe pelo título; `<details>` nativo (teclado e leitor de ecrã de origem). */
 function Card({ title, bodyClass, children }: { title: string; bodyClass: string; children: ReactNode }) {
     return (
-        <details className="groupbg-card-bg border border-border rounded-2xl overflow-hidden">
+        <details className="group bg-surface border border-border rounded-2xl overflow-hidden">
             <summary className="px-6 py-4 flex items-center justify-between gap-3 cursor-pointer list-none select-none hover:bg-slate-50 group-open:border-b group-open:border-border [&::-webkit-details-marker]:hidden">
                 <h2 className="text-base font-semibold text-slate-700">{title}</h2>
                 <ChevronDown size={18} aria-hidden className="shrink-0 text-text-muted transition-transform group-open:rotate-180" />
@@ -87,8 +87,8 @@ export function AiTab() {
                     </p>
                 ) : null}
                 <div className="flex flex-col gap-2">
-                    <label className="text-sm font-medium text-text-main">{settings?.keyConfigured ? 'Substituir por outra chave' : 'Chave'}</label>
-                    <PasswordInput value={newKey} onChange={setNewKey} placeholder="sk-or-v1-…" />
+                    <label htmlFor="ia-settings-keyconfigured-substituir-por-outra-chave-chave" className="text-sm font-medium text-text-main">{settings?.keyConfigured ? 'Substituir por outra chave' : 'Chave'}</label>
+                    <PasswordInput id="ia-settings-keyconfigured-substituir-por-outra-chave-chave" value={newKey} onChange={setNewKey} placeholder="sk-or-v1-…" />
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <button onClick={() => { save.mutate({ apiKey: newKey.trim() }, { onSuccess: () => setNewKey('') }); }} disabled={!newKey.trim() || save.isPending}
@@ -117,7 +117,7 @@ export function AiTab() {
                 <p className="text-sm">Em uso: {settings?.model ? <><b>{currentModel?.name ?? settings.model}</b> <span className="font-mono text-xs text-text-muted">{settings.model}</span></> : <span className="text-amber-700 font-semibold">nenhum</span>}</p>
                 <div className="relative">
                     <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-                    <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pesquisar modelo (nome ou id)"
+                    <input aria-label="Pesquisar modelo" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pesquisar modelo (nome ou id)"
                         className="w-full pl-8 pr-3 h-9 rounded-lg border border-border bg-slate-50 focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none text-sm" />
                 </div>
                 <div className="flex flex-wrap items-center gap-3">

@@ -60,3 +60,30 @@ test('linhas que faltam numa página onde o livro tem uma imagem são texto de f
     expect(a.figureText.map((f) => f.text)).toEqual(['texto interno do diagrama da pagina']);
     expect(a.missing.map((m) => m.text)).toEqual(['Figura 3.1 Uma legenda de verdade aqui']);
 });
+
+test('parágrafos noutra ordem são assinalados; uma linha sozinha fora do sítio não', () => {
+    const pdf = [page([L(1), L(2), L(3), L(4), L(5), L(6)])];
+    expect(auditText(pdf, book(L(1), L(4), L(5), L(2), L(3), L(6))).moved.map((m) => m.lines)).toEqual([2]);
+    expect(auditText(pdf, book(L(1), L(3), L(2), L(4), L(5), L(6))).moved).toEqual([]);
+});
+
+test('células de uma página em colunas que o livro não tem; entradas de índice remissivo não contam', () => {
+    const cols = (cells: string[][]): Page => ({ vpH: 800, items: cells.flatMap(([a, b], r) => [
+        { str: a, transform: [11, 0, 0, 11, 60, 700 - r * 14], width: 100 },
+        { str: b, transform: [11, 0, 0, 11, 330, 700 - r * 14], width: 100 },
+    ]) });
+    const table = cols([['alfa', '10'], ['beta', '20'], ['gama', '30'], ['delta', '4521']]);
+    const td = (...c: string[]) => `<table><tr>${c.map((x) => `<td>${x}</td>`).join('')}</tr></table>`;
+    const html = book(L(1), L(2), L(3)) + td('alfa', '10', 'beta', '20', 'gama', '30', 'delta');
+    expect(auditText([page([L(1), L(2), L(3)]), table], html).missingCells).toEqual([{ page: 2, text: '4521' }]);
+    const index = cols([['Calhoun, 12', 'Keswin, 34'], ['Bartels, 5', 'Alice, 6'], ['Zeta, 7', 'Eta, 8'], ['Iota, 9', 'Kapa, 10']]);
+    expect(auditText([page([L(1), L(2), L(3)]), index], book(L(1), L(2), L(3))).missingCells).toEqual([]);
+});
+
+test('linha que o PDF fez colando células vizinhas de uma tabela não falta; fora de uma tabela falta', () => {
+    const pdf = [page([L(1), L(2), L(3), 'enquadramento regulamentar poucofinanciamento orientado para'])];
+    const base = book(L(1), L(2), L(3));
+    const cells = ['Enquadramento regulamentar pouco claro', 'Financiamento orientado para atos'];
+    expect(auditText(pdf, `${base}<table><tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr></table>`).missing).toEqual([]);
+    expect(auditText(pdf, base + book(...cells)).missing.length).toBe(1);
+});

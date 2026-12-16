@@ -1,9 +1,8 @@
 // As ferramentas do assistente da Importação InDesign: o fluxo do skill .claude/skills/epub-indesign (analyze → convert →
 // validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
 // o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
-import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, type Problem, type Warning } from '../../services/indesign/commands';
-import { listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
-import { openBook } from '../../services/indesign/book';
+import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, removeBrokenLinks, toAppNotes, type Problem, type Warning } from '../../services/indesign/commands';
+import { languageOf, listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
 import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
 import baseStyles from '../../services/indesign/estilos-base.json';
@@ -27,8 +26,9 @@ export interface IndesignSession {
     images?: BookImage[];
     /** Textos alternativos aprovados pelo utilizador (entram na conversão seguinte). */
     alts: Alts;
-    /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar). */
-    result?: { kind: 'clean' | 'adapt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
+    /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar),
+     *  "fix"/"alt" = o anexo só com os erros corrigidos / o texto alternativo (para descarregar). */
+    result?: { kind: 'clean' | 'adapt' | 'fix' | 'alt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
     /** As opções da optimização que o utilizador aprovou no painel (chave de `cleanKey`): só estas correm. */
     cleanApproved?: string;
 }
@@ -158,9 +158,23 @@ const clean: Tool = {
     },
 };
 
+const fix: Tool = {
+    name: 'fix_indesign',
+    async run(_input, { session }) {
+        if (!session) return fail(NO_FILE);
+        // corrige o anexo (para uma optimização/adaptação posterior não trazer o erro de volta) e o último resultado
+        const source = await removeBrokenLinks(session.bytes);
+        const current = session.result ? await removeBrokenLinks(session.result.bytes) : source;
+        if (!current.removed.length) return ok({ resultado: 'nada a corrigir automaticamente: não há ligações partidas' });
+        session.bytes = source.bytes;
+        session.result = { kind: 'fix', problems: [], warnings: [], ...session.result, bytes: current.bytes };
+        return ok({ ligacoesRemovidas: current.removed, nota: 'só saiu a ligação (href); o texto e as imagens ficam. Valida de novo.' });
+    },
+};
+
 /** O resultado de uma validação do servidor, como o modelo o lê; "ignorada" (ferramenta ausente) conta como não corrida. */
 function digest(r: ValidationResult) {
-    if (/ignorada/i.test(r.summary ?? '')) return { ok: false, naoCorreu: r.warnings.map((w) => w.message).join('; ') || r.summary };
+    if (/ignorada/i.test(r.summary ?? '')) return { ok: false, naoCorreu: [...r.errors, ...r.warnings].map((w) => w.message).join('; ') || r.summary };
     const line = (i: ValidationResult['errors'][number]) => [i.rule, i.message].filter(Boolean).join(': ').slice(0, 300);
     return { ok: r.valid, erros: r.errors.length, avisos: r.warnings.length, exemplos: [...r.errors, ...r.warnings].slice(0, 15).map(line) };
 }
@@ -176,12 +190,12 @@ const validate: Tool = {
         const target = input.of === 'original' || !session.result ? null : session.result;
         const kinds = type === 'all' ? INDESIGN_VALIDATIONS : [type as typeof INDESIGN_VALIDATIONS[number]];
         const file = new File([(target?.bytes ?? session.bytes) as Uint8Array<ArrayBuffer>], session.file.name, { type: 'application/epub+zip' });
-        const out: Record<string, unknown> = { validado: target ? (target.kind === 'clean' ? 'optimizado' : 'adaptado ao editor') : 'original' };
+        const out: Record<string, unknown> = { validado: target ? ({ clean: 'optimizado', adapt: 'adaptado ao editor', fix: 'corrigido', alt: 'com texto alternativo' }[target.kind]) : 'original' };
         for (const kind of kinds) {
             signal?.throwIfAborted();
             try {
                 if (kind === 'notes') {
-                    const { issues, totalRefs, totalNotes } = validateFootnotes((await extractEpub(file)).html);
+                    const { issues, totalRefs, totalNotes } = validateFootnotes((await extractEpub(new File([await toAppNotes(target?.bytes ?? session.bytes) as Uint8Array<ArrayBuffer>], file.name))).html);
                     out.notes = { ok: !issues.length, notas: totalNotes, chamadas: totalRefs, problemas: issues.slice(0, 15).map((i) => `${i.message}${i.context ? ` «${i.context}»` : ''}`) };
                 } else out[kind] = digest(await (kind === 'epub' ? api.validateEpub : api.validateAccessibility)(file, signal));
             } catch (e) {
@@ -201,7 +215,7 @@ const describe: Tool = {
         if (!session) return fail(NO_FILE);
         const pending = withoutAlt(await imagesOf(session));
         if (!pending.length) return ok({ resultado: 'todas as imagens já têm texto alternativo' });
-        const language = (await openBook(session.bytes)).opf.match(/<dc:language[^>]*>([^<]+)</)?.[1].trim() || 'pt';
+        const language = await languageOf(session.bytes);
         const suggestions = new Map<string, AltSuggestion>();
         for (let i = 0; i < pending.length; i += BATCH) {
             signal?.throwIfAborted();
@@ -228,4 +242,4 @@ const describe: Tool = {
 // A mesma do editor: não lê o contexto do livro, só a pergunta.
 const docs: Tool = { name: searchDocsTool.name, run: async (input) => searchDocsTool.run(input, undefined as never) };
 
-export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, describe, docs];
+export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, fix, describe, docs];

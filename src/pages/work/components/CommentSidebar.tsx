@@ -42,14 +42,14 @@ function CommentMessage({ comment, currentUserId, currentUserRole, onDelete }: {
             <div>
                 <div className="flex items-baseline gap-2">
                     <span className="text-xs font-bold text-slate-700">{labelOf(comment.user_name, comment.user_email, '—')}</span>
-                    <span className="text-[10px] text-slate-400">{formatTimestamp(comment.created_at)}</span>
+                    <span className="text-[11px] text-slate-500">{formatTimestamp(comment.created_at)}</span>
                 </div>
                 <p className="text-sm text-slate-700 whitespace-pre-wrap leading-relaxed">{comment.text}</p>
             </div>
             {canDelete && (
                 <button
                     onClick={(e) => { e.stopPropagation(); onDelete(comment.id); }}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-300 hover:text-rose-500 transition-all shrink-0"
+                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-slate-500 hover:text-rose-500 transition-all shrink-0"
                     title="Apagar"
                 >
                     <Trash2 size={13} />
@@ -70,21 +70,21 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
     return (
         <aside style={{ width }} className="fixed right-4 top-[calc(var(--wp-header-h,57px)_+_32px)] bottom-8 bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.05)] border border-border rounded-2xl overflow-hidden flex flex-col z-40 animate-in slide-in-from-right duration-300">
             <PanelResizeHandle width={width} onResize={onResize} />
-            <div className="p-5 border-b border-border flex items-center justify-between bg-white">
+            <div className="px-5 h-[47px] shrink-0 border-b border-border flex items-center justify-between bg-white">
                 <div>
                     <h3 className="font-black text-slate-900 leading-tight">Comentários</h3>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest">
                         {unresolvedCount} por resolver
                     </p>
                 </div>
-                <button onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-rose-500 transition-all">
+                <button aria-label="Fechar" title="Fechar" onClick={onClose} className="p-2 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-700 transition-all">
                     <X size={20} />
                 </button>
             </div>
 
             {draftAnchorId && (
                 <div className="p-4 border-b border-border bg-slate-50/50">
-                    <textarea
+                    <textarea aria-label="Comentário"
                         autoFocus
                         value={draftText}
                         onChange={(e) => setDraftText(e.target.value)}
@@ -127,7 +127,7 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
                                             onClick={() => onGoTo(thread.anchorId)}
                                         >
                                             {orphan && (
-                                                <span className="inline-block mb-2 px-2 py-0.5 rounded text-[10px] font-black bg-rose-50 text-rose-600 uppercase tracking-wide">
+                                                <span className="inline-block mb-2 px-2 py-0.5 rounded text-[11px] font-black bg-rose-50 text-rose-600 uppercase tracking-wide">
                                                     Texto removido
                                                 </span>
                                             )}
@@ -161,7 +161,7 @@ const CommentSidebarComponent: React.FC<CommentSidebarProps> = ({
 
                                         {replyingId === thread.root.id && (
                                             <div className="p-3 border-t border-slate-100 bg-white" onClick={(e) => e.stopPropagation()}>
-                                                <textarea
+                                                <textarea aria-label="Resposta"
                                                     autoFocus
                                                     value={replyText}
                                                     onChange={(e) => setReplyText(e.target.value)}

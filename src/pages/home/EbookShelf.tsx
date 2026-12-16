@@ -45,7 +45,7 @@ export const EbookShelf: React.FC<EbookShelfProps> = ({
                         </div>
                         {/* Hover overlay */}
                         <div
-                            className="absolute inset-0 bg-black/70 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2"
+                            className="absolute inset-0 bg-black/70 rounded-lg opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex flex-col items-center justify-center gap-2 p-2"
                             onClick={e => e.stopPropagation()}
                         >
                             <p className="text-white text-xs font-semibold text-center line-clamp-3 leading-tight">{ebook.title}</p>

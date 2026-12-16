@@ -6,8 +6,8 @@ import { customStyleClasses } from './book-css';
 export interface BookAudit {
     /** Títulos que saltam de nível (h1 → h3, sem h2 pelo meio). */
     headingJumps: { chapter: number; from: string; to: string; text: string }[];
-    /** Blocos com `style` inline cujos vizinhos (anterior e seguinte) não têm: destoam do resto. `index` = posição no corpo da parte. */
-    inlineStyleOutliers: { chapter: number; index: number; text: string; style: string }[];
+    /** Blocos com `style` inline cujos vizinhos (anterior e seguinte) não têm: destoam do resto. `index` = posição no corpo da parte; `link` = o botão que salta para o bloco. */
+    inlineStyleOutliers: { chapter: number; index: number; link: string; text: string; style: string }[];
     /** Estilos do utilizador que ninguém usa, ou usados uma só vez (candidatos a apagar ou a fundir). */
     styleUsage: { unused: string[]; usedOnce: string[] };
     /** Quantos achados cada lista tem a mais do que as mostradas (as listas são cortadas para poupar tokens). */
@@ -39,7 +39,7 @@ export function auditBook(parts: string[], customCss = ''): BookAudit {
             const style = flat(el.getAttribute('style'));
             if (!style || isMarker(el) || el.tagName === 'HR') return;
             const around = [body[index - 1], body[index + 1]].filter((n): n is Element => !!n && !isMarker(n) && n.tagName !== 'HR');
-            if (around.length === 2 && around.every((n) => !n.getAttribute('style'))) outliers.push({ chapter: ci, index, text: clip(el.textContent), style });
+            if (around.length === 2 && around.every((n) => !n.getAttribute('style'))) outliers.push({ chapter: ci, index, link: `[[cap:${ci},bloco:${index}]]`, text: clip(el.textContent), style });
         });
     });
 

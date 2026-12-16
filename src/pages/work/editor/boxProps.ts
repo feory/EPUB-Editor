@@ -1,4 +1,5 @@
 import { boxStyles } from '../../../utils/user-styles';
+import { readStyles, styleOf, writeStyles, type Fields, type StyleDom } from './appearance';
 
 // Atributos de UMA caixa (div.box): variante = classe `box--X`; estilos de caixa = classes `b-nome`; o resto = style inline.
 // '' / null = sem valor próprio (herda da regra .box do CSS do livro).
@@ -22,35 +23,26 @@ export interface BoxProps {
 }
 
 // Subconjunto de editor.dom — escrever style por aqui mantém o data-mce-style do TinyMCE em sincronia.
-export interface BoxDom {
-    setStyle(el: HTMLElement, name: string, value: string | null): void;
+export interface BoxDom extends StyleDom {
     addClass(el: HTMLElement, cls: string): void;
     removeClass(el: HTMLElement, cls: string): void;
 }
 
-const num = (v: string) => (v ? parseFloat(v) : null);
+const FIELDS: Fields<BoxProps> = {
+    background: ['background-color', 'color'], color: ['color', 'color'], borderColor: ['border-color', 'color'],
+    borderWidth: ['border-width', 'px'], borderStyle: ['border-style', 'text'], radius: ['border-radius', 'px'],
+    padding: ['padding', 'em'], marginY: ['margin-top', 'em'], width: ['width', '%'],
+};
 
 export function readBoxProps(el: HTMLElement): BoxProps {
-    const s = el.style;
     return {
+        ...readStyles<BoxProps>(styleOf(el), FIELDS),
         variant: BOX_VARIANTS.find(([v]) => v && el.classList.contains(`box--${v}`))?.[0] ?? '',
         classes: Array.from(el.classList).filter(boxStyles.isStyle),
-        background: s.backgroundColor,
-        color: s.color,
-        borderColor: s.borderColor,
-        borderWidth: num(s.borderWidth),
-        borderStyle: (s.borderStyle as BoxBorderStyle) || '',
-        radius: num(s.borderRadius),
-        padding: num(s.padding),
-        marginY: num(s.marginTop),
-        width: num(s.width),
     };
 }
 
-const unit = (v: number | null, u: string) => (v === null ? null : `${v}${u}`);
-
 export function applyBoxProps(dom: BoxDom, el: HTMLElement, patch: Partial<BoxProps>): void {
-    const set = (name: string, value: string | null) => dom.setStyle(el, name, value || null);
     if ('variant' in patch) {
         BOX_VARIANTS.forEach(([v]) => v && dom.removeClass(el, `box--${v}`));
         if (patch.variant) dom.addClass(el, `box--${patch.variant}`);
@@ -59,23 +51,12 @@ export function applyBoxProps(dom: BoxDom, el: HTMLElement, patch: Partial<BoxPr
         Array.from(el.classList).filter(boxStyles.isStyle).forEach((c) => dom.removeClass(el, c));
         patch.classes?.forEach((c) => dom.addClass(el, c));
     }
-    if ('background' in patch) set('background-color', patch.background ?? null);
-    if ('color' in patch) set('color', patch.color ?? null);
-    if ('borderColor' in patch) set('border-color', patch.borderColor ?? null);
-    if ('borderWidth' in patch) set('border-width', unit(patch.borderWidth ?? null, 'px'));
-    if ('borderStyle' in patch) set('border-style', patch.borderStyle ?? null);
-    if ('radius' in patch) set('border-radius', unit(patch.radius ?? null, 'px'));
-    if ('padding' in patch) set('padding', unit(patch.padding ?? null, 'em'));
-    if ('marginY' in patch) {
-        set('margin-top', unit(patch.marginY ?? null, 'em'));
-        set('margin-bottom', unit(patch.marginY ?? null, 'em'));
-    }
+    writeStyles(dom, el, FIELDS, patch);
+    if ('marginY' in patch) dom.setStyle(el, 'margin-bottom', patch.marginY == null ? null : `${patch.marginY}em`);
     if ('width' in patch) {
-        const w = patch.width ?? null;
-        set('width', unit(w, '%'));
-        const side = w !== null && w < 100 ? 'auto' : null; // centrada quando mais estreita que a coluna
-        set('margin-left', side);
-        set('margin-right', side);
+        const side = patch.width != null && patch.width < 100 ? 'auto' : null; // centrada quando mais estreita que a coluna
+        dom.setStyle(el, 'margin-left', side);
+        dom.setStyle(el, 'margin-right', side);
     }
 }
 
@@ -102,12 +83,5 @@ export function cssToBox(body: string): { box: BoxProps; rest: string[] } {
         const name = decl.slice(0, i).trim().toLowerCase();
         if (STYLE_PROPS.has(name)) d[name] = decl.slice(i + 1).trim(); else rest.push(decl);
     }
-    return {
-        rest,
-        box: {
-            variant: '', classes: [], background: d['background-color'] ?? '', color: d.color ?? '', borderColor: d['border-color'] ?? '',
-            borderWidth: num(d['border-width'] ?? ''), borderStyle: (d['border-style'] as BoxBorderStyle) || '', radius: num(d['border-radius'] ?? ''),
-            padding: num(d.padding ?? ''), marginY: num(d['margin-top'] ?? ''), width: num(d.width ?? ''),
-        },
-    };
+    return { rest, box: { ...readStyles<BoxProps>((css) => d[css] ?? '', FIELDS), variant: '', classes: [] } };
 }

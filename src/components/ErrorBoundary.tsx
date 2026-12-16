@@ -52,7 +52,7 @@ class ErrorBoundary extends Component<Props, State> {
 
             {this.state.error && (
               <div className="bg-slate-50 rounded-xl p-4 mb-8 text-left overflow-hidden">
-                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Detalhes do Erro</p>
+                <p className="text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-1">Detalhes do Erro</p>
                 <p className="text-xs font-mono text-rose-600 break-words">{this.state.error.message}</p>
               </div>
             )}

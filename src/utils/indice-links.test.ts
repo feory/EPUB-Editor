@@ -423,3 +423,31 @@ test('linkIndiceEntries: capítulo com o marcador de página antes do título, o
     expect(r.linked).toBe(3);
     expect(r.parts[1]).toContain('</h1><p class="chapter-anchor" id="idx-anchor-1"></p>'); // âncora depois do último título
 });
+
+test('subtítulos em h1/h2/h3: ligam no lote (sem estilos escolhidos) e aparecem no "Ligar a…"; o título do próprio capítulo não', () => {
+    const parts = [
+        toc('<p>Capítulo A . . . 1</p><p>Primeira secção . . . 2</p><p>Segunda secção . . . 3</p>'),
+        chapter('1', 'Capítulo A', '<p>texto</p><h1>Primeira secção</h1><p>texto</p><h2>Segunda secção</h2>'),
+    ];
+    const { parts: out, linked } = linkIndiceEntries(parts, []);
+    expect(linked).toBe(3);
+    expect(out[1]).toContain('<h1>Primeira secção</h1><p class="chapter-anchor"');
+    expect(out[1]).toContain('<h2>Segunda secção</h2><p class="chapter-anchor"');
+    expect(listSubtitles(parts).filter(s => s.chapterIndex === 1).map(s => s.text)).toEqual(['Primeira secção', 'Segunda secção']);
+});
+
+test('"Ligar a…": usa os estilos escolhidos, por classe inteira', () => {
+    const parts = [chapter('1', 'Capítulo A', '<p class="p-sub">Meu subtítulo</p><p class="p-bold-red">Não é negrito</p>')];
+    expect(listSubtitles(parts, ['p-sub', 'p-bold']).map(s => s.text)).toEqual(['Meu subtítulo']);
+});
+
+test('linkIndiceEntries: blocos vazios antes do heading não excluem o capítulo (parte não perde para o capítulo de título igual)', () => {
+    const opening = '<div>&nbsp;</div>\n<div><span class="pagebreak" data-page="73"></span>&nbsp;</div>\n';
+    const parts = [
+        toc('<p>PARTE II — CONTRA A ECONOMIA</p>'),
+        `<p class="chapter-break-h1" data-title="PARTE II Contra a economia">&nbsp;</p>\n${opening}<h1>PARTE II<br><br>Contra a economia</h1>`,
+        chapter('2', 'Contra a economia'),
+    ];
+    const { parts: out } = linkIndiceEntries(parts);
+    expect(out[0]).toContain(`data-target="${chapterTargetId(1)}"`);
+});

@@ -76,6 +76,8 @@ export function createConversation({ workspace, chat, stored, save }: {
     let epoch = 0; // muda com "Nova conversa": o que vinha a caminho da anterior já não se escreve
     const listeners = new Set<() => void>();
 
+    // A frase final do modelo sobre uma proposta está no passado ("Distribuídas 167 notas…"): só aparece depois de Aplicar.
+    let held = '';
     const persist = () => save({ lines: state.lines, history, pending: !!state.proposal });
     /** Mudar o estado. As mensagens da API mudam sempre ANTES, junto com `lines` ou `proposal`: é aí que se grava. */
     const set = (patch: Partial<ConversationState>) => {
@@ -104,17 +106,20 @@ export function createConversation({ workspace, chat, stored, save }: {
             const fresh = !!json && !history.some((m) => typeof m.content === 'string' && m.content.includes(`${SURVEY_OPEN}${json}]\n`)); // também depois de recarregar: o histórico guardado já o traz
             const base = fresh ? history.map(dropSurvey) : history;
             const survey = block ? '' : fresh ? `${SURVEY_OPEN}${json}]\n` : SURVEY_SAME;
+            let previewed = false;
             const result = await runAgent({
                 messages: [...base, { role: 'user', content: survey + asked }],
                 scope: block, signal: abort.signal, send: chat, workspace,
-                onStep: (step) => { if (mine === epoch) set({ step }); },
-                onText: (draft) => { if (mine === epoch) set({ draft }); },
+                onStep: (step) => { if (step === stepLabel('preview_rules')) previewed = true; if (mine === epoch) set({ step }); },
+                onText: (draft) => { if (mine === epoch) set({ draft: previewed ? '' : draft }); },
             });
             if (mine !== epoch) return true;
             result.messages[base.length] = { role: 'user', content: fresh ? survey + asked : asked };
             history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
+            held = result.proposal ? result.text : '';
+            const text = result.proposal ? '' : result.text || (result.card ? '' : '(sem resposta)');
             set({
-                lines: [...state.lines, { role: 'assistant', text: result.text || (result.card ? '' : '(sem resposta)'), ...(result.card && { card: result.card }) }],
+                lines: text || result.card ? [...state.lines, { role: 'assistant', text, ...(result.card && { card: result.card }) }] : state.lines,
                 proposal: result.proposal, pendingRevert: result.revert, suggestions: result.suggestions, report: result.report ?? state.report,
             });
             return true;
@@ -127,15 +132,16 @@ export function createConversation({ workspace, chat, stored, save }: {
     }
 
     /** Corre a ferramenta no editor e mostra o cartão, sem o modelo (botões do painel). O modelo vê o pedido e o cartão em texto no histórico. */
-    async function direct(ask: string, tool: DirectTool): Promise<boolean> {
+    async function direct(ask: string, tool: DirectTool, only?: string[]): Promise<boolean> {
         if (state.busy) return false;
         const mine = epoch;
         request = ask;
         say('user', ask);
         set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true, step: stepLabel(tool) });
         try {
-            const r = await runDirect(tool, workspace);
+            const r = await runDirect(tool, workspace, only);
             if (mine !== epoch) return true;
+            held = '';
             history = compactHistory([...history, { role: 'user', content: ask }, { role: 'assistant', content: r.note }]);
             set({ lines: [...state.lines, { role: 'assistant', text: r.text, ...(r.card && { card: r.card }) }], suggestions: r.suggestions, proposal: r.proposal, report: r.report ?? state.report });
             return true;
@@ -167,7 +173,7 @@ export function createConversation({ workspace, chat, stored, save }: {
             if (mine !== epoch) return;
             if (result.status === 'applied') {
                 history = [...history, appliedNote(proposal)];
-                set({ lines: [...state.lines, { role: 'assistant', text: appliedLine(proposal) }], proposal: null, lastApplied: result.snapshots });
+                set({ lines: [...state.lines, { role: 'assistant', text: [held, appliedLine(proposal)].filter(Boolean).join('\n\n') }], proposal: null, lastApplied: result.snapshots });
                 return;
             }
             const why = result.status === 'invalid' ? `Não foi aplicado: ${result.errors.join('; ')}` : 'Nada mudou: o livro já está assim.';

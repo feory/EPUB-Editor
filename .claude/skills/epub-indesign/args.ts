@@ -7,16 +7,16 @@ import { applyTargets, isIsbn13 } from '../../../src/services/indesign/targets';
 export { applyTargets };
 
 export const USAGE = 'uso: bun optimize.ts analyze <livro.epub> | validate <livro.epub> | images <livro.epub> <pasta> '
-    + '| alt <livro.epub> <sugestoes.json> | clean <livro.epub> [--juntar-br] [--forcar] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…] | convert <livro.epub> '
+    + '| alt <livro.epub> <sugestoes.json> | apply-alt <livro.epub> <aprovados.json> | fix <livro.epub> | clean <livro.epub> [--juntar-br] [--forcar] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…] | convert <livro.epub> '
     + '[--juntar-br] [--forcar] [--mover-notas] [--alvo=<tag.classe>=<alvo>] [--estilo=<classe>] [--altura-imagens=<1-100>] [--alt=<aprovados.json>] [--titulo=<título>] [--autor=<autor>] [--editora=<editora>] [--isbn=<ISBN-13>]';
 
 export function parseArgs([cmd, file, ...flags]: string[]) {
-    if (!file || !['analyze', 'convert', 'clean', 'validate', 'images', 'alt'].includes(cmd)) throw new Error(USAGE);
+    if (!file || !['analyze', 'convert', 'clean', 'validate', 'images', 'alt', 'apply-alt', 'fix'].includes(cmd)) throw new Error(USAGE);
     const args = { cmd, file, joinLineBreaks: false, moveEndnotes: false, force: false, targets: [] as [string, string][],
         imageHeight: undefined as number | undefined, altFile: undefined as string | undefined, extra: undefined as string | undefined,
         title: undefined as string | undefined, author: undefined as string | undefined,
         publisher: undefined as string | undefined, isbn: undefined as string | undefined };
-    if (cmd === 'images' || cmd === 'alt') { // 2.º argumento: pasta das imagens / ficheiro das sugestões
+    if (cmd === 'images' || cmd === 'alt' || cmd === 'apply-alt') { // 2.º argumento: pasta das imagens / ficheiro das sugestões
         if (flags.length !== 1 || flags[0].startsWith('--')) throw new Error(USAGE);
         return { ...args, extra: flags[0] };
     }

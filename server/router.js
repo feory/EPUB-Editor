@@ -40,7 +40,7 @@ export async function handleRequest(req) {
     if (tooBig) return tooBig;
   }
 
-  try {
+  const dispatch = async () => {
     // Public auth routes
     if (path === "/api/auth/login"   && method === "POST") return authRoutes.login(req);
     if (path === "/api/auth/refresh" && method === "POST") return authRoutes.refresh(req);
@@ -133,7 +133,6 @@ export async function handleRequest(req) {
       if (method === "GET") return maintenance.getTrashSettings(user);
       if (method === "PUT") return maintenance.setTrashSettings(req, user);
     }
-    if (path === "/api/maintenance/migrate-epubs"   && method === "POST") return maintenance.migrateEpubs(user);
     if (path === "/api/maintenance/disk-usage"      && method === "GET")  return maintenance.diskUsage(user);
     if (path === "/api/maintenance/presence"        && method === "GET")  return maintenance.getPresence(user);
     if (path.startsWith("/api/maintenance/orphans/") && method === "DELETE") {
@@ -168,8 +167,14 @@ export async function handleRequest(req) {
       const tooBig = bodyTooLarge(req, bodyLimit(hit));
       if (tooBig) return tooBig;
 
+      const writes = method === "POST" || method === "PUT" || method === "DELETE";
+      // Na reciclagem não se grava: quem tinha o livro aberto perdia esse trabalho na purga, sem aviso.
+      if (writes && ebook.deleted_at && !isLockExempt(hit, rest)) {
+        return Response.json({ error: 'trashed' }, { status: 409, headers: corsHeaders });
+      }
+
       // Write-lock: só o detentor do lock pode escrever quando alguém está presente
-      if ((method === "POST" || method === "PUT" || method === "DELETE") && !isLockExempt(hit, rest)
+      if (writes && !isLockExempt(hit, rest)
           && presence.anyonePresent(isbn) && !presence.isHolder(isbn, clientId)) {
         return Response.json({ error: 'locked', editor: presence.holderEmail(isbn) }, { status: 409, headers: corsHeaders });
       }
@@ -178,6 +183,11 @@ export async function handleRequest(req) {
     }
 
     return new Response("Not Found", { status: 404, headers: corsHeaders });
+  };
+
+  // `await`: sem ele, um handler assíncrono que falhe passava ao lado do catch (500 sem cabeçalhos CORS).
+  try {
+    return await dispatch();
   } catch (err) {
     console.error('[Server]', err);
     return Response.json({ error: 'Internal server error' }, { status: 500, headers: corsHeaders });

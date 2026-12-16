@@ -29,12 +29,12 @@ test('arrastar: antes do bloco cujo ponto médio está abaixo do rato; no fim, d
     expect(dropTargetAt(10, [])).toBeNull();
 });
 
-test('"+": só dentro do círculo centrado na borda inferior', () => {
-    const b = { left: 0, width: 200 };
-    expect(hitsPlus(100, 300, b, 300)).toBe(true);
-    expect(hitsPlus(100 + 11, 300, b, 300)).toBe(true);
-    expect(hitsPlus(100 + 12, 300, b, 300)).toBe(false);
-    expect(hitsPlus(100, 330, b, 300)).toBe(false);
+test('"+": só dentro do círculo', () => {
+    const center = { x: 100, y: 300 };
+    expect(hitsPlus(100, 300, center)).toBe(true);
+    expect(hitsPlus(100 + 11, 300, center)).toBe(true);
+    expect(hitsPlus(100 + 12, 300, center)).toBe(false);
+    expect(hitsPlus(100, 330, center)).toBe(false);
 });
 
 test('changeDetector: true só quando a chave muda', () => {

@@ -6,7 +6,7 @@ export interface ConversionOption {
     description: string;
 }
 
-// Conversões disponíveis tanto na importação como no menu Ferramentas do editor.
+// Conversões disponíveis tanto na importação como no menu Ajustes do editor.
 export const CONVERSION_OPTIONS: ConversionOption[] = [
     {
         key: 'topOnBoldParagraphs',

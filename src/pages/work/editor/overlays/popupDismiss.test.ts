@@ -38,6 +38,7 @@ test('mais espaço por baixo do que por cima: mantém-se em baixo', () => {
     const e = el(900);
     openUpIfClipped(100)(e);
     expect(e.style.top).toBe('100px');
+    expect(e.style.maxHeight).toBe('692px'); // com scroll próprio em vez de sair do ecrã
 });
 
 test('painel junto ao mini-menu: cabe por baixo → por baixo (top)', () => {

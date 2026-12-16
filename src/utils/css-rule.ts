@@ -97,13 +97,22 @@ const PREVIEW_PROPS: Array<[string, string]> = [
     ['text-transform', 'textTransform'], ['color', 'color'], ['font-family', 'fontFamily'], ['text-decoration', 'textDecoration'],
 ];
 
+// Cor quase branca: no painel (fundo branco) o nome não se lia. shortcut: só white/#hex/rgb() (o que o editor de estilos grava); hsl() e outros nomes passam.
+function tooLight(color: string): boolean {
+    if (/^white$/i.test(color)) return true;
+    const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+    const rgb = hex ? (hex.length === 3 ? [...hex].map((c) => c + c) : hex.match(/../g)!).map((c) => parseInt(c, 16))
+        : color.match(/^rgba?\(([^)]*)\)/i)?.[1].split(/[\s,/]+/).slice(0, 3).map(Number);
+    return !!rgb && 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 200;
+}
+
 /** Aspeto do nome de um estilo a partir da regra `selector` do CSS do livro. */
 export function previewStyle(css: string, selector: string): Record<string, string> {
     const get = readRule(css, selector);
     const out: Record<string, string> = {};
     for (const [prop, key] of PREVIEW_PROPS) {
         const v = get(prop).replace(/\s*!important\s*$/, '');
-        if (v) out[key] = v;
+        if (v && !(prop === 'color' && tooLight(v))) out[key] = v;
     }
     return out;
 }

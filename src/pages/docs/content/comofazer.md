@@ -10,7 +10,7 @@
 Serve para Word (.docx), PDF, InDesign (.idml), HTML e EPUB.
 
 1. Abre o livro.
-2. Na barra de topo, abre **Ferramentas** → **Importação** e escolhe o ficheiro. (Também podes arrastar o ficheiro para cima do texto.)
+2. Na barra à direita do editor, abre **Ficheiro** → **Importação** e escolhe o ficheiro. (Também podes arrastar o ficheiro para cima do texto.)
 3. Se aparecer uma janela com opções (por exemplo, o que cada estilo do Word deve ser), ajusta e confirma.
 4. Confere o resultado e carrega em **Guardar**.
 
@@ -51,7 +51,7 @@ Ao carregar em **Eliminar permanentemente** o livro desaparece de vez e não se 
 ## 8. Aplicar um estilo a um parágrafo
 
 1. Clica no parágrafo.
-2. Abre o menu **Formats** na barra de formatação e escolhe o estilo (por exemplo, **Parágrafos** → **Citação**).
+2. Abre o menu **Formatos** na barra de formatação e escolhe o estilo (por exemplo, **Parágrafos** → **Citação**).
 3. Para mais opções, usa o mini-menu que aparece junto ao parágrafo.
 
 ## 9. Centrar ou alinhar um parágrafo
@@ -92,7 +92,7 @@ Para uma divisória (linha horizontal), podes ainda escrever `---` numa linha va
 3. Dá-lhe um nome e define o aspeto (alinhamento, recuo, margens, tamanho, cor…).
 4. Carrega em **Criar e aplicar**.
 
-O estilo passa a aparecer em **Formats** → **Parágrafos** e vai para o EPUB. Para estilos de palavras ou frases, seleciona o texto, carrega em **T** na barra de ícones à direita do editor e, no painel **Estilos de Caracteres**, carrega em **Criar estilo…**.
+O estilo passa a aparecer em **Formatos** → **Parágrafos** e vai para o EPUB. Para estilos de palavras ou frases, seleciona o texto, carrega em **T** na barra de ícones à direita do editor e, no painel **Estilos de Caracteres**, carrega em **Criar estilo…**.
 
 ## 15. Mudar um estilo que já existe
 
@@ -103,7 +103,7 @@ Todos os parágrafos com esse estilo mudam ao mesmo tempo. Também podes pedir a
 
 ## 16. Mudar o tipo de letra do editor
 
-1. Abre **Ferramentas** → **Estilos** → **Fontes**.
+1. Abre **Ajustes** → **Fontes**.
 2. Escolhe o tipo de letra e o tamanho.
 
 ## 17. Mudar o título de um capítulo
@@ -130,11 +130,11 @@ O capítulo continua no livro; só deixa de aparecer no Índice.
 
 ## 21. Mostrar ou esconder a lista de capítulos
 
-Carrega no botão **Ocultar Estrutura** / **Mostrar Estrutura** (à esquerda do texto).
+Carrega no botão **Ocultar Estrutura** (no topo da Estrutura) / **Mostrar Estrutura** (à esquerda do texto).
 
 ## 22. Inserir uma imagem
 
-1. Abre a **Galeria** na barra de topo.
+1. Abre a **Galeria** (ícone na barra à direita do editor).
 2. Carrega a imagem (botão de carregar, ou arrasta-a para o painel).
 3. Põe o cursor no sítio do texto onde a queres.
 4. Na imagem da galeria, carrega em **Inserir no cursor**.
@@ -165,14 +165,14 @@ Para ver todas as imagens de uma vez, ou pedir à IA que sugira os textos que fa
 ## 26. Fazer uma nota de rodapé
 
 1. Seleciona o texto da nota.
-2. Aplica o estilo **Nota de Rodapé** (menu **Formats** → **Especial**).
+2. Aplica o estilo **Nota de Rodapé** (menu **Formatos** → **Especial**).
 3. Para confirmar que as notas estão certas, usa **Validações** → **Validação de Notas**.
 
 ## 27. Ligar o Índice aos capítulos
 
 **Automático** (para o livro todo):
 
-1. Abre **Ferramentas** → **Criação Links Índice**.
+1. Abre **Índices** → **Ligações do Índice**.
 
 **À mão**, para uma entrada que o automático não apanhou:
 
@@ -188,26 +188,26 @@ Para desfazer uma ligação, usa **Remover ligação** no mesmo painel.
 2. Na barra pequena que aparece, carrega no botão **Comentar**.
 3. Escreve o comentário e carrega em **Comentar**.
 
-Para ver todos os comentários, abre **Ferramentas** → **Comentários**. Os colegas podem responder, e tu podes apagar os teus.
+Para ver todos os comentários, abre **Ajustes** → **Comentários** (na barra à direita do editor). Os colegas podem responder, e tu podes apagar os teus.
 
 ## 29. Voltar a uma versão anterior do livro
 
-1. Abre **Ferramentas** → **Histórico**.
+1. Abre **Ficheiro** → **Histórico**.
 2. Escolhe a versão (estão agrupadas por data).
 3. Confirma a pergunta «Substituir o trabalho atual por esta versão?».
 
-Antes de substituir, compara com **Ferramentas** → **Comparação** se não tiveres a certeza de que é a versão certa.
+Antes de substituir, compara com **Ficheiro** → **Comparação** se não tiveres a certeza de que é a versão certa.
 
 ## 30. Marcar uma versão importante
 
-1. Abre **Ferramentas** → **Histórico**.
+1. Abre **Ficheiro** → **Histórico**.
 2. Na versão, carrega no ícone da etiqueta e dá-lhe um nome.
 
 As versões marcadas nunca são apagadas pela limpeza automática. As que o Bruno cria («Antes de IA…») são apagadas ao fim do prazo, e a partir daí essa alteração já não se pode reverter; para guardar uma, muda-lhe o nome.
 
 ## 31. Comparar o livro com outro ficheiro ou com uma versão antiga
 
-1. Abre **Ferramentas** → **Comparação**.
+1. Abre **Ficheiro** → **Comparação**.
 2. Carrega um ficheiro ou escolhe uma versão do histórico.
 3. No painel que abre, vês o que foi acrescentado, removido ou modificado. Carrega numa diferença para saltar ao parágrafo.
 
@@ -230,14 +230,14 @@ Pergunta ao assistente: *«O livro está pronto?»* Ele verifica os dados do liv
 
 ## 35. Pré-visualizar e exportar o EPUB
 
-1. Para ver como fica num leitor, abre **Exportar** → **Pré-visualizar**.
-2. Para obter o ficheiro, abre **Exportar** → **Descarregar EPUB** (ou Ctrl+E).
+1. Para ver como fica num leitor, clica em **Pré-visualizar** (ícone do olho na barra à direita do editor).
+2. Para obter o ficheiro, clica em **Descarregar EPUB** na barra à direita do editor (ou Ctrl+E).
 
 ## 36. Corrigir uma coisa no livro todo de uma vez
 
 Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 
-1. Abre o assistente (botão redondo no canto inferior direito).
+1. Abre o assistente (botão com o robô, ao fundo da barra lateral).
 2. Escreve o que queres, por exemplo *«Troca "Sr." por "Senhor" em todo o livro.»*
 3. Lê a proposta e carrega em **Aplicar**.
 
@@ -253,7 +253,7 @@ Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 2. Carrega em **Confirmar**.
 3. Se mudares de ideias, pede-lhe: *«Repõe essa alteração.»*
 
-O texto também se recupera em **Ferramentas → Histórico**, nas versões «Antes de IA».
+O texto também se recupera em **Ficheiro → Histórico**, nas versões «Antes de IA».
 
 ## 39. Trabalhar sem distrações
 
@@ -261,7 +261,7 @@ Carrega em Ctrl+Shift+F para o **Modo Foco**. Para sair, carrega em **Sair** ou 
 
 ## 40. Ver os atalhos de teclado
 
-Abre **Ferramentas** → **Atalhos de Teclado**.
+No **?** do cabeçalho, abre **Atalhos de Teclado**.
 
 ## 41. Mudar o meu nome ou a minha password
 

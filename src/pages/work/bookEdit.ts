@@ -11,7 +11,7 @@
  */
 import { renameChapterPart, changeChapterLevel, hideChapterPart, showChapterPart, moveChapters, deleteChapterPart, duplicateChapterPart, insertChapterPart } from '../../utils/toc';
 import type { ChapterLevel } from '../../utils/chapters';
-import { applyDropCapToFirstParagraph, countOccurrences } from '../../utils/html-cleaner';
+import { applyDropCapToFirstParagraph, countOccurrences, replaceOccurrences } from '../../utils/html-cleaner';
 import { linkIndiceEntries, linkOneIndiceEntry, unlinkOneIndiceEntry, listSubtitles } from '../../utils/indice-links';
 import { unwrapCommentAnchor } from '../../utils/comment-anchor';
 import type { UserStyleKind } from '../../utils/user-styles';
@@ -157,17 +157,17 @@ const LINK_FAIL: Record<string, string> = {
 
 /** Ligar UMA entrada do Índice (ou, com `targetChapterIndex === null`, remover a ligação). */
 export function linkIndiceEntry(
-    book: Book, pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number,
+    book: Book, pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number, styles?: readonly string[],
 ): BookEdit {
     if (targetChapterIndex === null) {
         const res = unlinkOneIndiceEntry(book.parts, indiceChapterIndex, pIndex);
         if (!res.ok) return fail('Não foi possível remover a ligação desta entrada.');
         return keep(res.parts.join(''), 'Ligação removida.');
     }
-    const { parts, ok, reason } = linkOneIndiceEntry(book.parts, indiceChapterIndex, pIndex, targetChapterIndex, subIndex);
+    const { parts, ok, reason } = linkOneIndiceEntry(book.parts, indiceChapterIndex, pIndex, targetChapterIndex, subIndex, styles);
     if (!ok) return fail('Não foi possível ligar esta entrada: ' + (LINK_FAIL[reason ?? ''] ?? 'tenta de novo.'));
     const title = subIndex !== undefined
-        ? listSubtitles(book.parts).find(s => s.chapterIndex === targetChapterIndex && s.index === subIndex)?.text
+        ? listSubtitles(book.parts, styles).find(s => s.chapterIndex === targetChapterIndex && s.index === subIndex)?.text
         : book.chapters[targetChapterIndex]?.title;
     return keep(parts.join(''), title ? `Entrada ligada a "${title}".` : 'Entrada ligada.');
 }
@@ -200,9 +200,9 @@ export const countInBook = (book: Book, find: string): number => countOccurrence
 
 /** Substitui em todo o livro; `count` é o nº de ocorrências (0 = nada a fazer). */
 export function replaceInBook(book: Book, find: string, replaceWith: string): { edit: BookEdit | null; count: number } {
-    const count = countOccurrences(book.html, find);
+    const { html, count } = replaceOccurrences(book.html, find, replaceWith);
     if (count === 0) return { edit: null, count: 0 };
-    return { edit: { html: book.html.split(find).join(replaceWith), commit: 'keep' }, count };
+    return { edit: { html, commit: 'keep' }, count };
 }
 
 /** Tira a âncora de um Comment do livro inteiro (o capítulo pode não estar montado no editor). */

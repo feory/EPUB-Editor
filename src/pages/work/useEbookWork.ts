@@ -14,6 +14,7 @@ import { drafts } from '../../utils/local-draft';
 import { sendOnUnload } from './sendOnUnload';
 import type { Draft } from '../../utils/local-draft';
 import { listSubtitles, listParagraphStyles } from '../../utils/indice-links';
+import { savedSubtitleStyles } from '../../utils/indice-styles';
 import type { PdfPageText } from '../../services/page-list/pdf-pages';
 import type { DocxStyleMapping } from '../../services/import/document-importer';
 import type { PageAnchor } from '../../services/page-list/pdf-text';
@@ -94,6 +95,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     // --- Save --- (regras no saver.ts; aqui só se liga ao React, à cache e às notificações)
     const [lastSaved, setLastSaved] = useState<Date | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    const [unsaved, setUnsaved] = useState(false);
     const [draft, setDraft] = useState<Draft | null>(null);
     // Gravar usa SEMPRE o getter "latest" (inclui a edição ainda presa no debounce) — não o
     // getSyncedHtmlContent, que só vê o que já passou pelo reducer.
@@ -109,6 +111,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         drafts,
         readOnly: () => live.current.readOnly,
         onBusy: setIsSaving,
+        onDirty: setUnsaved,
         onSaved: (content, notify) => {
             // Cache a staleTime: Infinity — sem isto reentrar no editor recarregava o texto antigo.
             queryClient.setQueryData(['ebook-content', isbn], { content, source: 'saved' });
@@ -116,12 +119,14 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
             queryClient.invalidateQueries({ queryKey: ['ebook-history', isbn] });
             if (notify) showNotification('success', 'Guardado com sucesso!');
         },
-        onFailed: (notify, exit) => {
+        onFailed: (notify, exit, error) => {
             if (exit) { // sem UI para avisar: não deixar a cache a afirmar o que não está gravado
                 queryClient.invalidateQueries({ queryKey: ['ebook-content', isbn] });
                 return;
             }
             console.error('[Autosave] Erro ao guardar');
+            // Versão desatualizada ou livro na reciclagem: o aviso próprio já saiu (usePresence); "sem ligação" enganava.
+            if (isAxiosError(error) && ['stale', 'trashed'].includes(error.response?.data?.error)) return;
             // O rascunho local já tem este texto; o autosave seguinte (ou a rede de volta) tenta de novo.
             showNotification('error', notify
                 ? 'Erro ao guardar o trabalho. Cópia guardada neste computador.'
@@ -236,12 +241,26 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         if (edit.html !== undefined) {
             if (edit.commit === 'keep') commitHtml(edit.html);
             else {
-                dispatch({ type: 'LOAD_CONTENT', payload: edit.html });
-                if (isbn) save(edit.html);
+                // Recarregar limpa o anular do editor → o aviso leva um "Anular" que repõe o livro.
+                const before = live.current.getLatestHtmlContent();
+                const load = (html: string) => { dispatch({ type: 'LOAD_CONTENT', payload: html }); if (isbn) save(html); };
+                load(edit.html);
+                let after: string | undefined;
+                setTimeout(() => { after = live.current.getLatestHtmlContent(); }, 0);
+                if (edit.notice) {
+                    showNotification(edit.notice.type, edit.notice.text, 10000, {
+                        label: 'Anular',
+                        run: () => {
+                            if (live.current.getLatestHtmlContent() === after) load(before);
+                            else showNotification('info', 'O livro já mudou depois disso. Recupera a versão anterior no Histórico.', 8000);
+                        },
+                    });
+                }
+                return;
             }
         }
         if (edit.notice) showNotification(edit.notice.type, edit.notice.text);
-    }, [commitHtml, isbn, save, showNotification]);
+    }, [commitHtml, isbn, save, showNotification, live]);
 
     const chapterActions = useMemo<ChapterActions>(() => ({
         rename: (index, title) => applyEdit(bookEdit.renameChapter(getBook(), index, title)),
@@ -261,14 +280,14 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     const handleApplyDropCaps = useCallback(() => applyEdit(bookEdit.applyDropCaps(getBook())), [applyEdit, getBook]);
     const handleLinkIndiceEntries = useCallback((subtitleStyles?: readonly string[]) => applyEdit(bookEdit.linkIndice(getBook(), subtitleStyles)), [applyEdit, getBook]);
     const handleFormatIndex = useCallback((pages: PdfPageText[] | null) => applyEdit(bookEdit.formatIndex(getBook(), pages)), [applyEdit, getBook]);
-    const getParagraphStyles = useCallback(() => listParagraphStyles(getBook().parts), [getBook]); // para o diálogo de "Criação Links Índice"
+    const getParagraphStyles = useCallback(() => listParagraphStyles(getBook().parts), [getBook]); // para o diálogo de "Ligações do Índice"
     // Mini-menu do editor ("Ligar a…"): uma entrada, ou null no alvo = remover a ligação.
     const handleLinkIndiceEntryManual = useCallback((pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) =>
-        applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex)), [applyEdit, getBook]);
+        applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex, savedSubtitleStyles(isbn ?? '') ?? undefined)), [applyEdit, getBook, isbn]);
     // Lido só ao abrir o dropdown "Ligar a…" (split do livro inteiro — não corre a cada edição).
     const getIndiceSubtitles = useCallback(
-        () => listSubtitles(chapterSync.splitHtmlIntoParts(chapterSync.getLatestHtmlContent())),
-        [chapterSync],
+        () => listSubtitles(chapterSync.splitHtmlIntoParts(chapterSync.getLatestHtmlContent()), savedSubtitleStyles(isbn ?? '') ?? undefined),
+        [chapterSync, isbn],
     );
     // Plano da IA: a transação (aplicar / reverter, tudo-ou-nada) vive em ai/aiTransaction.ts; aqui só se ligam as portas ao React.
     const getBookParts = useCallback(() => getBook().parts, [getBook]);
@@ -359,6 +378,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         isLoadingChapter: contentState.isLoadingChapter,
         isLargeBook: chapterSync.isLargeBook,
         lastSaved,
+        unsaved,
 
         readOnly,
         presence,
@@ -446,6 +466,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         ),
 
         handleExportEpub: exportHook.handleExport,
+        getLatestHtmlContent,
         handlePreview: exportHook.handlePreview,
         previewBlob: exportHook.previewBlob,
         closePreview: exportHook.closePreview,

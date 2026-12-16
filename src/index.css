@@ -30,6 +30,11 @@
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   font-weight: 400;
+}
+
+/* A aplicação é só clara. `html:root` porque o pdf_viewer.css do pdf.js repõe `light dark` em `:root` e é carregado depois
+   (num Mac em modo escuro as caixas por marcar pareciam marcadas). */
+html:root {
   color-scheme: light;
 }
 
@@ -44,6 +49,15 @@ body {
 
 * {
   box-sizing: border-box;
+}
+
+/* Anel de foco do teclado em ardósia, no lugar do azul do browser. Em `base`: os utilitários
+   (`outline-none`, anéis dos campos) continuam a mandar. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid #64748b;
+    outline-offset: 2px;
+  }
 }
 
 /* Texto selecionado em toda a aplicação (campos, assistente, ajuda, dicas…): o realce do sistema (no macOS depende da cor de destaque, e em «grafite» é cinzento escuro) escondia o texto, sobretudo nos campos e sobre fundos escuros. Cinza claro com texto escuro lê-se sempre. O texto do editor (TinyMCE) vive noutro documento e não é afetado. */
@@ -140,21 +154,21 @@ body {
 
 @keyframes slideOut {
 
-  from { transform: translateX(0); opacity: 1; }
+  from { transform: translateY(0); opacity: 1; }
 
-  to { transform: translateX(100%); opacity: 0; }
+  to { transform: translateY(100%); opacity: 0; }
 
 }
 
 
 
-@keyframes slideDown {
-  from { transform: translateY(-20px); opacity: 0; }
+@keyframes slideUp {
+  from { transform: translateY(20px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
 
-.animate-slide-down {
-  animation: slideDown 0.3s ease-out forwards;
+.animate-slide-up {
+  animation: slideUp 0.3s ease-out forwards;
 }
 
 .animate-slide-out {
@@ -201,6 +215,11 @@ body {
 .tox .tox-editor-header::after {
   content: ""; grid-column: 1 / -1; height: 20px; margin-bottom: -20px; /* o header é um grid */
 }
+/* Aloquete (modo livre) só faz sentido com o PDF aberto (classe `pdf-open`, editor/setup.ts). */
+html:not(.pdf-open) .tox [data-mce-name="freemode"] {
+  display: none !important;
+}
+
 .toolbar-pinned .tox .tox-editor-header,
 .tox .tox-editor-header:hover,
 .tox .tox-editor-header:focus-within,
@@ -232,6 +251,12 @@ body {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* Um spinner parado parece que a aplicação encravou: continua a rodar, devagar. */
+  .animate-spin {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 
@@ -269,3 +294,39 @@ body {
 
 /* Diálogo "Inserir imagem" aberto (ImageInsertModal): mini-menus do editor desligados. */
 body.ps-image-modal .tox-tinymce-aux .tox-pop { display: none !important; }
+
+/* Janela estreita: a Estrutura fica por cima do editor e o mini-menu (z 1300) passava-lhe à frente. */
+@media (width < 1024px) {
+  body:has([data-structure="open"]) .tox-tinymce-aux .tox-pop { display: none !important; }
+}
+
+/* Caixa de HTML com o assistente aberto (420px a 24px da direita): acaba antes dele para os botões não ficarem tapados. */
+body:has([data-ai-sidebar]) [data-html-edit] {
+  max-width: max(320px, calc(100vw - var(--html-left) - 452px));
+}
+
+/* Dica imediata dos botões só de ícone da barra lateral do editor. */
+nav [data-tip] { position: relative; }
+nav [data-tip]:not([aria-expanded="true"]):hover::after,
+nav [data-tip]:not([aria-expanded="true"]):focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: calc(100% + 8px);
+  top: 50%;
+  translate: 0 -50%;
+  white-space: nowrap;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  pointer-events: none;
+  z-index: 110;
+}
+
+/* Ecrãs baixos: botões mais curtos para a barra lateral do editor caber inteira. */
+@media (max-height: 760px) {
+  nav[aria-label="Painéis laterais"] > button,
+  nav[aria-label="Painéis laterais"] > div > button { height: 1.875rem; min-height: 1.875rem; padding-block: 0; }
+}

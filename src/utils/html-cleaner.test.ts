@@ -1,7 +1,7 @@
 import { test, expect, beforeAll } from 'bun:test';
 import { Window } from 'happy-dom';
 import '../services/indesign/happy-dom'; // DOMParser do bun (adaptador)
-import { cleanEditorHtml, cleanHtml } from './html-cleaner';
+import { cleanEditorHtml, cleanHtml, replaceOccurrences, countOccurrences } from './html-cleaner';
 
 beforeAll(() => {
   const win = new Window();
@@ -20,4 +20,13 @@ test('removeLinks: desembrulha <a> (também multi-linha) sem apanhar <abbr>/<asi
   expect(cleanHtml('<p><abbr title="x">AB</abbr> e <a href="u">link</a></p>', { removeLinks: true }))
     .toBe('<p><abbr title="x">AB</abbr> e link</p>');
   expect(cleanHtml('<p><a href="u">li\nnk</a> fim</p>', { removeLinks: true })).toBe('<p>li\nnk fim</p>');
+});
+
+test('procurar/substituir: a mesma tag escrita de outra forma conta; uma tag diferente não', () => {
+    const book = '<p style="text-indent:1.18em" class="p-top">a</p><p class="p-top" style="text-indent:1.18em">b</p><p style="text-indent:1.18em">c</p><p>1,5 (x)</p>';
+    const find = '<p style="text-indent: 1.18em;" class="p-top">';
+    expect(replaceOccurrences(book, find, '<p class="p-indent p-top">')).toEqual({ html: '<p class="p-indent p-top">a</p><p class="p-indent p-top">b</p><p style="text-indent:1.18em">c</p><p>1,5 (x)</p>', count: 2 });
+    expect(countOccurrences(book, `${find}a</p>`)).toBe(1);
+    expect(countOccurrences(book, '1,5 (x)')).toBe(1);
+    expect(replaceOccurrences(book, 'a</p>', '$1</p>').html).toContain('>$1</p>');
 });

@@ -46,7 +46,7 @@ const AltReviewList: React.FC<{ suggestions: AltSuggestion[]; disabled: boolean;
     );
 };
 
-const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 hover:text-text-main transition-all';
+const ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-text-main transition-all';
 
 /** O assistente da página inicial: responde a qualquer pergunta; com um .epub anexado (📎) faz a Importação InDesign a pedido. */
 export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (file: File) => void; onClose: () => void }> = ({ importing, onImport, onClose }) => {
@@ -125,7 +125,7 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
                         {blocked ? <>
                             <p className="font-bold text-rose-700 flex items-center gap-1.5"><AlertTriangle size={15} />A verificação encontrou conteúdo perdido</p>
                             <ul className="text-xs text-rose-700 list-disc pl-5">{state.converted.problems.map((p, i) => <li key={i}>{p.message}</li>)}</ul>
-                        </> : <p className="font-bold text-slate-700">{state.converted.kind === 'clean' ? 'EPUB optimizado e verificado' : 'EPUB adaptado ao editor e verificado'}</p>}
+                        </> : <p className="font-bold text-slate-700">{{ clean: 'EPUB optimizado e verificado', adapt: 'EPUB adaptado ao editor e verificado', fix: 'EPUB corrigido', alt: 'EPUB com o texto alternativo' }[state.converted.kind]}</p>}
                         {state.converted.warnings.length > 0 && <ul className="text-xs text-slate-600 list-disc pl-5">{state.converted.warnings.map((w, i) => <li key={i}>{w.message}</li>)}</ul>}
                         <div className="flex gap-2">
                             {state.converted.kind === 'adapt' && (
@@ -144,12 +144,12 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
             </div>
 
             <div className="p-3 border-t border-border flex gap-2">
-                <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={state.fileName ? 'O que queres fazer com o EPUB?' : 'Pergunta ao Bruno…'}
+                <textarea aria-label="Mensagem para o Bruno" value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={state.fileName ? 'O que queres fazer com o EPUB?' : 'Pergunta ao Bruno…'}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
                     className="flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
                 <button onClick={() => fileRef.current?.click()} disabled={state.busy} title="Anexar EPUB" aria-label="Anexar EPUB"
-                    className="self-center shrink-0 h-[38px] w-11 flex items-center justify-center rounded-lg border border-border bg-white hover:bg-slate-50 text-slate-600 disabled:opacity-50"><Paperclip size={15} /></button>
-                <button onClick={submit} disabled={state.busy || !text.trim()} aria-label="Enviar" className="self-center shrink-0 h-[38px] w-11 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
+                    className="shrink-0 w-11 flex items-center justify-center rounded-lg border border-border bg-white hover:bg-slate-50 text-slate-600 disabled:opacity-50"><Paperclip size={15} /></button>
+                <button onClick={submit} disabled={state.busy || !text.trim()} aria-label="Enviar" className="shrink-0 w-11 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
             </div>
         </aside>
     );

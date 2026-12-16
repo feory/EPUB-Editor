@@ -1,14 +1,16 @@
 import type { Editor } from 'tinymce';
 import { isIndiceChapterTitle, entryIndexOf } from '../../../utils/indice-links';
 import { MANUAL_ANCHOR_CLASS, manualAnchorHtml, newManualAnchorId } from '../../../utils/indice-marker';
-import { CONTAINER_SELECTOR } from '../../../utils/containers';
+import { CONTAINER_SELECTOR, BOX_HTML } from '../../../utils/containers';
 import { planChapterMarkers, isLevelMarkerClass, isHiddenTitle } from '../../../utils/chapters';
 import { registerEditorIcons } from './icons';
 import { SLASH_ITEMS, PARAGRAPH_QUICK_STYLES, QUICKBARS_SELECTION_TOOLBAR } from './config';
 import type { TinyMCEEditor } from './types';
 import { editBlocks } from './blockEdit';
+import { suggestPage } from '../../../services/page-list/marker';
+import { dropPlace, topBlocks, insertElement, TABLE_HTML } from './blockPlacement';
 import { BOX_VARIANTS } from './boxProps';
-import { inspectBlock, applyBlockEdit, createBlockWatcher, TEXT_BLOCK_SELECTOR, type BlockInfo } from './blockEditing';
+import { inspectBlock, applyBlockEdit, createBlockWatcher, TEXT_BLOCK_SELECTOR, RAIL_DRAG, type BlockInfo } from './blockEditing';
 import { tinymceEditorLike } from './blockEditingTinymce';
 import { attachActiveBlock, type ActiveBlock } from './activeBlock';
 import { registerBlockFormats, registeredCharStyles, toggleCharStyle } from './formats';
@@ -27,9 +29,9 @@ import type { SelectedBlocks } from '../ai/aiSelection';
  * uma entrada aqui + `toggles={{ nome: { on, toggle } }}` no WorkEditor. O WorkEditor despacha `togglechange` quando um `on` muda.
  */
 export const TOGGLE_BUTTONS = {
-    pdfview: { icon: 'document-properties', tooltip: 'Ver PDF' },
+    pdfview: { icon: 'ps-pdf', tooltip: 'Ver PDF' },
     // Modo livre: o PDF e o editor deixam de se acompanhar (scroll de um não move o outro).
-    freemode: { icon: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)' },
+    freemode: { icon: 'lock', iconOn: 'unlock', tooltip: 'Modo livre (o PDF e o editor deixam de se acompanhar)' },
     focusmode: { icon: 'fullscreen', tooltip: 'Modo Foco' },
 } as const;
 export type ToggleName = keyof typeof TOGGLE_BUTTONS;
@@ -42,6 +44,7 @@ export interface SetupLive {
     ebookLabel: string;                             // título do ebook no canto direito da barra de estado
     toggles: EditorToggles;                         // botões de alternar da barra (estado na página)
     textPanelOpen?: boolean;                        // painel "Editor de Texto" aberto → a barra da seleção esconde-se
+    getBookPages?: () => { all: number[]; previous: number[] }; // nº de página do livro inteiro e dos capítulos antes do aberto
     chapters: { title: string; level: string }[];   // capítulos do livro + índice do aberto (botão "Ligar a capítulo…")
     activeChapterIndex: number;
 }
@@ -56,7 +59,7 @@ interface SetupDeps {
     openIndiceLinkPanel: (pIndex: number, currentTarget: string) => void; // '' = entrada sem ligação
     onCropImage: (imageId: string) => void;
     onAddComment?: (anchorId: string) => void;
-    openPanel: (panel: 'box' | 'text', tab?: 'caixa') => void;   // painel lateral de edição: 'box' = bloco, 'text' = texto selecionado
+    openPanel: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => void;   // painel lateral de edição: 'box' = bloco, 'text' = texto selecionado
     openImageInsert: () => void; // diálogo próprio de inserir imagem (endereço, upload, galeria)
     // Props que mudam a cada render, lidas por ref: setup() só corre 1x no mount, uma prop direta ficava presa à
     // closure desse 1.º render (livro ainda vazio nessa altura) e nunca via as edições seguintes.
@@ -74,11 +77,22 @@ export function createEditorSetup(deps: SetupDeps) {
 
     return (editor: Editor) => {
         // Inserir imagem (barra, "+", grelha, "/" — todos passam por mceImage) abre o nosso diálogo, com a Galeria;
-        // com uma imagem selecionada fica o do TinyMCE (editar a imagem que já existe).
+        // com uma imagem selecionada o mesmo diálogo troca-a.
         editor.on('BeforeExecCommand', (e) => {
-            if (e.command !== 'mceImage' || editor.selection.getNode().nodeName === 'IMG') return;
+            if (e.command !== 'mceImage') return;
             e.preventDefault();
             openImageInsert();
+        });
+        // O botão `image` do plugin abre o diálogo do TinyMCE sem passar por mceImage (e o plugin regista-o depois do setup).
+        editor.ui.registry.addToggleButton('psimage', {
+            icon: 'image',
+            tooltip: 'Inserir/editar imagem',
+            onAction: () => editor.execCommand('mceImage'),
+            onSetup: (api) => {
+                const sync = () => api.setActive(editor.selection.getNode().nodeName === 'IMG');
+                editor.on('NodeChange', sync);
+                return () => editor.off('NodeChange', sync);
+            },
         });
         // Ação de menu/atalho como edição de bloco (blockEdit.ts): passo de undo + change + nodeChanged.
         const undoable = (fn: () => void) => () => editBlocks(editor, fn);
@@ -117,6 +131,25 @@ export function createEditorSetup(deps: SetupDeps) {
                 },
             });
         });
+        // Diálogo do nº de página (inserir e editar): só aceita 1 ou mais, sem repetir outro marcador (`self` = o que se edita).
+        const askPage = (value: number, submit: string, self: Element | null, apply: (n: number) => void) => {
+            editor.windowManager.open({
+                title: 'Marcador de página',
+                body: { type: 'panel', items: [{ type: 'input', name: 'page', label: 'Página n.º' }] },
+                initialData: { page: String(value) },
+                buttons: [{ type: 'cancel', text: 'Cancelar' }, { type: 'submit', text: submit, primary: true }],
+                onSubmit: (api: { getData: () => { page: string }; close: () => void }) => {
+                    const page = api.getData().page.trim();
+                    if (!/^\d+$/.test(page) || parseInt(page, 10) < 1) { editor.notificationManager.open({ text: 'Indica um número de página (1 ou mais).', type: 'error', timeout: 3000 }); return; }
+                    const n = parseInt(page, 10);
+                    // No livro inteiro (e não só no capítulo aberto): 2 marcadores com o mesmo nº davam id repetido no EPUB.
+                    const taken = n !== Number(self?.getAttribute('data-page')) && (live.current.getBookPages?.().all ?? []).includes(n);
+                    if (taken) { editor.notificationManager.open({ text: `A página ${n} já tem marcador.`, type: 'error', timeout: 3000 }); return; }
+                    api.close();
+                    apply(n);
+                },
+            });
+        };
         // Marcador de página (page-list) à mão no cursor: span.pagebreak[data-page]. Sugere a seguinte ao marcador anterior.
         editor.addCommand('mcePageBreak', () => {
             const bookmark = editor.selection.getBookmark(2, true);
@@ -124,25 +157,104 @@ export function createEditorSetup(deps: SetupDeps) {
             const pageOf = (el: Element) => parseInt(el.getAttribute('data-page') || '', 10);
             const here = editor.selection.getRng();
             const before = markers.filter((m) => m.compareDocumentPosition(here.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING);
-            const suggested = before.length ? pageOf(before[before.length - 1]) + 1 : markers.length ? Math.max(1, pageOf(markers[0]) - 1) : 1;
-            editor.windowManager.open({
-                title: 'Marcador de página',
-                body: { type: 'panel', items: [{ type: 'input', name: 'page', label: 'Página n.º' }] },
-                initialData: { page: String(suggested) },
-                buttons: [{ type: 'cancel', text: 'Cancelar' }, { type: 'submit', text: 'Inserir', primary: true }],
-                onSubmit: (api: { getData: () => { page: string }; close: () => void }) => {
-                    const page = api.getData().page.trim();
-                    if (!/^\d+$/.test(page) || parseInt(page, 10) < 1) { editor.notificationManager.open({ text: 'Indica um número de página (1 ou mais).', type: 'error', timeout: 3000 }); return; }
-                    const n = parseInt(page, 10);
-                    if (markers.some((m) => pageOf(m) === n)) { editor.notificationManager.open({ text: `A página ${n} já tem marcador.`, type: 'error', timeout: 3000 }); return; }
-                    api.close();
-                    editor.selection.moveToBookmark(bookmark);
-                    editBlocks(editor, () => {
-                        editor.insertContent(`<span class="pagebreak" data-page="${n}"></span>`);
-                        editor.focus();
-                    });
-                },
+            const suggested = suggestPage(before.map(pageOf), markers.map(pageOf), live.current.getBookPages?.().previous ?? []);
+            askPage(suggested, 'Inserir', null, (n) => {
+                editor.selection.moveToBookmark(bookmark);
+                editBlocks(editor, () => {
+                    editor.insertContent(`<span class="pagebreak" data-page="${n}"></span>`);
+                    editor.focus();
+                });
             });
+        });
+        // Clique no nº da margem: muda a página desse marcador.
+        const editPage = (marker: Element) => askPage(Number(marker.getAttribute('data-page')), 'Guardar', marker, (n) => {
+            editBlocks(editor, () => editor.dom.setAttrib(marker, 'data-page', String(n)));
+        });
+        editor.on('click', (e: MouseEvent) => {
+            const marker = (e.target as Element).closest('span.pagebreak[data-page]');
+            if (marker && !editor.mode.isReadOnly()) editPage(marker);
+        });
+        // Botão flutuante dentro do iframe: data-mce-bogus="all" (nunca é gravado nem exportado). Age já no mousedown e não deixa o evento
+        // chegar ao editor — o TinyMCE trata os contenteditable=false à sua maneira e o click perdia-se.
+        const floatingButton = (label: string, title: string, css: string, run: () => void) => {
+            const button = editor.getDoc().createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.title = title;
+            button.setAttribute('aria-label', title);
+            button.setAttribute('data-mce-bogus', 'all');
+            button.setAttribute('contenteditable', 'false');
+            button.style.cssText = 'width:20px;height:20px;padding:0;border:1px solid #e2e8f0;border-radius:50%;background:#fff;color:#334155;'
+                + `font:400 13px/15.5px system-ui,sans-serif;cursor:pointer;user-select:none;z-index:1000;${css}`;
+            button.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); run(); });
+            return button;
+        };
+        // Rato sobre o nº da margem → editar / remover, por baixo dele (+8px à direita: centrado a olho).
+        let pageTools: { marker: Element; box: HTMLElement } | null = null;
+        const hidePageTools = () => { pageTools?.box.remove(); pageTools = null; };
+        const showPageTools = (marker: Element) => {
+            if (pageTools?.marker === marker && pageTools.box.isConnected) return;
+            hidePageTools();
+            const doc = editor.getDoc();
+            const rect = marker.getBoundingClientRect();
+            const box = doc.createElement('div');
+            box.setAttribute('data-mce-bogus', 'all');
+            box.setAttribute('contenteditable', 'false');
+            box.style.cssText = `position:fixed;display:flex;gap:4px;top:${rect.bottom - 6}px;left:${rect.left + rect.width / 2 - 14}px;z-index:1000;`;
+            box.append(
+                floatingButton('✎', 'Editar número de página', '', () => { hidePageTools(); editPage(marker); }),
+                floatingButton('✕', 'Remover número de página', '', () => { hidePageTools(); editBlocks(editor, () => editor.dom.remove(marker)); }),
+            );
+            editor.getBody().appendChild(box);
+            pageTools = { marker, box };
+        };
+        // Fica aberto enquanto o rato estiver no nº, nos botões ou no pequeno espaço entre eles.
+        const overPageTools = (x: number, y: number) => !!pageTools && [pageTools.marker, pageTools.box].some((el) => {
+            const r = el.getBoundingClientRect();
+            return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6;
+        });
+        // Rato parado 1 s na margem direita → botão "+" à mesma altura; o clique abre o diálogo do nº de página para essa linha.
+        // O botão é data-mce-bogus="all" (nunca é gravado nem exportado) e fixo, como a pega das imagens (imageTools).
+        let marginTimer: ReturnType<typeof setTimeout> | undefined;
+        let marginY: number | null = null; // altura onde o rato assentou
+        let marginButton: HTMLElement | null = null;
+        const leaveMargin = () => { clearTimeout(marginTimer); marginButton?.remove(); marginButton = null; marginY = null; };
+        const addPageAt = (y: number) => {
+            const doc = editor.getDoc();
+            // o bloco àquela altura ou, no espaço entre blocos, o seguinte (no fim do capítulo, o último)
+            const blocks = Array.from(editor.getBody().querySelectorAll('p,h1,h2,h3,h4,h5,h6,li')).filter((b) => !isBreakClass(b.className));
+            const block = blocks.find((b) => b.getBoundingClientRect().bottom >= y) ?? blocks[blocks.length - 1];
+            if (!block) return;
+            const range = doc.caretRangeFromPoint?.(block.getBoundingClientRect().left + 1, y);
+            editor.focus();
+            if (range && block.contains(range.startContainer)) editor.selection.setRng(range);
+            else editor.selection.setCursorLocation(block, 0); // sem linha àquela altura: início do bloco
+            editor.execCommand('mcePageBreak');
+        };
+        const showMarginButton = (y: number) => {
+            const button = floatingButton('+', 'Adicionar número de página', `position:fixed;right:22px;top:${y - 10}px;font-size:15px;`,
+                () => { leaveMargin(); addPageAt(y); });
+            editor.getBody().appendChild(button);
+            marginButton = button;
+        };
+        editor.on('mousemove', (e: MouseEvent) => {
+            if (marginButton && e.target === marginButton) return;
+            const marker = editor.mode.isReadOnly() || e.buttons ? null : (e.target as Element).closest('span.pagebreak[data-page]');
+            if (marker) { leaveMargin(); return showPageTools(marker); }
+            if (overPageTools(e.clientX, e.clientY)) return leaveMargin();
+            hidePageTools();
+            if (editor.mode.isReadOnly() || e.buttons || e.clientX <= editor.getBody().getBoundingClientRect().right) return leaveMargin();
+            if (marginY !== null && Math.abs(e.clientY - marginY) < 20) return; // ainda na mesma linha
+            leaveMargin();
+            marginY = e.clientY;
+            marginTimer = setTimeout(() => showMarginButton(e.clientY), 1000);
+        });
+        const hideFloating = () => { leaveMargin(); hidePageTools(); };
+        editor.on('keydown', hideFloating);
+        editor.on('remove', hideFloating);
+        editor.on('init', () => {
+            editor.getDoc().documentElement.addEventListener('mouseleave', hideFloating);
+            editor.getWin().addEventListener('scroll', hideFloating, { passive: true });
         });
         // Remove os marcadores de página do bloco de topo onde está o cursor.
         editor.addCommand('mcePageBreakRemove', () => {
@@ -191,7 +303,54 @@ export function createEditorSetup(deps: SetupDeps) {
         // Arrastar imagem: criar o blob COM o file.name original (o drop
         // default do TinyMCE gera um nome tipo "imagetools…", perdendo-o).
         // Espelha o file_picker_callback; o images_upload_handler envia depois.
+        // Botão da barra lateral arrastado (RAIL_DRAG): cria o elemento antes ou depois do bloco de topo onde se larga.
+        const dropSpot = (y: number) => dropPlace(y, topBlocks(editor.getBody()));
+        // Linha onde o elemento vai cair (data-mce-bogus="all": nunca é gravada nem exportada).
+        let railLine: HTMLElement | null = null;
+        const hideDropLine = () => { railLine?.remove(); railLine = null; };
+        const showDropLine = (y: number) => {
+            const spot = dropSpot(y);
+            if (!spot) return hideDropLine();
+            if (!railLine?.isConnected) {
+                railLine = editor.getDoc().createElement('div');
+                railLine.setAttribute('data-mce-bogus', 'all');
+                editor.getBody().appendChild(railLine);
+            }
+            const { top, left, width } = spot.line;
+            railLine.style.cssText = `position:fixed;left:${left}px;width:${width}px;top:${top - 1}px;`
+                + 'height:2px;background:#475569;pointer-events:none;z-index:1000;';
+        };
+        const insertElementAt = (kind: string, y: number) => {
+            const spot = dropSpot(y);
+            if (!spot) return;
+            const body = editor.getBody();
+            const html = kind === 'box' ? BOX_HTML : kind === 'table' ? TABLE_HTML : null;
+            if (html) return insertElement(editor, html, body, spot.ref);
+            editor.focus();
+            editBlocks(editor, () => {
+                const p = editor.dom.create('p', {}, '<br data-mce-bogus="1">');
+                body.insertBefore(p, spot.ref);
+                editor.selection.setCursorLocation(p, 0);
+            });
+            openImageInsert();
+        };
+        editor.on('dragover', (e: DragEvent) => {
+            if (editor.mode.isReadOnly() || !e.dataTransfer?.types.includes(RAIL_DRAG)) return;
+            e.preventDefault();
+            showDropLine(e.clientY);
+        });
+        // relatedTarget null = o arrasto saiu do iframe (ou foi cancelado com Esc)
+        editor.on('dragleave', (e: DragEvent) => { if (!e.relatedTarget) hideDropLine(); });
+        editor.on('remove', hideDropLine);
+
         editor.on('drop', (e: DragEvent) => {
+            const kind = e.dataTransfer?.getData(RAIL_DRAG);
+            if (kind) {
+                e.preventDefault();
+                hideDropLine(); // antes de escolher o sítio: a linha não conta como bloco
+                if (!editor.mode.isReadOnly()) insertElementAt(kind, e.clientY);
+                return;
+            }
             const files = e.dataTransfer?.files
                 ? Array.from(e.dataTransfer.files).filter((f: File) => f.type.startsWith('image/'))
                 : [];
@@ -237,11 +396,15 @@ export function createEditorSetup(deps: SetupDeps) {
         editor.addShortcut('meta+p,ctrl+p', 'Parágrafo Padrão', () => editor.execCommand('FormatBlock', false, 'p'));
         // formatter.apply() sozinho não dispara 'Change' — sem isto o React nunca sincroniza
         // a classe aplicada, perdida ao gravar (mesmo motivo de editor.dispatch('Change') em styleAction).
-        editor.addShortcut('meta+i,ctrl+i', 'Com Indentação', undoable(() => editor.formatter.toggle('p-indent')));
+        editor.addShortcut('alt+shift+i', 'Com Indentação', undoable(() => editor.formatter.toggle('p-indent')));
         editor.addShortcut('meta+t,ctrl+t', 'Parágrafo de Topo', undoable(() => editor.formatter.toggle('p-top')));
 
         registerBlockFormats(editor);
         registerImageTools(editor);
+
+        // Botão direito numa imagem: o item `image` do plugin abre o diálogo do TinyMCE; o nosso passa por mceImage.
+        editor.ui.registry.addMenuItem('psimage', { icon: 'image', text: 'Substituir imagem…', onAction: () => editor.execCommand('mceImage') });
+        editor.ui.registry.addContextMenu('psimage', { update: (element) => element.nodeName === 'IMG' ? ['psimage'] : [] });
 
         // Botão direito em cima de uma imagem → "Recorte" (corte, mesmo mecanismo da
         // Galeria: grava sobre o mesmo data-image-id). Grupo dinâmico (addContextMenu): só
@@ -330,7 +493,8 @@ export function createEditorSetup(deps: SetupDeps) {
         // que só faz dropdowns de 1 coluna). Fica no canto esquerdo do mini-menu (1º item).
         ([['psmorepara', 'para'], ['psmorehead', 'head']] as const).forEach(([name, kind]) => {
             editor.ui.registry.addButton(name, {
-                icon: 'ps-vdots',
+                icon: 'more-drawer',
+                tooltip: 'Mais estilos',
                 onAction: () => openStyleMenu(kind),
             });
         });
@@ -425,6 +589,11 @@ export function createEditorSetup(deps: SetupDeps) {
         editor.on('FormatApply', onFormatChange);
         editor.on('FormatRemove', onFormatChange);
 
+        // Duplo clique no marcador (vazio) fazia o browser selecionar a palavra do bloco seguinte → barra de seleção.
+        editor.on('mousedown', (e: MouseEvent) => {
+            if (e.detail > 1 && isBreakClass((e.target as Element).className)) e.preventDefault();
+        });
+
         // Marcador de capítulo é só um separador visual (o título vive no heading a seguir).
         // Bloquear escrita dentro dele: caracteres e Enter. Permite navegação, apagar (remove
         // o marcador) e atalhos (Ctrl/Cmd/Alt).
@@ -463,6 +632,14 @@ export function createEditorSetup(deps: SetupDeps) {
             },
         });
 
+        // Teclas da página que o iframe não propaga: Esc (fecha painel / sai do Modo Foco) e Ctrl+Shift+F.
+        editor.on('keydown', (e) => {
+            const focusKey = (e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f';
+            if (e.isDefaultPrevented() || (e.key !== 'Escape' && !focusKey)) return;
+            const forwarded = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, cancelable: true });
+            if (!document.dispatchEvent(forwarded)) e.preventDefault();
+        });
+
         // Barra de estado: mostrar o CSS do bloco selecionado (seletor de classes
         // + style inline, e o código inline dos elementos em linha sob o cursor — cssInfo.ts) à esquerda do element-path. ponytail: injeta um elemento
         // próprio na .tox-statusbar e atualiza-o no NodeChange (o element-path do
@@ -472,7 +649,7 @@ export function createEditorSetup(deps: SetupDeps) {
             if (!cssInfoEl) return;
             const node = editor.selection.getNode();
             const block = blockOf(node);
-            const text = block && /^(P|H[1-6])$/.test(block.nodeName) ? blockCssInfo(block, node) : '';
+            const text = block && /^(P|H[1-6])$/.test(block.nodeName) && !isBreakClass(block.className) ? blockCssInfo(block, node) : '';
             cssInfoEl.textContent = text;
             cssInfoEl.title = text || 'CSS do bloco selecionado'; // a barra corta com reticências: o texto inteiro vê-se ao passar o rato
         };
@@ -500,6 +677,7 @@ export function createEditorSetup(deps: SetupDeps) {
         const charStyleNames = () => registeredCharStyles(editor);
         const selectionBar = (withStyles: boolean) => ({
             predicate: (node: Node) => !live.current.textPanelOpen && node.nodeName !== 'IMG' && !editor.selection.isCollapsed()
+                && editor.selection.getContent({ format: 'text' }).trim() !== '' // cliques seguidos no marcador selecionam só o <br>
                 && editor.dom.getContentEditableParent(node) !== 'false' && (charStyleNames().length > 0) === withStyles,
             items: withStyles ? `charstyles ${QUICKBARS_SELECTION_TOOLBAR}` : QUICKBARS_SELECTION_TOOLBAR,
             position: 'selection' as const,
@@ -537,7 +715,7 @@ export function createEditorSetup(deps: SetupDeps) {
             tooltip: 'Editar HTML',
             onAction: () => {
                 const node = editor.selection.getNode();
-                const block = (blockOf(node) || editor.dom.getParent(node, 'li')) as HTMLElement | null; // blockOf não inclui <li>
+                const block = (blockOf(node) || editor.dom.getParent(node, 'li,table')) as HTMLElement | null; // blockOf não inclui <li> nem a tabela (barra da tabela)
                 if (!block) return;
                 const body = editor.getBody();
                 let top = block;
@@ -546,7 +724,7 @@ export function createEditorSetup(deps: SetupDeps) {
             },
         });
         // "Ligar a…" no mini-menu do Índice: abre o painel React (overlays/IndiceLinkPanel.tsx) com
-        // capítulos e subtítulos — cobre as entradas que o automático (Criação Links Índice, ver
+        // capítulos e subtítulos — cobre as entradas que o automático (Ligações do Índice, ver
         // indice-links.ts) não apanha, ex. título da entrada e do capítulo não batem por texto. Só
         // ativo dentro do capítulo classificado como Índice; chapters/activeChapterIndex vêm por
         // ref porque este setup() só corre uma vez, no mount.
@@ -622,35 +800,64 @@ export function createEditorSetup(deps: SetupDeps) {
         editor.ui.registry.addButton('editbox', {
             icon: 'ps-box',
             tooltip: 'Editar caixa',
-            onAction: () => openPanel('box'),
+            onAction: () => openPanel('box', 'caixa'),
         });
         const PARA_ITEMS = 'psmorepara pscombopara blockalignmenu psindent pstop psquote psuppercase idxlinktarget edithtml';
-        const paraToolbar = (inBox: boolean) => ({
+        const paraToolbar = (inBox: boolean, inTable: boolean) => ({
             // Só com o cursor colapsado — em seleção de texto mostra-se o bubble, não o mini-menu.
             // Também em <li> (blockOf não inclui 'li' — usado pelo sistema de pega/+ que não se
             // estende a listas; aqui só precisamos do mini-menu de estilos, por isso getParent
             // próprio em vez de alargar blockOf), para dar acesso a p-top/p-quote/etc. em bullets.
             predicate: (node: Node) => {
                 const block = blockOf(node) || editor.dom.getParent(node, 'li');
-                return !!block && (block.nodeName === 'P' || block.nodeName === 'LI') && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
-                    && !!editor.dom.getParent(node, '.box') === inBox;
+                return !!block && (block.nodeName === 'P' || block.nodeName === 'LI') && !isBreakClass(block.className) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
+                    && !!editor.dom.getParent(node, '.box') === inBox && !!editor.dom.getParent(node, 'td,th') === inTable;
             },
             position: 'node' as const,
             scope: 'node' as const,
-            items: inBox ? `${PARA_ITEMS} editbox` : PARA_ITEMS,
+            items: [PARA_ITEMS, inBox && 'editbox', inTable && 'edittable'].filter(Boolean).join(' '),
         });
-        editor.ui.registry.addContextToolbar('parastyles', paraToolbar(false));
-        editor.ui.registry.addContextToolbar('boxparastyles', paraToolbar(true));
+        editor.ui.registry.addContextToolbar('parastyles', paraToolbar(false, false));
+        editor.ui.registry.addContextToolbar('boxparastyles', paraToolbar(true, false));
+        editor.ui.registry.addContextToolbar('tableparastyles', paraToolbar(false, true));
+        editor.ui.registry.addContextToolbar('tableboxparastyles', paraToolbar(true, true));
         // Em título: "Mais estilos" (⋮) no canto esquerdo, alinhamento logo à direita, depois estilos inline.
-        editor.ui.registry.addContextToolbar('headingstyles', {
+        ([['headingstyles', false], ['tableheadingstyles', true]] as const).forEach(([name, inTable]) => editor.ui.registry.addContextToolbar(name, {
             predicate: (node: Node) => {
                 const block = blockOf(node);
-                return !!block && /^H[1-6]$/.test(block.nodeName) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed();
+                return !!block && /^H[1-6]$/.test(block.nodeName) && !activeBlock.isCollapsed(block) && editor.selection.isCollapsed()
+                    && !!editor.dom.getParent(node, 'td,th') === inTable;
             },
             position: 'node',
             scope: 'node',
-            items: 'psmorehead blockalignmenu psh1 psh2 psh3 editblock edithtml',
+            items: `psmorehead blockalignmenu psh1 psh2 psh3 editblock edithtml${inTable ? ' edittable' : ''}`,
+        }));
+        // Arrastar um limite de coluna/linha só depois de meio segundo em cima (sem arrastos sem querer ao clicar numa célula).
+        editor.on('init', () => {
+            const doc = editor.getDoc();
+            const bar = (e: Event) => (e.target as Element).closest?.('.ephox-snooker-resizer-bar');
+            let timer = 0;
+            doc.addEventListener('mouseover', (e) => {
+                const el = bar(e);
+                if (el) timer = window.setTimeout(() => el.classList.add('ps-armed'), 500);
+            });
+            doc.addEventListener('mouseout', (e) => {
+                const el = bar(e);
+                if (!el) return;
+                clearTimeout(timer);
+                el.classList.remove('ps-armed');
+            });
+            // Captura: antes do plugin de tabelas começar o arrasto.
+            doc.addEventListener('mousedown', (e) => {
+                if (bar(e) && !bar(e)!.classList.contains('ps-armed')) { e.preventDefault(); e.stopImmediatePropagation(); }
+            }, true);
         });
+
+        // Painel lateral "Tabela": mini-menu, barra da tabela e botão direito.
+        const openTablePanel = () => openPanel('table');
+        editor.ui.registry.addButton('edittable', { icon: 'table', tooltip: 'Editar tabela', onAction: openTablePanel });
+        editor.ui.registry.addMenuItem('edittable-item', { text: 'Editar tabela', icon: 'table', onAction: openTablePanel });
+        editor.ui.registry.addContextMenu('edittable', { update: (element) => (editor.dom.getParent(element, 'td,th') ? ['edittable-item'] : []) });
 
         // Versaletes: sobre uma seleção reescreve o texto em Maiúscula+minúsculas dentro do span (as versaletes
         // do TinyMCE só mudam o tamanho das maiúsculas existentes).
@@ -691,7 +898,12 @@ export function createEditorSetup(deps: SetupDeps) {
                 ...button,
                 onAction: () => live.current.toggles[name]?.toggle(),
                 onSetup: (api) => {
-                    const update = () => api.setActive(!!live.current.toggles[name]?.on);
+                    const update = () => {
+                        const on = !!live.current.toggles[name]?.on;
+                        api.setActive(on);
+                        if (name === 'pdfview') document.documentElement.classList.toggle('pdf-open', on);
+                        if ('iconOn' in button) api.setIcon(on ? button.iconOn : button.icon);
+                    };
                     update();
                     editor.on('togglechange', update);
                     return () => editor.off('togglechange', update);
@@ -726,16 +938,27 @@ export function createEditorSetup(deps: SetupDeps) {
         const PIN_KEY = 'wp-toolbar-pinned';
         const readPinned = () => { try { return localStorage.getItem(PIN_KEY) !== '0'; } catch { return true; } };
         document.documentElement.classList.toggle('toolbar-pinned', readPinned());
-        editor.ui.registry.addToggleButton('pintoolbar', {
-            icon: 'ps-pin',
-            tooltip: 'Fixar a barra de formatação',
-            onAction: (api) => {
-                const pinned = !api.isActive();
-                document.documentElement.classList.toggle('toolbar-pinned', pinned);
-                try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0'); } catch { /* sem storage */ }
-                api.setActive(pinned);
-            },
-            onSetup: (api) => { api.setActive(readPinned()); return () => {}; },
+        // "⋯": ações de uso raro, fora da barra.
+        editor.ui.registry.addMenuButton('psmore', {
+            icon: 'more-drawer',
+            tooltip: 'Mais opções',
+            fetch: (callback) => callback([
+                { type: 'menuitem', text: 'Carácter especial', icon: 'insert-character', onAction: () => editor.execCommand('mceShowCharmap') },
+                { type: 'menuitem', text: 'Código HTML', icon: 'sourcecode', onAction: () => editor.execCommand('mceCodeEditor') },
+                {
+                    type: 'togglemenuitem', text: TOGGLE_BUTTONS.focusmode.tooltip, icon: TOGGLE_BUTTONS.focusmode.icon,
+                    active: !!live.current.toggles.focusmode?.on,
+                    onAction: () => live.current.toggles.focusmode?.toggle(),
+                },
+                {
+                    type: 'togglemenuitem', text: 'Fixar a barra de formatação', icon: 'ps-pin', active: readPinned(),
+                    onAction: () => {
+                        const pinned = !readPinned();
+                        document.documentElement.classList.toggle('toolbar-pinned', pinned);
+                        try { localStorage.setItem(PIN_KEY, pinned ? '1' : '0'); } catch { /* sem storage */ }
+                    },
+                },
+            ]),
         });
 
         editor.ui.registry.addToggleButton('noBreak', {

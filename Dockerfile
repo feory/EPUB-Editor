@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LIBGL_ALWAYS_SOFTWARE=1 \
     NO_AT_BRIDGE=1
 
-# Install system dependencies + Node.js 20 via NodeSource (installs to /usr/lib)
+# Install system dependencies + Node.js 26 (LTS) via NodeSource (installs to /usr/lib)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     gosu \
@@ -34,7 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb \
     xauth \
     dbus-x11 \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y nodejs \
     # gnupg só serviu ao setup do NodeSource (o curl fica: healthcheck do docker-compose)
     && apt-get purge -y --auto-remove gnupg \
@@ -42,7 +42,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Install @daisy/ace globally
-RUN npm install -g @daisy/ace \
+# Versão fixa: cada build dá o mesmo Ace. Subir à mão e validar um EPUB depois.
+RUN npm install -g @daisy/ace@1.4.6 \
     && npm cache clean --force \
     # `ace` usa o runner Electron (node_modules/electron): o Chrome que o puppeteer descarrega (~636MB) e o
     # zip de instalação do Electron (~113MB) em /root/.cache nunca são usados. Na MESMA layer, senão não poupa.
@@ -80,20 +81,20 @@ WORKDIR /app
 
 # Install production dependencies.
 # O backend importa apenas `jose` e `sharp` (o resto das deps é do frontend, que se compila
-# na imagem nginx): o package.json fica só com esses dois, nas versões que lá estão, antes
-# de instalar. Ver os imports de server/*.js antes de acrescentar algo à lista.
-COPY package.json ./
+# na imagem nginx): o package.json fica só com esses dois antes de instalar, nas versões do bun.lock
+# (sem --production, que congela o lockfile e falharia com o package.json reduzido). Ver os imports de server/*.js antes de acrescentar algo à lista.
+COPY package.json bun.lock ./
 RUN bun -e "const f='package.json',p=JSON.parse(await Bun.file(f).text()),keep=['jose','sharp']; \
       p.dependencies=Object.fromEntries(keep.map(k=>[k,p.dependencies[k]])); delete p.devDependencies; \
       await Bun.write(f,JSON.stringify(p,null,2))" \
-    && bun install --production \
+    && bun install \
     && rm -rf /root/.bun/install/cache
 
 COPY --chown=appuser:appuser server.js ./
 COPY --chown=appuser:appuser server/ ./server/
 COPY --chown=appuser:appuser shared/ ./shared/
 COPY --chown=appuser:appuser tools/ ./tools/
-RUN mkdir -p data temp && chown appuser:appuser /app data temp
+RUN mkdir -p data temp db && chown appuser:appuser /app data temp db
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh

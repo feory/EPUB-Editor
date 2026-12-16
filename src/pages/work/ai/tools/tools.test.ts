@@ -1,3 +1,4 @@
+import { reviewStyles } from '../../../../services/page-list/style-audit';
 import { revertChangeTool } from './revertChange';
 // Cada ferramenta testada pela sua interface (`run`), sem o ciclo do agente nem modelo falso.
 import { test, expect } from 'bun:test';
@@ -152,6 +153,20 @@ test('check_styles: sem PDF é erro; com PDF agrupa as diferenças por tipo', as
     expect(Object.values(out.diferencas)[0]).toMatchObject({ add: ['p-indent'], total: 1 });
 });
 
+test('cartão de estilos: um grupo por diferença; "only" corrige só os grupos escolhidos', async () => {
+    const livro = chapter('Um', '<p>Texto de teste com mais de doze letras</p>');
+    const { ctx } = setup([livro], { pdfStyles: async () => pdfRecuado });
+    let shown: Card | undefined;
+    await checkStylesTool.run({}, { ...ctx, card: (c) => { shown = c; } });
+    const why = 'o PDF tem a 1.ª linha recuada';
+    expect(shown).toEqual({ kind: 'styles', groups: [{ why, add: ['p-indent'], remove: [], cases: [{ key: `${why}|1|Texto de teste com mais de doze letras`, page: 1, text: 'Texto de teste com mais de doze letras' }] }] });
+    expect(reviewStyles(livro, pdfRecuado, undefined, undefined, new Set([why])).html).toContain('p-indent');
+    expect(reviewStyles(livro, pdfRecuado, undefined, undefined, new Set(['outro'])).diffs).toEqual([]);
+    // um caso ignorado não aparece nem se corrige
+    const key = `${why}|1|Texto de teste com mais de doze letras`;
+    expect(reviewStyles(livro, pdfRecuado, undefined, undefined, undefined, new Set([key]))).toMatchObject({ html: livro, diffs: [] });
+});
+
 test('preview_rules + fix_styles: o PDF entra na operação; sem PDF é erro; kinds limita o que se corrige', async () => {
     const body = '<p>Texto de teste com mais de doze letras</p>';
     const erro = await previewRulesTool.run({ rules: [], operations: [{ type: 'fix_styles' }] }, setup([chapter('Um', body)]).ctx);
@@ -175,13 +190,15 @@ const lin = (key: string, y: number) => ({ key, y, x0: 60, x1: 360, size: 11, bo
 const pdfFigura: PdfStyles = { body: 11, pages: ['primeiroparagrafodolivro', 'segundoparagrafodolivro', 'terceiroparagrafodolivro', 'quartoparagrafodolivro'].map((k, i) => ({ left: 60, right: 360, gap: 14, lines: i ? [lin(k, 600)] : [lin(k, 600), lin('figura11legendadaprimeirafigura', 300)] })) };
 const livroFigura = chapter('Um', ['Primeiro', 'Segundo', 'Terceiro', 'Quarto'].map((n) => `<p>${n} paragrafo do livro</p>`).join('') + '<img data-image-id="a" src="x" alt=""><p class="p-legendas">Figura 1.1 Legenda da primeira figura</p>');
 
-test('check_text: sem PDF é erro; com PDF agrupa as linhas em falta por página e não mostra o ruído', async () => {
+test('check_text: sem PDF é erro; com PDF agrupa as linhas em falta por página, mostra células, ordem e texto a mais, mas não o das figuras', async () => {
     expect((await checkTextTool.run({}, setup().ctx)).is_error).toBe(true);
-    const textAudit = async () => ({ pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida um' }, { page: 3, text: 'linha perdida dois' }], extra: [{ chapter: 'Cap 1', text: 'só no livro' }], columnPages: [5, 6], columnBlocks: 2, figureText: [{ page: 8, text: 'texto de diagrama' }] });
+    const textAudit = async () => ({ pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida um' }, { page: 3, text: 'linha perdida dois' }], extra: [{ chapter: 'Cap 1', text: 'só no livro' }], columnPages: [5, 6], columnBlocks: 2, moved: [{ page: 4, text: 'trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }], figureText: [{ page: 8, text: 'texto de diagrama' }] });
     const out = JSON.parse((await checkTextTool.run({}, setup([], { textAudit }).ctx)).content);
-    expect(out.resumo).toEqual({ linhasDoPdf: 40, linhasQueFaltamNoLivro: 2 });
+    expect(out.resumo).toEqual({ linhasDoPdf: 40, linhasQueFaltamNoLivro: 2, celulasQueFaltam: 1, trechosForaDeOrdem: 1, blocosSoNoLivro: 1 });
+    expect(out.foraDeOrdem).toEqual([{ paginaPdf: 4, linhas: 3, comeca: 'trocado' }]);
     expect(out.faltaNoLivro).toEqual([{ paginaPdf: 3, linhas: 2, exemplos: ['linha perdida um', 'linha perdida dois'] }]);
-    expect(Object.keys(out).sort()).toEqual(['faltaNoLivro', 'nota', 'paginasComFaltas', 'resumo']);
+    expect(Object.keys(out).sort()).toEqual(['celulasQueFaltam', 'faltaNoLivro', 'foraDeOrdem', 'nota', 'paginasComFaltas', 'resumo', 'soNoLivroAConfirmar']);
+    expect(JSON.stringify(out)).not.toContain('texto de diagrama');
 });
 
 test('check_figures: sem PDF é erro; com PDF lista a figura fora do sítio', async () => {
@@ -220,6 +237,18 @@ test('build_report: entrega o texto à interface com cada falha localizada; a re
     expect(text).toContain('Ficheiros: cap1.xhtml');
     expect(text).toContain('Exemplo: <a href="#x">y</a>');
     expect(text).toContain('LISTA DE PÁGINAS'); // sem PDF de lista de páginas: diz-o
+});
+
+test('build_report: inclui o texto, as ênfases e as imagens comparados com o PDF; o que só o livro tem não conta', async () => {
+    const { ctx, report } = setup([chapter('Um', '<p>Primeiro paragrafo do livro</p>')], {
+        pdfStyles: async () => ({ body: 11, pages: [] }),
+        textAudit: async () => ({ pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida' }], extra: [{ chapter: 'Um', text: 'só no livro' }], columnPages: [], columnBlocks: 0, figureText: [], moved: [{ page: 4, text: 'trecho trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }] }),
+        fidelityAudit: async () => ({ checked: 9, emphasis: [{ page: 6, text: 'outsourcing', kind: 'itálico' as const, missingIn: 'livro' as const }], missingImages: [{ page: 7, after: 'antes da imagem' }] }),
+    });
+    const out = JSON.parse((await buildReportTool.run({}, ctx)).content);
+    expect(out.falhasPorSecao).toMatchObject({ estilos: 1, figuras: 1, textoPdf: 3 });
+    const text = report()!;
+    for (const s of ['"linha perdida"', '"4521"', '"trecho trocado" (3 linhas)', '"só no livro"', '"outsourcing": falta itálico no livro', 'depois de "antes da imagem"']) expect(text).toContain(s);
 });
 
 test('search_docs: acha a secção dos guias que responde à pergunta; sem assunto conhecido não inventa', async () => {
@@ -265,8 +294,6 @@ test('sugestões: as verificações com algo corrigível oferecem o passo seguin
     const b = setup([], { pageListAudit: async () => ({ ...ordem, missing: [{ page: 56, reason: 'branca' as const }] }) }); await checkPageListTool.run({}, b.ctx);
     expect(b.suggestions).toEqual([]); // só as em branco/Índice/figura: normal, nada a corrigir
 
-    const c = setup([chapter('Um', '<p>Texto de teste com mais de doze letras</p>')], { pdfStyles: async () => pdfRecuado }); await checkStylesTool.run({}, c.ctx);
-    expect(labels(c)).toEqual(['Corrigir estilos pelo PDF']);
     const d = setup([livroFigura], { pdfStyles: async () => pdfFigura }); await checkFiguresTool.run({}, d.ctx);
     expect(labels(d)).toEqual(['Pôr as figuras no sítio']);
 

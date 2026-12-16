@@ -7,6 +7,13 @@ import { DATA_DIR } from '../config.js';
 const MAX_EPUB_SIZE = 30_000_000;
 const MAX_COVER_SIZE = 3_000_000;
 
+// .tmp + rename: um servidor parado a meio não deixa o CSS ou a capa cortados. Nome único: dois saves em simultâneo não se pisam.
+async function writeAtomic(path, data) {
+  const tmp = `${path}.${crypto.randomUUID()}.tmp`;
+  await Bun.write(tmp, data);
+  renameSync(tmp, path);
+}
+
 export async function saveEpub(req, isbn) {
   const formData = await req.formData();
   const epubFile = formData.get('epub');
@@ -64,7 +71,7 @@ export async function getStyle(isbn) {
 export async function saveStyle(req, isbn) {
   const { css } = await req.json();
   if (typeof css !== 'string') return new Response("Missing css", { status: 400, headers: corsHeaders });
-  await Bun.write(join(DATA_DIR, isbn, 'style.css'), css);
+  await writeAtomic(join(DATA_DIR, isbn, 'style.css'), css);
   return Response.json({ ok: true }, { headers: corsHeaders });
 }
 
@@ -84,7 +91,7 @@ export async function saveCover(req, isbn) {
   if (magic[0] !== 0xFF || magic[1] !== 0xD8 || magic[2] !== 0xFF) {
     return Response.json({ error: 'A capa tem de ser JPEG' }, { status: 400, headers: corsHeaders });
   }
-  await Bun.write(join(DATA_DIR, isbn, 'cover.jpg'), cover);
+  await writeAtomic(join(DATA_DIR, isbn, 'cover.jpg'), cover);
   return Response.json({ message: 'Cover saved' }, { headers: corsHeaders });
 }
 

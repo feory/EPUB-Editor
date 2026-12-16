@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { TinyMCEEditor } from '../types';
 import { chapterOfTarget } from '../../../../utils/indice-marker';
 import { usePopupDismiss } from './popupDismiss';
+import { fold } from '../../../../utils/fold';
 
 export interface IndiceLinkSubtitle { chapterIndex: number; index: number; text: string; anchor?: true; id?: string }
 export interface IndiceLinkChapter { title: string; level: string }
@@ -21,7 +22,6 @@ interface Props {
 }
 
 // sem acentos/maiúsculas — "introducao" acha "Introdução"
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** "Ligar a…" do Índice: capítulos recolhidos, clicar na seta expande os subtítulos; pesquisa filtra e expande. */
 export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapters, subtitles, ownIndex, currentTarget, onPick, onClose }: Props) {
@@ -59,7 +59,7 @@ export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapt
             className="w-80 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
         >
             <div className="shrink-0 p-2 border-b border-slate-100">
-                <input
+                <input aria-label="Pesquisar capítulo ou subtítulo"
                     autoFocus
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
@@ -73,7 +73,7 @@ export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapt
                         Remover ligação
                     </button>
                 )}
-                {rows.length === 0 && <div className="px-2 py-3 text-slate-400">Sem resultados.</div>}
+                {rows.length === 0 && <div className="px-2 py-3 text-slate-500">Sem resultados.</div>}
                 {rows.map(({ c, i, subs }) => {
                     const expanded = !!query.trim() || open.has(i); // pesquisa expande os capítulos com resultados
                     return (
@@ -84,7 +84,7 @@ export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapt
                                         type="button"
                                         aria-label={expanded ? 'Recolher subtítulos' : 'Expandir subtítulos'}
                                         onClick={() => toggle(i)}
-                                        className="w-6 h-7 shrink-0 text-slate-400 hover:text-slate-700"
+                                        className="w-6 h-7 shrink-0 text-slate-500 hover:text-slate-700"
                                     >{expanded ? '▾' : '▸'}</button>
                                 ) : <span className="w-6 shrink-0" />}
                                 <button type="button" onClick={() => onPick(i)} className="flex-1 min-w-0 text-left truncate py-1.5 pr-2">

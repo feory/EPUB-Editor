@@ -4,6 +4,7 @@ import { ImageIcon, Download, Loader2, RotateCcw, Info } from 'lucide-react';
 import type { Ebook } from '../../api/ebooks-api';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useDialog } from '../../hooks/useDialog';
 
 interface CompletedTableProps {
     ebooks: Ebook[];
@@ -93,6 +94,7 @@ export const CompletedTable: React.FC<CompletedTableProps> = ({
 const LANGUAGES: Record<string, string> = { pt: 'Português', en: 'Inglês', es: 'Espanhol', fr: 'Francês' };
 
 export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> = ({ ebook, onClose }) => {
+    const dialogRef = useDialog(onClose);
     const field = (label: string, value?: string) => (
         <div className="space-y-1.5">
             <dt className="text-xs font-black text-text-muted uppercase tracking-wider ml-1">{label}</dt>
@@ -103,7 +105,7 @@ export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> 
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in duration-200 flex flex-col max-h-[90vh]" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700">Informações do Livro</h2>
                     <ModalCloseButton onClick={onClose} />

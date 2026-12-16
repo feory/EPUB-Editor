@@ -229,7 +229,7 @@ export const stmt = {
   listActivityLog:      db.prepare('SELECT * FROM activity_log ORDER BY created_at DESC LIMIT 1000'),
   // comments
   commentsListByIsbn:   db.prepare(`
-    SELECT c.*, u.email AS user_email, ${displayNameSql('u')} AS user_name FROM comments c JOIN users u ON u.id = c.user_id
+    SELECT c.*, u.email AS user_email, COALESCE(${displayNameSql('u')}, 'Utilizador removido') AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_id
     WHERE c.ebook_isbn = ? ORDER BY c.created_at ASC
   `),
   insertComment:        db.prepare(`
@@ -278,19 +278,25 @@ export function migrateGrammarToDb() {
   } catch {}
 }
 
+/** Apaga um ebook para sempre: registos (numa só transação) e a pasta. Única via, para a Reciclagem e a purga automática. */
+export const destroyEbook = (isbn) => {
+  db.transaction(() => {
+    stmt.hardDeleteEbook.run(isbn);
+    stmt.grammarDeleteIsbn.run(isbn);
+    stmt.grammarSessionDelete.run(isbn);
+    stmt.unshareAllForEbook.run(isbn);
+    stmt.deleteCommentsByIsbn.run(isbn);
+    stmt.deleteNotificationsByIsbn.run(isbn);
+  })();
+  try { rmSync(join(DATA_DIR, isbn), { recursive: true, force: true }); }
+  catch (err) { console.error(`[Trash] Falha ao remover ficheiros de ${isbn}:`, err.message); }
+};
+
 // `days` configurável (separador Sistema do Painel, ver server/scheduled-cleanup.js) — default
 // 30 mantém o comportamento de sempre para quem nunca mexeu na definição.
 export function purgeOldTrash(days = 30) {
   const old = db.query("SELECT ebook_isbn FROM ebooks WHERE deleted_at IS NOT NULL AND deleted_at < datetime('now', ?)").all(`-${days} days`);
-  for (const { ebook_isbn } of old) {
-    stmt.hardDeleteEbook.run(ebook_isbn);
-    stmt.grammarDeleteIsbn.run(ebook_isbn);
-    stmt.grammarSessionDelete.run(ebook_isbn);
-    stmt.unshareAllForEbook.run(ebook_isbn);
-    stmt.deleteCommentsByIsbn.run(ebook_isbn);
-    stmt.deleteNotificationsByIsbn.run(ebook_isbn);
-    try { rmSync(join(DATA_DIR, ebook_isbn), { recursive: true, force: true }); } catch {}
-  }
+  for (const { ebook_isbn } of old) destroyEbook(ebook_isbn);
   if (old.length > 0) console.log(`Purged ${old.length} ebooks from trash (> ${days} days)`);
   return old.length;
 }

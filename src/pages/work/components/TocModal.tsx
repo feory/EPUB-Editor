@@ -4,6 +4,7 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { UNTITLED_RE, type ChapterLevel } from '../../../utils/chapters';
 import type { ChapterActions } from '../chapterActions';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface Chapter {
     title: string;
@@ -22,6 +23,7 @@ const LEVEL_OPTIONS = Object.keys(LEVEL_LABEL) as Chapter['level'][];
 
 const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const [dragIndex, setDragIndex] = useState<number | null>(null);
     const [overIndex, setOverIndex] = useState<number | null>(null);
     const [editing, setEditing] = useState<{ index: number; value: string } | null>(null);
@@ -46,15 +48,15 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
                 <div className="flex items-center justify-between p-6 border-b border-border bg-slate-50/50">
                     <h2 className="text-xl font-bold text-slate-700 flex items-center gap-2">
                         <ListTree size={18} className="text-slate-500" />
-                        Editor de TOC
+                        Editor do Índice
                         <span className="group relative inline-flex cursor-help">
                             <Info size={15} className="text-slate-400" />
                             <span className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 w-64 rounded-lg border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-normal normal-case tracking-normal text-slate-700 opacity-0 shadow-lg transition-opacity group-hover:opacity-100 z-50">
-                                Arraste para reodernação.
+                                Arrasta para reordenar.
                             </span>
                         </span>
                     </h2>
@@ -62,7 +64,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                         <button
                             onClick={actions.add}
                             title="Novo capítulo"
-                            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-all"
+                            className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-all"
                         >
                             <Plus size={18} />
                         </button>
@@ -90,20 +92,20 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                             } ${LEVEL_INDENT[chapter.level]} ${dragIndex === index ? 'opacity-40' : 'hover:bg-slate-50'}`}
                         >
                             <GripVertical size={15} className="shrink-0 text-slate-300 cursor-grab active:cursor-grabbing" />
-                            <select
+                            <select aria-label="Nível"
                                 value={chapter.level}
                                 onChange={e => actions.changeLevel(index, e.target.value as Chapter['level'])}
                                 title="Nível"
-                                className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-slate-400 bg-transparent border border-transparent hover:border-slate-200 rounded-lg px-1 h-6 w-[72px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300"
+                                className="shrink-0 text-[11px] font-bold uppercase tracking-wide text-slate-500 bg-transparent border border-transparent hover:border-slate-200 rounded-lg px-1 h-6 w-[72px] cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300"
                             >
                                 {LEVEL_OPTIONS.map(l => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
                             </select>
                             {editing?.index === index ? (
-                                <input
+                                <input aria-label="Título do capítulo"
                                     autoFocus
                                     value={editing.value}
                                     onChange={e => setEditing({ index, value: e.target.value })}
-                                    onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') setEditing(null); }}
+                                    onKeyDown={e => { if (e.key === 'Enter') commitEdit(); if (e.key === 'Escape') { e.preventDefault(); setEditing(null); } }}
                                     onBlur={commitEdit}
                                     className="flex-1 text-sm text-slate-700 bg-white border border-slate-300 rounded-lg px-2 h-8 focus:outline-none focus:ring-2 focus:ring-slate-300"
                                 />
@@ -117,7 +119,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                                 </button>
                             )}
                             {editing?.index === index ? (
-                                <button onMouseDown={(e) => e.preventDefault()} onClick={commitEdit} className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white">
+                                <button aria-label="Confirmar título" title="Confirmar título" onMouseDown={(e) => e.preventDefault()} onClick={commitEdit} className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white">
                                     <Check size={14} />
                                 </button>
                             ) : confirmDelete === index ? (
@@ -142,21 +144,21 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                                     <button
                                         onClick={() => startEdit(index, chapter.title)}
                                         title="Editar título"
-                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-200 hover:text-slate-700 transition-all"
+                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 transition-all"
                                     >
                                         <Edit2 size={13} />
                                     </button>
                                     <button
                                         onClick={() => actions.duplicate(index)}
                                         title="Duplicar capítulo"
-                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-200 hover:text-slate-700 transition-all"
+                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-slate-700 transition-all"
                                     >
                                         <Copy size={13} />
                                     </button>
                                     <button
                                         onClick={() => setConfirmDelete(index)}
                                         title="Eliminar capítulo"
-                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-200 hover:text-rose-600 transition-all"
+                                        className="shrink-0 w-6 h-6 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-200 hover:text-rose-600 transition-all"
                                     >
                                         <Trash2 size={13} />
                                     </button>
@@ -171,7 +173,7 @@ const TocModalComponent: React.FC<TocModalProps> = ({ chapters, actions, onClose
                             className={`h-8 rounded-xl ${dragIndex !== null && overIndex === chapters.length ? 'border-t-2 border-slate-500' : ''}`}
                         />
                     )}
-                    {chapters.length === 0 && <p className="p-6 text-center text-sm text-slate-400">Sem capítulos.</p>}
+                    {chapters.length === 0 && <p className="p-6 text-center text-sm text-slate-500">Sem capítulos.</p>}
                 </div>
             </div>
         </div>

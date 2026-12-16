@@ -219,3 +219,68 @@ test('conversa: a optimização fica no painel até o utilizador aprovar; o "Apr
     expect(ai.state().converted!.kind).toBe('clean');
     expect(ai.state().lines.at(-1)!.text).toBe('Optimizado.');
 });
+
+test('fix_indesign: retira só o href das ligações partidas, no anexo e no resultado', async () => {
+    const session = await sessionOf();
+    const zip = await JSZip.loadAsync(session.bytes);
+    const c1 = (await zip.file('OEBPS/c1.xhtml')!.async('text')).replace('<img src="image/fig.png" alt=""/>',
+        '<a href="c1.xhtml#nada"><img src="image/fig.png" alt=""/></a><a href="nao-existe.xhtml">x</a><a id="a" href="#a">ok</a><a href="https://exemplo.pt">fora</a>');
+    zip.file('OEBPS/c1.xhtml', c1);
+    session.bytes = await zip.generateAsync({ type: 'uint8array' });
+    const { json } = await run('fix_indesign', {}, ctxOf(session));
+    expect(json.ligacoesRemovidas.map((l: { href: string }) => l.href)).toEqual(['c1.xhtml#nada', 'nao-existe.xhtml']);
+    expect(session.result!.kind).toBe('fix');
+    const out = await (await JSZip.loadAsync(session.result!.bytes)).file('OEBPS/c1.xhtml')!.async('text');
+    expect(out).toContain('<a><img src="image/fig.png" alt=""/></a><a>x</a><a id="a" href="#a">ok</a><a href="https://exemplo.pt">fora</a>');
+    expect((await run('fix_indesign', {}, ctxOf(session))).json.resultado).toBeString();
+});
+
+test('describe_images: a língua é a do texto, não a 1.ª dc:language', async () => {
+    const session = await sessionOf();
+    const zip = await JSZip.loadAsync(session.bytes);
+    const opf = (await zip.file('OEBPS/content.opf')!.async('text')).replace('<dc:language>', '<dc:language>en-GB</dc:language><dc:language>');
+    zip.file('OEBPS/content.opf', opf);
+    session.bytes = await zip.generateAsync({ type: 'uint8array' });
+    let asked = '';
+    await run('describe_images', {}, ctxOf(session, { api: { ...api(), describe: async (_images, language) => { asked = language; return []; } } }));
+    expect(asked).toBe('pt-PT');
+});
+
+test('só texto alternativo: aprovar devolve o EPUB apenas com os textos, o resto igual', async () => {
+    const ai = createIndesignAssistant({ api: api(), chat: async () => ({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }) as ChatResponse });
+    const bytes = await makeEpub();
+    ai.attach(new File([bytes], 'livro.epub'), bytes);
+    await ai.approveAlts([{ path: 'image/fig.png', url: '', chapter: '', alt: 'Um "quadrado"', decorative: false }]);
+    expect(ai.state().converted?.kind).toBe('alt');
+    const [before, after] = await Promise.all([JSZip.loadAsync(bytes), JSZip.loadAsync(new Uint8Array(await ai.convertedFile()!.arrayBuffer()))]);
+    const text = (z: JSZip, path: string) => z.file(path)!.async('text');
+    expect(await text(after, 'OEBPS/c1.xhtml')).toBe((await text(before, 'OEBPS/c1.xhtml')).replace('alt=""/>', 'alt="Um &quot;quadrado&quot;"/>'));
+    expect(await text(after, 'OEBPS/content.opf')).toBe(await text(before, 'OEBPS/content.opf')); // sem índice de navegação: não declara
+});
+
+test('só texto alternativo: com tudo cumprido, declara dcterms:conformsTo', async () => {
+    const zip = await JSZip.loadAsync(await makeEpub());
+    const opf = (await zip.file('OEBPS/content.opf')!.async('text'))
+        .replace('</metadata>', '<meta property="schema:accessibilitySummary">This publication conforms to WCAG 2.0 Level AA.</meta></metadata>')
+        .replace('<manifest>', '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>');
+    zip.file('OEBPS/content.opf', opf);
+    zip.file('OEBPS/nav.xhtml', '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>n</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">Um</a></li></ol></nav></body></html>');
+    const bytes = await zip.generateAsync({ type: 'uint8array' }) as Uint8Array<ArrayBuffer>;
+    const ai = createIndesignAssistant({ api: api(), chat: async () => ({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }) as ChatResponse });
+    ai.attach(new File([bytes], 'livro.epub'), bytes);
+    await ai.approveAlts([{ path: 'image/fig.png', url: '', chapter: '', alt: 'Um quadrado', decorative: false }]);
+    const out = await JSZip.loadAsync(new Uint8Array(await ai.convertedFile()!.arrayBuffer()));
+    expect(await out.file('OEBPS/content.opf')!.async('text')).toContain('<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>');
+});
+
+test('validate_indesign: conta as notas de um EPUB do InDesign por converter', async () => {
+    const session = await sessionOf();
+    const zip = await JSZip.loadAsync(session.bytes);
+    const c1 = (await zip.file('OEBPS/c1.xhtml')!.async('text'))
+        .replace('um texto.', 'um texto.<span><a class="_idFootnoteLink" id="f1-backlink" href="#f1">1</a></span>')
+        .replace('</body>', '<section class="_idFootnotes"><ol><li id="f1" class="_idFootnote"><p class="TXT"><span><a class="_idFootnoteAnchor" href="#f1-backlink">1</a></span> Nota.</p></li></ol></section></body>');
+    zip.file('OEBPS/c1.xhtml', c1);
+    session.bytes = await zip.generateAsync({ type: 'uint8array' });
+    const { json } = await run('validate_indesign', { type: 'notes' }, ctxOf(session));
+    expect(json.notes).toEqual({ ok: true, notas: 1, chamadas: 1, problemas: [] });
+});

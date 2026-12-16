@@ -12,6 +12,7 @@ import { charStyles, paragraphStyles } from '../../../utils/user-styles';
 import { EDITOR_CLASSES } from '../../../utils/editor-classes';
 import { classesForRules } from '../../../utils/book-styles';
 import { TOOL_SPECS } from '../../../../shared/ai-contract.js';
+import { placePath } from '../../../../shared/app-places.js';
 
 export type Block = { type: string; [key: string]: unknown };
 export interface AgentMessage { role: 'user' | 'assistant'; content: string | Block[] }
@@ -75,6 +76,8 @@ export async function runAgent(opts: {
 
     const { messages: out, text: raw } = await runToolLoop({ messages, send: opts.send, signal: opts.signal, onStep: opts.onStep, onText: opts.onText, execute, stepLabel, parallel: (c) => READ_ONLY_TOOLS.has(String(c.name)) });
     const { text, choices } = takeChoices(raw);
+    // a resposta manda para o texto alternativo: o atalho abre a Galeria já no gerador
+    if (text.includes(placePath('alt'))) ctx.suggest({ label: 'Gerar texto alternativo', prompt: 'Gerar texto alternativo', edits: true, go: 'gerar_alt' });
     // As opções da pergunta vêm primeiro: é a elas que o utilizador está a responder.
     const offered = choices.map((c) => ({ label: c, prompt: c }));
     return { messages: out, text, proposal, report, revert, card, suggestions: [...offered, ...suggestions.filter((s) => !choices.includes(s.label))] };

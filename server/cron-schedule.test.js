@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { parseCron, nextRun } from './cron-schedule.js';
+import { parseCron, nextRun, runAt } from './cron-schedule.js';
 
 test('parseCron: rejeita expressão sem 5 campos', () => {
   expect(() => parseCron('* * *')).toThrow();
@@ -28,4 +28,12 @@ test('nextRun: "0 3 * * *" acerta o próximo 03:00, hoje se ainda não passou, a
 test('nextRun: passo "*/15" só bate nos minutos 0/15/30/45', () => {
   const next = nextRun('*/15 * * * *', new Date('2026-01-01T10:05:00'));
   expect(next.getMinutes()).toBe(15);
+});
+
+test('runAt: uma espera maior que o limite do setTimeout não dispara logo', async () => {
+  let ran = false;
+  const cancel = runAt(new Date(Date.now() + 30 * 24 * 3600 * 1000), () => { ran = true; });
+  await Bun.sleep(50);
+  cancel();
+  expect(ran).toBe(false);
 });

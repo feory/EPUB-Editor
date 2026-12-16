@@ -55,7 +55,7 @@ const NewStyleForm: React.FC<{
     };
     return (
         <form onSubmit={submit} className="flex flex-col gap-2 p-3 rounded-lg border border-border bg-slate-50">
-            <input autoFocus placeholder="Nome (ex.: Epígrafe)" value={draft.name}
+            <input aria-label="Nome do estilo" autoFocus placeholder="Nome (ex.: Epígrafe)" value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value, error: '' })}
                 className="px-2 py-1.5 rounded-md border border-border bg-white text-sm" />
             <TextFields value={draft.props} onChange={(patch) => setDraft({ ...draft, props: { ...draft.props, ...patch }, error: '' })} />
@@ -90,7 +90,7 @@ const StyleNameField: React.FC<{ cls: string; onRename: (newCls: string) => stri
     );
 };
 
-const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-400 transition-all';
+const HEADER_ICON = 'p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 transition-all';
 const hasOwnValues = (inline: TextProps) => Object.values(inline).some((v) => v !== '' && v !== null);
 
 // Painel "Estilos de Parágrafo" (à InDesign): lista dos estilos do livro com o do bloco marcado, "+" quando o bloco tem
@@ -117,20 +117,21 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
     const vocab = paragraphStyleVocabulary(css);
     const userStyles = vocab.book;
     const known = new Set(vocab.all);
+    const allLabel = tag === 'p' ? 'Todos os parágrafos' : `Todos os títulos ${tag.slice(1)}`;
     const groups = [
-        { title: 'Básico', rows: [{ key: tag, label: `Todos os <${tag}>`, onEdit: () => setEditing(tag) }] },
+        { title: 'Básico', rows: [{ key: tag, label: allLabel, onEdit: () => setEditing(tag) }] },
         { title: 'Base', rows: vocab.base.map((cls) => row(cls, vocab.label(cls))) },
         { title: 'Do livro', rows: userStyles.map((cls) => row(cls, cls, { menu: actions.menu(cls, false, () => setEditing(`.${cls}`)) })) },
-        // Classes do bloco sem estilo (p.ex. vindas da importação): sem linha não se tiram.
-        { title: 'Outras neste bloco', rows: (text?.classes ?? []).filter((c) => !known.has(c)).map((c) => row(c, c, { onEdit: undefined })) },
+        // Classes do bloco sem estilo (p.ex. vindas da importação, ou com a regra perdida): sem linha não se tiram; o lápis (re)cria a regra.
+        { title: 'Outras neste bloco', rows: (text?.classes ?? []).filter((c) => !known.has(c)).map((c) => row(c, c)) },
     ];
 
     const editingCls = editing?.startsWith('.') ? editing.slice(1) : null;
-    const editingLabel = editing === tag ? `Todos os <${tag}>` : (editingCls ? vocab.label(editingCls) : '');
+    const editingLabel = editing === tag ? allLabel : (editingCls ? vocab.label(editingCls) : '');
     return (
         <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
             <PanelResizeHandle width={width} onResize={onResize} />
-            <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
+            <div className="px-6 h-[47px] shrink-0 border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
                 <div className="flex items-center gap-2 min-w-0">
                     {editing && <button onClick={() => setEditing(null)} title="Voltar à lista" aria-label="Voltar à lista" className={`${HEADER_ICON} hover:text-text-main`}><ChevronLeft size={16} /></button>}
                     <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest truncate">Estilos de Parágrafo</h3>
@@ -140,7 +141,7 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
                         <button onClick={() => onEdit({ target: 'text', patch: EMPTY_TEXT })} title="Limpar alterações locais do bloco" aria-label="Limpar alterações locais do bloco"
                             className={`${HEADER_ICON} hover:text-text-main`}><Eraser size={16} /></button>
                     )}
-                    <button onClick={onClose} aria-label="Fechar" className={`${HEADER_ICON} hover:text-rose-500`}><X size={16} /></button>
+                    <button onClick={onClose} aria-label="Fechar" className={`${HEADER_ICON} hover:text-slate-700`}><X size={16} /></button>
                 </div>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-6 flex flex-col gap-6">

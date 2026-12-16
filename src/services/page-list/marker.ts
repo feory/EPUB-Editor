@@ -7,6 +7,15 @@
 export const PAGEBREAK_MARKER_RE = /<span\b[^>]*\bclass="[^"]*\bpagebreak\b[^"]*"[^>]*><\/span>/g;
 export const DATA_PAGE_RE = /\bdata-page="(\d+)"/;
 
+export const pageNumbers = (html: string): number[] => Array.from(html.matchAll(new RegExp(DATA_PAGE_RE, 'g')), (m) => Number(m[1]));
+
+/** Número a sugerir para um marcador novo: o seguinte ao anterior no capítulo, o anterior ao 1.º do capítulo, ou o seguinte ao último dos capítulos anteriores. */
+export function suggestPage(before: number[], inChapter: number[], previousChapters: number[]): number {
+    if (before.length) return before[before.length - 1] + 1;
+    if (inChapter.length) return Math.max(1, inChapter[0] - 1);
+    return (previousChapters[previousChapters.length - 1] ?? 0) + 1;
+}
+
 /**
  * Converte os marcadores do editor (`<span class="pagebreak" data-page="N">`) na forma
  * semântica do EPUB e recolhe (secção, página) para a page-list. Usado no export por secção.

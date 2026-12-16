@@ -169,11 +169,11 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
             <div className="text-xs font-bold text-text-muted uppercase tracking-widest px-1">Margens de Corte</div>
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-white p-3 rounded-xl border border-border shadow-sm">
-                <div className="text-[10px] font-bold text-rose-500 uppercase">Superior</div>
+                <div className="text-[11px] font-bold text-rose-500 uppercase">Superior</div>
                 <div className="text-xl font-black text-text-main">{headerPercentage}%</div>
               </div>
               <div className="bg-white p-3 rounded-xl border border-border shadow-sm">
-                <div className="text-[10px] font-bold text-rose-500 uppercase">Inferior</div>
+                <div className="text-[11px] font-bold text-rose-500 uppercase">Inferior</div>
                 <div className="text-xl font-black text-text-main">{footerMarginPercentage}%</div>
               </div>
             </div>
@@ -200,11 +200,11 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
               {imageSettings.compress && (
                 <>
                   <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-bold uppercase">
+                    <div className="flex justify-between text-[11px] font-bold uppercase">
                       <span className="text-text-muted">Qualidade (JPEG)</span>
                       <span className="text-primary">{Math.round(imageSettings.quality * 100)}%</span>
                     </div>
-                    <input 
+                    <input aria-label="Qualidade (JPEG)" 
                       type="range" 
                       min="0.1" max="1.0" step="0.1" 
                       className="w-full accent-primary"
@@ -214,11 +214,11 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
                   </div>
 
                   <div className="space-y-2">
-                    <div className="flex justify-between text-[10px] font-bold uppercase">
+                    <div className="flex justify-between text-[11px] font-bold uppercase">
                       <span className="text-text-muted">Largura Máxima</span>
                       <span className="text-primary">{imageSettings.maxWidth}px</span>
                     </div>
-                    <select 
+                    <select aria-label="Largura máxima" 
                       className="w-full p-2 bg-slate-50 border border-border rounded-lg text-xs font-bold"
                       value={imageSettings.maxWidth}
                       onChange={(e) => setImageSettings({...imageSettings, maxWidth: parseInt(e.target.value)})}
@@ -237,14 +237,14 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
           <div className="space-y-4 pt-4 border-t border-slate-200">
             <div className="text-xs font-bold text-text-muted uppercase tracking-widest px-1">Navegação</div>
             <div className="flex items-center justify-between bg-white p-2 rounded-xl border border-border shadow-sm">
-              <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1 || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
+              <button aria-label="Página anterior" title="Página anterior" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1 || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
                 <ChevronLeft size={20} />
               </button>
               <div className="flex items-center gap-2">
-                <input type="number" min="1" max={totalPages} value={currentPage} onChange={(e) => { const page = parseInt(e.target.value); if (page >= 1 && page <= totalPages) setCurrentPage(page); }} className="w-12 h-10 border border-border rounded-lg text-center font-bold text-text-main focus:border-primary outline-none" disabled={isLoading} />
+                <input aria-label="Página" type="number" min="1" max={totalPages} value={currentPage} onChange={(e) => { const page = parseInt(e.target.value); if (page >= 1 && page <= totalPages) setCurrentPage(page); }} className="w-12 h-10 border border-border rounded-lg text-center font-bold text-text-main focus:border-primary outline-none" disabled={isLoading} />
                 <span className="text-xs font-bold text-text-muted italic">de {totalPages}</span>
               </div>
-              <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
+              <button aria-label="Página seguinte" title="Página seguinte" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages || isLoading} className="w-10 h-10 flex items-center justify-center rounded-lg hover:bg-slate-100 disabled:opacity-30 transition-colors">
                 <ChevronRight size={20} />
               </button>
             </div>
@@ -264,10 +264,10 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
             {!isLoading && (
               <>
                 <div className={`absolute left-0 right-0 h-1 bg-rose-500 cursor-ns-resize z-40 group transition-all ${isDraggingHeader ? 'bg-rose-600' : 'hover:h-1.5'}`} style={{ top: `${headerY}px` }} onMouseDown={() => handleMouseDown(true)}>
-                  <div className="absolute -top-3 right-4 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Topo ({headerPercentage}%)</div>
+                  <div className="absolute -top-3 right-4 bg-rose-500 text-white text-[11px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Topo ({headerPercentage}%)</div>
                 </div>
                 <div className={`absolute left-0 right-0 h-1 bg-rose-500 cursor-ns-resize z-40 group transition-all ${isDraggingFooter ? 'bg-rose-600' : 'hover:h-1.5'}`} style={{ top: `${footerY}px` }} onMouseDown={() => handleMouseDown(false)}>
-                  <div className="absolute -bottom-3 right-4 bg-rose-500 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Base ({footerMarginPercentage}%)</div>
+                  <div className="absolute -bottom-3 right-4 bg-rose-500 text-white text-[11px] font-bold px-2 py-0.5 rounded uppercase pointer-events-none group-hover:scale-110 transition-transform">Base ({footerMarginPercentage}%)</div>
                 </div>
                 <div className="absolute top-0 left-0 right-0 bg-slate-900/40 pointer-events-none border-b border-rose-400" style={{ height: `${headerY}px` }} />
                 <div className="absolute bottom-0 left-0 right-0 bg-slate-900/40 pointer-events-none border-t border-rose-400" style={{ top: `${footerY}px`, height: `${pageHeight - footerY}px` }} />

@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from 'fs';
-import { readdir, unlink, stat, rm } from 'fs/promises';
+import { existsSync } from 'fs';
+import { readdir, stat, rm } from 'fs/promises';
 import { requireAdmin } from '../middleware/auth.js';
 import { join } from 'path';
 import { corsHeaders, safeSegment } from '../response.js';
@@ -202,45 +202,6 @@ export async function getPresence(user) {
   return Response.json({ data }, { headers: corsHeaders });
 }
 
-export async function migrateEpubs(user) {
-  const adminErr = requireAdmin(user);
-  if (adminErr) return adminErr;
-  let migratedCount = 0;
-  const errors = [];
-  try {
-    for (const isbn of await readdir(DATA_DIR)) {
-      const ebookDir = join(DATA_DIR, isbn);
-      if (!(await stat(ebookDir)).isDirectory()) continue;
-      const allFiles = await readdir(ebookDir);
-      const files = [];
-      for (const f of allFiles) {
-        if (f.endsWith('.epub') && (await stat(join(ebookDir, f))).isFile()) files.push(f);
-      }
-      if (files.length === 0) continue;
-      const epubDir = join(ebookDir, 'Epub');
-      if (!existsSync(epubDir)) mkdirSync(epubDir, { recursive: true });
-      for (const file of files) {
-        try {
-          const oldPath = join(ebookDir, file);
-          const newPath = join(epubDir, file);
-          await Bun.write(newPath, Bun.file(oldPath));
-          await unlink(oldPath);
-          migratedCount++;
-          debugLog(`Migrated: ${isbn}/${file}`);
-        } catch (err) {
-          errors.push(`${isbn}/${file}: ${err.message}`);
-        }
-      }
-    }
-    return Response.json({
-      success: true, message: 'Migration completed', migratedCount,
-      ...(errors.length ? { errors } : {}),
-    }, { headers: corsHeaders });
-  } catch (err) {
-    return Response.json({ success: false, error: err.message, migratedCount, errors }, { status: 500, headers: corsHeaders });
-  }
-}
-
 export async function getBackupLog(user) {
   const adminErr = requireAdmin(user);
   if (adminErr) return adminErr;
@@ -286,14 +247,25 @@ export async function runBackup(user) {
   return Response.json({ message: 'Mirror iniciado em background — confere os logs do servidor quando terminar.' }, { headers: corsHeaders });
 }
 
+// A versão só muda com um deploy, e o /api/health é público: um Java por pedido deixava qualquer um encher a memória.
+// Guarda-se a promessa (pedidos em simultâneo partilham o mesmo Java); uma falha não se guarda.
+let epubcheckVersion = null;
+function readEpubcheckVersion() {
+  epubcheckVersion ??= (async () => {
+    try {
+      const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, "--version"], { stdout: "pipe", stderr: "pipe" });
+      const version = await Bun.readableStreamToText(proc.stdout);
+      await proc.exited;
+      if (proc.exitCode === 0) return version.trim();
+    } catch {}
+    epubcheckVersion = null;
+    return "not installed";
+  })();
+  return epubcheckVersion;
+}
+
 export async function healthCheck() {
-  let epubcheckStatus = "not installed";
-  try {
-    const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, "--version"], { stdout: "pipe", stderr: "pipe" });
-    const version = await Bun.readableStreamToText(proc.stdout);
-    await proc.exited;
-    if (proc.exitCode === 0) epubcheckStatus = version.trim();
-  } catch {}
+  const epubcheckStatus = await readEpubcheckVersion();
   return Response.json({
     status: "ok",
     version: pkg.version,

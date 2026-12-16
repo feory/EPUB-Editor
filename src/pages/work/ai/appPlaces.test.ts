@@ -18,18 +18,20 @@ test('o prompt dá ao modelo todos os caminhos, e todos os que cita são reconhe
     const { SYSTEM } = await import('../../../../server/routes/ai.js');
     for (const id of ids) expect(SYSTEM).toContain(`"${placePath(id)}"`);
     // qualquer "Menu → …" escrito no prompt tem de dar um botão
-    const quoted: string[] = SYSTEM.match(/(Galeria|Home|Ferramentas|Validações|Exportar) → [^".,;()]+/g) ?? [];
+    const quoted: string[] = SYSTEM.match(/(Galeria|Home|Ficheiro|Índices|Ajustes|Ajuda|Validações|Exportar) → [^".,;()]+/g) ?? [];
     for (const path of quoted) expect(placesIn(path).length, path).toBe(1);
 });
 
 test('os menus da app mostram os mesmos nomes', () => {
-    const toolbar = source('pages/work/components/WorkToolbar.tsx');
-    const elsewhere: Partial<Record<AppPlace, true>> = { alt: true, metadata: true, pdfPanel: true };
+    const menus = source('pages/work/components/RailMenus.tsx') + source('pages/work/components/ToolsMenu.tsx') + source('pages/work/components/HelpMenu.tsx');
+    const elsewhere: Partial<Record<AppPlace, true>> = { alt: true, metadata: true, pdfPanel: true, preview: true, export: true };
     for (const id of ids.filter((i) => !elsewhere[i])) {
-        expect(toolbar).toContain(`{placeLabel('${id}')}`);
-        for (const group of APP_PLACES[id].path.slice(0, -1)) expect(toolbar).toContain(`>${group}</span>`);
+        expect(menus).toContain(`{placeLabel('${id}')}`);
+        for (const group of APP_PLACES[id].path.slice(0, -1)) expect(menus).toMatch(new RegExp(`label="${group}"|>${group}</span>`));
     }
     expect(source('pages/home/ebookRow.tsx')).toContain("label: placeLabel('metadata')");
+    expect(source('pages/work/components/StylesRail.tsx')).toContain("placeLabel('preview')");
+    expect(source('pages/work/components/RailMenus.tsx')).toContain("placeLabel('export')");
     expect(placeLabel('alt')).toContain('Texto alternativo');
     expect(source('pages/work/components/ImageGallerySidebar.tsx')).toContain("'Texto alternativo'");
 });

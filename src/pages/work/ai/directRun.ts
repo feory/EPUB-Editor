@@ -12,7 +12,8 @@ const FIXES = new Set<DirectTool>(['fix_styles', 'fix_page_list', 'fix_figures']
 
 export interface DirectResult { text: string; card: Card | null; proposal: Proposal | null; report: string | null; suggestions: Suggestion[]; /** O que o modelo vê no histórico: a frase e o resultado em texto. */ note: string }
 
-export async function runDirect(name: DirectTool, workspace: AiWorkspace): Promise<DirectResult> {
+/** `only`: os grupos de diferenças escolhidos no cartão de estilos (fix_styles). */
+export async function runDirect(name: DirectTool, workspace: AiWorkspace, only?: string[]): Promise<DirectResult> {
     let card: Card | null = null;
     let report: string | null = null;
     let proposal: Proposal | null = null;
@@ -22,7 +23,7 @@ export async function runDirect(name: DirectTool, workspace: AiWorkspace): Promi
         deliver: (r) => { report = r; }, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); },
     };
     if (FIXES.has(name)) {
-        const res = await AI_TOOLS.find((t) => t.name === 'preview_rules')!.run({ rules: [], operations: [{ type: name }] }, ctx);
+        const res = await AI_TOOLS.find((t) => t.name === 'preview_rules')!.run({ rules: [], operations: [{ type: name, ...(only && { only }) }] }, ctx);
         const p = proposal as Proposal | null;
         if (!p) { const text = res.is_error ? res.content : 'Não há nada que se corrija automaticamente (o que sobra pede decisão tua: vê o que a verificação indicou).'; return { text, card: null, proposal: null, report: null, suggestions: [], note: text }; }
         const lines = summarizeProposal(p);

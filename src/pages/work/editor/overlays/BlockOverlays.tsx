@@ -11,17 +11,21 @@ import { useStyles } from '../../../../context/StyleContext';
 import { paragraphStyles } from '../../../../utils/user-styles';
 
 type Pos = { top: number; left: number };
+import { EditTitleModal } from '../../components/ChapterSidebar';
 
 export type ElementAction = 'copy' | 'cut' | 'duplicate' | 'before' | 'after' | 'copyStyles' | 'pasteStyles'
-    | 'group' | 'ungroup' | 'delete' | 'selectContainer' | 'duplicateContainer' | 'deleteContainer';
+    | 'group' | 'ungroup' | 'delete' | 'selectContainer' | 'duplicateContainer' | 'deleteContainer' | 'rename';
 /** Menu "⋮" do elemento selecionado: posição + o que o menu oferece. `up`: abre para cima do botão. */
-export interface ElementMenuState extends Pos { hasStyles: boolean; boxed: boolean; container: 'grid' | 'box' | null }
+export interface ElementMenuState extends Pos { hasStyles: boolean; boxed: boolean; container: 'grid' | 'box' | null; chapterBreak: boolean }
 
 // Único sítio que define esta forma — useBlockOverlays deriva o seu "internal" bag daqui
 // via Omit (readOnly é o único que atravessa de fora). A edição de HTML inline vive à parte
 // (HtmlEdit.tsx).
 export interface BlockOverlaysProps {
-    plusMenu: Pos | null;
+    renaming: string | null;                // nome do capítulo a editar (modal da Estrutura)
+    confirmRename: (value: string) => void;
+    closeRename: () => void;
+    plusMenu: (Pos & { nested?: boolean }) | null;
     gripMenu: Pos | null;
     hrCtl: Pos | null;
     menuBtn: Pos | null;                    // botão "⋮" do elemento selecionado
@@ -60,7 +64,7 @@ type Props = BlockOverlaysProps;
 
 /** Overlays estilo Notion renderizados FORA do iframe (posição fixed em coords da viewport). */
 export function BlockOverlays({
-    plusMenu, gripMenu, hrCtl, menuBtn, parentHandle, selectParent, boxBar, setBoxVariant, openGridPanel, openBoxPanel, gridPlus, gridMenu, openGridMenu, closeGridMenu, gridAction, elMenu, openElementMenu, closeElementMenu, elementAction, dropLine, closePlusMenu, plusAction,
+    renaming, confirmRename, closeRename, plusMenu, gripMenu, hrCtl, menuBtn, parentHandle, selectParent, boxBar, setBoxVariant, openGridPanel, openBoxPanel, gridPlus, gridMenu, openGridMenu, closeGridMenu, gridAction, elMenu, openElementMenu, closeElementMenu, elementAction, dropLine, closePlusMenu, plusAction,
     dismissGripMenu, gripAction, setHrWidth, deleteHr,
     styleMenu, styleAction, anchorAction, pageBreakAction, pageBreakRemoveAction, closeStyleMenu, readOnly,
 }: Props) {
@@ -75,15 +79,15 @@ export function BlockOverlays({
                     <div className="fixed inset-0 z-[110]" onMouseDown={(e) => { e.preventDefault(); closePlusMenu(); }} />
                     <div
                         style={{ position: 'fixed', top: plusMenu.top - 10, left: plusMenu.left, transform: 'translate(-50%, -100%)', zIndex: 111 }}
-                        className="w-64 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
+                        className="w-80 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Inserir bloco</div>
+                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Inserir bloco</div>
                         <div className="grid grid-cols-2 gap-0.5">
                             {([
                                 ['p', 'Parágrafo', Pilcrow], ['h1', 'Título 1', Heading1], ['h2', 'Título 2', Heading2], ['h3', 'Título 3', Heading3],
                                 ['p-quote', 'Citação', Quote], ['p-small', 'Texto pequeno', Type], ['footnote', 'Nota de rodapé', StickyNote], ['image', 'Imagem', ImageIcon],
                                 ['hr', 'Divisória', Minus], ['box', 'Caixa', Square], ['chapterbreak', 'Capítulo sem Título', BookMarked],
-                            ] as const).map(([type, label, Icon]) => (
+                            ] as const).filter(([type]) => !(plusMenu.nested && type === 'chapterbreak')).map(([type, label, Icon]) => (
                                 <button
                                     key={type}
                                     type="button"
@@ -145,7 +149,7 @@ export function BlockOverlays({
                         style={{ position: 'fixed', top: styleMenu.top, left: styleMenu.left, zIndex: 1401 }}
                         className="w-72 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Estilos</div>
+                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Estilos</div>
                         <div className="grid grid-cols-2 gap-0.5">
                             {[...(styleMenu.kind === 'para' ? MORE_STYLES_PARA : MORE_STYLES_HEAD), ...customParaStyles].map(([format, label]) => (
                                 <button
@@ -209,10 +213,10 @@ export function BlockOverlays({
             {!readOnly && menuBtn && (
                 // preventDefault no mousedown: o editor não perde o foco (senão o anel e o botão desapareciam antes do clique)
                 <button
-                    type="button" title="Opções do bloco"
+                    type="button" title="Opções do bloco (Alt+Shift+M)" aria-label="Opções do bloco" data-block-menu
                     onMouseDown={(ev) => ev.preventDefault()} onClick={(ev) => openElementMenu(ev.currentTarget.getBoundingClientRect())}
                     style={{ position: 'fixed', top: menuBtn.top, left: menuBtn.left, zIndex: 100 }}
-                    className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-400 hover:text-slate-700 hover:bg-slate-50 transition-colors"
+                    className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                     <MoreVertical size={14} />
                 </button>
@@ -288,7 +292,7 @@ export function BlockOverlays({
                         style={{ position: 'fixed', top: gridMenu.top, left: gridMenu.left, transform: `translate(-50%, ${gridMenu.up ? '-100%' : '0'})`, zIndex: 111 }}
                         className="w-44 p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">Adicionar à grelha</div>
+                        <div className="px-2 pt-1 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Adicionar à grelha</div>
                         {([['col', 'Coluna', Columns2], ['text', 'Texto', Type], ['image', 'Imagem', ImageIcon], ['row', 'Linha', Rows2], ['box', 'Caixa', Square]] as const).map(([kind, label, Icon]) => (
                             <button
                                 key={kind} type="button"
@@ -302,15 +306,18 @@ export function BlockOverlays({
                     </div>
                 </>
             )}
+            {renaming !== null && <EditTitleModal initialValue={renaming} onConfirm={confirmRename} onClose={closeRename} />}
             {elMenu && (
                 <>
                     <div className="fixed inset-0 z-[110]" onMouseDown={(e) => { e.preventDefault(); closeElementMenu(); }} />
                     <div
                         ref={openUpIfClipped(elMenu.top)}
-                        style={{ position: 'fixed', top: elMenu.top, left: elMenu.left, maxHeight: `calc(100vh - ${elMenu.top}px - 8px)`, zIndex: 111 }}
+                        data-element-menu role="group" aria-label="Opções do bloco"
+                        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); closeElementMenu(); document.querySelector<HTMLIFrameElement>('.tox-edit-area__iframe')?.contentWindow?.focus(); } }}
+                        style={{ position: 'fixed', top: elMenu.top, left: elMenu.left, zIndex: 111 }}
                         className="w-60 overflow-y-auto p-1.5 rounded-xl border border-slate-200 bg-white shadow-xl ring-1 ring-black/5 text-sm text-slate-700"
                     >
-                        {([
+                        {((elMenu.chapterBreak ? [[['rename', 'Editar nome', Pencil]], [['delete', 'Eliminar', Trash2]]] : [
                             [['copy', 'Copiar', Copy], ['cut', 'Cortar', Scissors], ['duplicate', 'Duplicar', CopyPlus],
                                 ['before', 'Inserir antes', ArrowUpToLine], ['after', 'Inserir depois', ArrowDownToLine]],
                             [['copyStyles', 'Copiar estilos', Paintbrush], ...(elMenu.hasStyles ? [['pasteStyles', 'Colar estilos', ClipboardPaste]] : [])],
@@ -322,7 +329,7 @@ export function BlockOverlays({
                                 ['deleteContainer', 'Eliminar caixa', Trash2],
                             ]] : []),
                             [['delete', 'Eliminar', Trash2]],
-                        ] as unknown as Array<Array<[ElementAction, string, typeof Copy]>>).map((group, gi) => (
+                        ]) as unknown as Array<Array<[ElementAction, string, typeof Copy]>>).map((group, gi) => (
                             <div key={gi} className={gi ? 'mt-1 pt-1 border-t border-slate-100' : ''}>
                                 {group.map(([action, label, Icon]) => {
                                     const danger = action === 'delete' || action === 'deleteContainer';

@@ -1,5 +1,5 @@
 import type { TinyMCEEditor } from './types';
-import { countOccurrences } from '../../../utils/html-cleaner';
+import { countOccurrences, replaceOccurrences } from '../../../utils/html-cleaner';
 import { splitChapterSegments } from '../../../utils/chapters';
 
 // Aplica o novo HTML do body + regista undo + volta a mostrar o bloco que estava a ser
@@ -73,9 +73,9 @@ export function replaceInBook(
     const segments = anchorHtml ? splitChapterSegments(editor.getContent()) : null;
     const segIndex = segments ? segments.findIndex((s: string) => s.includes(anchorHtml!)) : -1;
     if (segments && segIndex !== -1) {
-        const count = countOccurrences(segments[segIndex], find);
+        const { html: replaced, count } = replaceOccurrences(segments[segIndex], find, replaceWith);
         if (count === 0) return 0;
-        segments[segIndex] = segments[segIndex].split(find).join(replaceWith);
+        segments[segIndex] = replaced;
         commitBodyHtml(editor, body, segments.join(''), anchorBlock);
         return count;
     }
@@ -86,8 +86,8 @@ export function replaceInBook(
     // Reusa `segments` (join reconstrói o mesmo HTML, split é lookahead de largura zero)
     // em vez de voltar a serializar o body com getContent().
     const html = segments ? segments.join('') : editor.getContent();
-    const count = countOccurrences(html, find);
+    const { html: replaced, count } = replaceOccurrences(html, find, replaceWith);
     if (count === 0) return 0;
-    commitBodyHtml(editor, body, html.split(find).join(replaceWith), anchorBlock);
+    commitBodyHtml(editor, body, replaced, anchorBlock);
     return count;
 }

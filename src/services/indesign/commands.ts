@@ -291,6 +291,36 @@ function convertFootnotes(doc: Document, body: Element): number {
     return notes;
 }
 
+// Modelo de notas da app: o nº (noteref/backlink) tem de estar dentro de <sup>
+function wrapNoteLinks(doc: Document, body: Element) {
+    for (const a of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[role="doc-backlink"]'))) {
+        if (a.closest('sup')) continue;
+        const sup = doc.createElementNS(XHTML_NS, 'sup');
+        a.replaceWith(sup);
+        sup.appendChild(a);
+    }
+}
+
+/** Só as notas no modelo da app, para o validador as contar num EPUB do InDesign por converter (senão via 0 notas).
+ *  Sem notas do InDesign devolve os bytes como vieram. O resultado é para validar, não para entregar. */
+export async function toAppNotes(bytes: Uint8Array) {
+    const { zip, opfDir, documents } = await openBook(bytes);
+    let changed = false;
+    for (const { href, doc, raw } of documents) {
+        if (!/_idFootnote/.test(raw)) continue;
+        const body = doc.querySelector('body')!;
+        convertFootnotes(doc, body);
+        wrapNoteLinks(doc, body);
+        // o <span> do InDesign à volta do nº sai: o importador só reconhece o nº com o <sup> no início da nota
+        for (const sup of Array.from(body.querySelectorAll('sup'))) {
+            while (sup.parentElement?.localName === 'span' && sup.parentElement.textContent === sup.textContent) sup.parentElement.replaceWith(sup);
+        }
+        zip.file(opfDir + href, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n${serialize(doc.documentElement).replace(/&nbsp;/g, '&#160;')}\n`);
+        changed = true;
+    }
+    return changed ? packEpub(zip) : bytes;
+}
+
 function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number, front: boolean, vocabulary: Set<string>,
     referenced: Set<string>, missing: Set<string>, used: Map<string, Map<string, number>>, ownStyles: Map<string, string>, toc: boolean) {
     const body = doc.querySelector('body')!;
@@ -375,13 +405,7 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
         if (tag === 'a' && !el.hasAttribute('href') && !el.childNodes.length && !el.hasAttribute('id')) el.remove(); // âncora com id fica, referenciada ou não
     }
 
-    // Modelo de notas da app: o nº (noteref/backlink) tem de estar dentro de <sup>
-    for (const a of Array.from(body.querySelectorAll('a[role="doc-noteref"], a[role="doc-backlink"]'))) {
-        if (a.closest('sup')) continue;
-        const sup = doc.createElementNS(XHTML_NS, 'sup');
-        a.replaceWith(sup);
-        sup.appendChild(a);
-    }
+    wrapNoteLinks(doc, body);
     // Quebras de página: <div> → <span> (o editor só lê spans); soltas entre parágrafos entram no bloco seguinte
     for (const d of Array.from(body.querySelectorAll('[role="doc-pagebreak"]'))) {
         const span = d.localName === 'span' ? d : rename(d, 'span');
@@ -521,6 +545,18 @@ function accessibilityMetadata(opf: string, check: ReturnType<typeof checkAccess
     if (check.pageList) { feature('printPageNumbers', true); feature('pageNavigation', true); }
     if (/schema:accessibilityFeature">(?!\s*none\s*<)/.test(out)) drop('schema:accessibilityFeature', 'none');
     return { removed, opf: out };
+}
+
+/** Só os metadados de acessibilidade, e só se o livro passar a verificação (o dcterms:conformsTo formaliza o que o livro
+ *  já declara em texto). Se não passar, fica como está: aqui nunca se retira nada. */
+export async function declareConformance(bytes: Uint8Array) {
+    const { zip, opfPath, opfDir, opf, items, documents, covers } = await openBook(bytes);
+    const nav = items.find((i) => i.props.split(/\s+/).includes('nav'));
+    const navText = nav ? await zip.file(opfDir + nav.href)!.async('text') : '';
+    const check = checkAccessibility([...covers, ...documents].map((d) => d.doc.querySelector('body')!), opf, navText);
+    if (check.gaps.length) return bytes;
+    zip.file(opfPath, accessibilityMetadata(opf, check).opf);
+    return packEpub(zip);
 }
 
 function renderXhtml(doc: Document, cssHref: string): string {
@@ -906,4 +942,34 @@ export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {})
         ...pairingWarning(v),
     ];
     return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
+}
+
+// ---------- fix ----------
+/** Ligações internas para ficheiro ou id que não existe (EPUBCheck RSC-012, ACE link-name): sai só o href, o conteúdo fica.
+ *  O nav e o ncx ficam de fora: lá a ligação é obrigatória. */
+export async function removeBrokenLinks(bytes: Uint8Array) {
+    const { zip, opfDir, documents, covers } = await openBook(bytes);
+    const ids = new Map<string, Set<string> | null>(); // null = o ficheiro não existe
+    const idsOf = async (path: string) => {
+        if (!ids.has(path)) {
+            const text = await zip.file(path)?.async('text');
+            ids.set(path, text === undefined ? null : new Set([...text.matchAll(/\sid=(["'])(.*?)\1/g)].map((m) => m[2])));
+        }
+        return ids.get(path)!;
+    };
+    const removed: { file: string; href: string }[] = [];
+    for (const { href: file, raw } of [...covers, ...documents]) {
+        let out = raw;
+        for (const [tag, , value] of raw.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>/g)) {
+            if (/^[a-z][\w+.-]*:/i.test(value)) continue; // externa (http:, mailto:…)
+            const url = new URL(unescapeXml(value), `file:///${encodeURI(opfDir + file)}`);
+            const found = await idsOf(decodeURIComponent(url.pathname.slice(1)));
+            const fragment = decodeURIComponent(url.hash.slice(1));
+            if (found && (!fragment || found.has(fragment))) continue;
+            out = out.replace(tag, () => tag.replace(/\shref=(["']).*?\1/, ''));
+            removed.push({ file, href: value });
+        }
+        if (out !== raw) zip.file(opfDir + file, out);
+    }
+    return { bytes: removed.length ? await packEpub(zip) : bytes, removed };
 }

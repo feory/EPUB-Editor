@@ -1,4 +1,4 @@
-// Operações puras do Editor de TOC: reordenar (por subárvore) e renomear capítulos.
+// Operações puras do Editor do Índice: reordenar (por subárvore) e renomear capítulos.
 // Trabalham sobre as `parts` do split de capítulos (1:1 com `chapters[]`), sem tocar no DOM.
 
 import { decodeEntities } from './entities';
@@ -18,6 +18,19 @@ export function subtreeRange(levels: Level[], i: number): [number, number] {
     let end = i + 1;
     while (end < levels.length && levels[end] !== 'h1') end++;
     return [i, end];
+}
+
+/**
+ * Destino (o `to` de `moveChapters`) para mover o capítulo `i` um lugar para cima ou para baixo; um h1
+ * salta sobre o h1 vizinho com os seus subcapítulos. `null` se já está no extremo.
+ */
+export function chapterMoveTarget(levels: Level[], i: number, dir: 'up' | 'down'): number | null {
+    const [start, end] = subtreeRange(levels, i);
+    if (dir === 'down') return end >= levels.length ? null : subtreeRange(levels, end)[1];
+    if (start === 0) return null;
+    if (levels[i] !== 'h1') return start - 1;
+    const previous = levels.lastIndexOf('h1', start - 1);
+    return previous === -1 ? 0 : previous;
 }
 
 /**

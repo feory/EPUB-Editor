@@ -5,18 +5,27 @@
 import { test, expect } from 'bun:test';
 import {
     RING, RING_GAP, ACTIVE_PAD_Y, ACTIVE_PAD_X, PLUS_SIZE, PLUS_CUT, GRIP_WIDTH, GRIP_HEIGHT, PLUS_DY_ACTIVE,
-    plusCenterY, gripLeft, gripZoneAt, gripCss, gripTop, nearGripLine, GRIP_ARROW, GRIP_NEAR_OUT, GRIP_NEAR_IN, activeBlockCss,
+    plusCenter, boxPlusVars, gripLeft, gripZoneAt, gripCss, gripTop, nearGripLine, GRIP_ARROW, GRIP_NEAR_OUT, GRIP_NEAR_IN, activeBlockCss,
 } from '../blockGeometry';
 import { buildContentStyle } from '../contentStyles';
 
+const plain = { paddingLeft: 0, paddingRight: 0, paddingBottom: 0, borderLeft: 0, borderRight: 0, borderBottom: 0 };
+const rect = { left: 0, width: 200, bottom: 300 };
+
 test('"+" do bloco ativo fica no meio da linha do anel (de RING_GAP a RING abaixo da caixa do bloco)', () => {
-    const borderBottom = 300;
-    const contentBottom = borderBottom - ACTIVE_PAD_Y; // padding do bloco ativo
-    expect(plusCenterY(contentBottom, true)).toBe(borderBottom + RING - 0.5);
+    expect(plusCenter(rect, { ...plain, paddingBottom: ACTIVE_PAD_Y }, 'block', true).y).toBe(rect.bottom + RING - 0.5);
 });
 
 test('"+" de um bloco não ativo fica na aresta inferior do conteúdo', () => {
-    expect(plusCenterY(300, false)).toBe(300);
+    expect(plusCenter(rect, plain, 'block').y).toBe(300);
+});
+
+test('"+" com margens interiores desiguais: o clique é onde o CSS o desenha (meio do conteúdo)', () => {
+    const s = { ...plain, paddingLeft: 40, borderLeft: 2, borderBottom: 4, paddingBottom: 10 };
+    const center = plusCenter(rect, s, 'box');
+    expect(center).toEqual({ x: 42 + 158 / 2, y: 298 });
+    const vars = boxPlusVars(rect.width, s); // o CSS parte do canto inferior esquerdo do conteúdo
+    expect({ x: rect.left + s.borderLeft + s.paddingLeft + vars.x, y: rect.bottom - s.borderBottom - s.paddingBottom + vars.y }).toEqual(center);
 });
 
 test('pega centrada na linha do anel', () => {

@@ -2,6 +2,7 @@
 // formatter do TinyMCE. '' / null = sem valor próprio (herda do bloco/livro). Escolhemos o formato por propriedade
 // para que mudar uma não mexa nas outras.
 import { parseLen, type Len } from './textProps';
+import { toHex } from './appearance';
 
 export const UNDERLINE_STYLES = [['', 'Normal'], ['double', 'Duplo'], ['dotted', 'Ponteado'], ['dashed', 'Tracejado'], ['wavy', 'Ondulado']] as const;
 export const TRANSFORMS = [['', 'Nenhuma'], ['lowercase', 'minúsculas'], ['capitalize', 'Cada Palavra']] as const;
@@ -152,14 +153,6 @@ export function cssToSelection(body: string): { selection: SelectionInfo; rest: 
     if (smaller && !formats.has('superscript') && !formats.has('subscript')) formats.add('small-text');
     sel.formats = INLINE_FORMATS.map(([f]) => f as string).filter((f) => formats.has(f));
     return { selection: sel, rest };
-}
-
-/** "rgb(255, 224, 102)" | "#ffe066" → "#ffe066"; o resto (nomes, transparent) → ''. */
-export function toHex(v: string): string {
-    const hex = /^#([0-9a-f]{6})$/i.exec(v.trim());
-    if (hex) return `#${hex[1].toLowerCase()}`;
-    const m = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(v.trim());
-    return m ? `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}` : '';
 }
 
 export function readSelectionProps(read: (cssName: string) => string): SelectionProps {

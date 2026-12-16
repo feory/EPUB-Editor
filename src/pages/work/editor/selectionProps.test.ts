@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
-import { toHex, readSelectionProps, selectionPatchOps, selectionToCss, cssToSelection, charFormats, EMPTY_SELECTION } from './selectionProps';
+import { toHex } from './appearance';
+import { readSelectionProps, selectionPatchOps, selectionToCss, cssToSelection, charFormats, EMPTY_SELECTION } from './selectionProps';
 
 test('toHex: rgb()/hex normalizam; nomes e vazio dão ""', () => {
     expect(toHex('rgb(255, 224, 102)')).toBe('#ffe066');

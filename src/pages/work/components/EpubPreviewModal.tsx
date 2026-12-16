@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
+// Servidos pela própria app: a moldura corre na origem da aplicação, por isso nada de scripts de um CDN.
+import jszipUrl from 'jszip/dist/jszip.min.js?url';
+import epubjsUrl from 'epubjs/dist/epub.min.js?url';
 import { X, Loader2, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
+import { useDialog } from '../../../hooks/useDialog';
 
 interface EpubPreviewModalProps {
   epubBlob: Blob | null;
@@ -18,6 +22,7 @@ interface TocItem {
 
 const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, onClose, title }) => {
   useBodyScrollLock();
+  const dialogRef = useDialog(onClose);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showFallback, setShowFallback] = useState(false);
@@ -63,8 +68,8 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
       <html>
       <head>
         <meta charset="utf-8">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js"></script>
+        <script src="${jszipUrl}"></script>
+        <script src="${epubjsUrl}"></script>
         <style>
           body { margin: 0; padding: 0; background: #fff; font-family: sans-serif; overflow: hidden; }
           #viewer { width: 100vw; height: 100vh; background: white; }
@@ -218,7 +223,7 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose}></div>
       
-      <div className="relative bg-surface w-full max-w-[1600px] h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-200">
+      <div ref={dialogRef} className="relative bg-surface w-full max-w-[1600px] h-[90vh] rounded-2xl shadow-2xl overflow-hidden flex flex-col animate-in fade-in zoom-in duration-200">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3 border-b border-border bg-white z-10">
           <div className="flex items-center gap-4">
@@ -275,7 +280,7 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
                             <p className="text-xs text-amber-800 mb-4">O leitor está a demorar mais do que o habitual. Pode haver um problema de compatibilidade.</p>
                             <button 
                                 onClick={() => {
-                                    setError("Tempo de espera excedido. Tente exportar o EPUB e abrir num leitor externo.");
+                                    setError("Tempo de espera excedido. Tenta exportar o EPUB e abrir num leitor externo.");
                                 }}
                                 className="px-4 py-2 bg-amber-600 text-white text-xs font-bold rounded-lg shadow-sm"
                             >
@@ -310,10 +315,7 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
         </div>
         
         <div className="px-6 py-3 bg-white border-t border-border flex justify-between items-center shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
-            <div className="flex items-center gap-3">
-                <span className="text-[9px] text-text-muted uppercase font-black tracking-tighter bg-slate-100 px-2 py-1 rounded">EPUB.js Engine</span>
-                <span className="text-[9px] text-text-muted font-medium font-mono hidden sm:inline">Status: {loading ? 'Loading...' : 'Ready'}</span>
-            </div>
+            <span />
 
             {/* Navegação Inferior */}
             {!error && !loading && !useFallback && (
@@ -338,7 +340,7 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
                 </div>
             )}
 
-            <div className="text-[9px] text-text-muted font-medium hidden md:block italic">
+            <div className="text-[11px] text-text-muted font-medium hidden md:block italic">
                 Dica: Podes usar as setas do teclado
             </div>
         </div>

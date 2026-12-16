@@ -1,6 +1,7 @@
 import React from 'react';
 import { Info } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
+import { useDialog } from '../../../hooks/useDialog';
 
 
 interface StatisticsModalProps {
@@ -10,6 +11,7 @@ interface StatisticsModalProps {
 
 const StatisticsModalComponent: React.FC<StatisticsModalProps> = ({ stats, onClose }) => {
     useBodyScrollLock();
+    const dialogRef = useDialog(onClose);
     const data = [
         { label: 'Palavras', value: stats.words.toLocaleString() },
         { label: 'Caracteres', value: stats.chars.toLocaleString() },
@@ -17,7 +19,7 @@ const StatisticsModalComponent: React.FC<StatisticsModalProps> = ({ stats, onClo
             <span className="relative group inline-flex items-center gap-1">
                 Páginas Est.
                 <Info size={12} className="text-text-muted group-hover:text-slate-700 transition-colors" />
-                <span className="absolute left-full bottom-full mb-1 ml-1 w-48 p-2 rounded-lg bg-slate-700 text-white text-[10px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
+                <span className="absolute left-full bottom-full mb-1 ml-1 w-48 p-2 rounded-lg bg-slate-700 text-white text-[11px] leading-relaxed opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-10 shadow-lg">
                     Estimativa baseada em 250 palavras por página
                 </span>
             </span>
@@ -28,7 +30,7 @@ const StatisticsModalComponent: React.FC<StatisticsModalProps> = ({ stats, onClo
     return (
         <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose}></div>
-            <div className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
+            <div ref={dialogRef} className="relative bg-surface rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200" onClick={e => e.stopPropagation()}>
                 <div className="p-6 border-b border-border">
                     <h2 className="text-xl font-bold text-slate-700">
                         Estatísticas
