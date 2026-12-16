@@ -4,6 +4,7 @@ import { BlockOverlays, type BlockOverlaysProps, type ElementAction } from './ov
 import { useHtmlEdit } from './overlays/HtmlEdit';
 import { attachMiniMenu, type MiniMenu } from './miniMenu';
 import { editBlocks } from './blockEdit';
+import { dropPlace, topBlocks, refAfter, insertElement } from './blockPlacement';
 import { layoutMenuButton, layoutBoxBar, layoutGridPlus, layoutParentHandle } from './menuButton';
 import { addGridCell, cellOf, isGridEmpty, gridHtml, imageSlot, type GridCellKind } from './gridProps';
 import { applyBoxProps, readBoxProps, type BoxVariant } from './boxProps';
@@ -11,7 +12,7 @@ import { BOX_HTML, removeElement } from '../../../utils/containers';
 import * as bm from './blockMenu';
 import type { ActiveBlock } from './activeBlock';
 import { plusCenter, boxPlusVars, PLUS_SIZE } from './blockGeometry';
-import { topLevelBlock, hitsPlus, gripState, gripZone, dropTargetAt, changeDetector } from './blockInteraction';
+import { topLevelBlock, hitsPlus, gripState, gripZone, changeDetector } from './blockInteraction';
 import { MARK, BODY_CLASS } from './ephemeral';
 import { isHiddenTitle, stripHidden } from '../../../utils/chapters';
 import { isBreakClass } from '../../../utils/chapter-filler';
@@ -328,7 +329,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             const parent = block.parentNode;
             editBlocks(editor, () => {
                 const hr = editor.dom.create('hr', {});
-                parent.insertBefore(hr, block.nextSibling);
+                parent.insertBefore(hr, refAfter(block, editor.getBody()));
                 const after = hr.nextSibling as HTMLElement | null;
                 if (after && /^(P|H[1-6])$/.test(after.nodeName)) editor.selection.setCursorLocation(after, 0);
                 else { editor.selection.select(block); editor.selection.collapse(false); }
@@ -339,15 +340,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         const gridCols = /^grid-([234])$/.exec(type);
         const containerHtml = type === 'box' ? BOX_HTML : gridCols ? gridHtml(Number(gridCols[1]) as 2 | 3 | 4) : null;
         if (containerHtml) { // caixa ou grelha vazia: cursor no 1.º parágrafo lá dentro
-            const parent = block.parentNode;
-            editBlocks(editor, () => {
-                const wrap = editor.dom.create('div', {}, '');
-                wrap.innerHTML = containerHtml;
-                const added = wrap.firstElementChild as HTMLElement;
-                parent.insertBefore(added, block.nextSibling);
-                editor.focus();
-                editor.selection.setCursorLocation(added.querySelector('p')!, 0);
-            });
+            insertElement(editor, containerHtml, block.parentNode, refAfter(block, editor.getBody()));
             return;
         }
         if (type === 'chapterbreak') { // marcador+conteúdo próprios, ver comando mceChapterBreak
@@ -359,7 +352,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
         const parent = block.parentNode;
         editBlocks(editor, () => { // bloco novo + estilo = um passo de undo
             const p = editor.dom.create('p', {}, '<br data-mce-bogus="1">');
-            parent.insertBefore(p, block.nextSibling);
+            parent.insertBefore(p, refAfter(block, editor.getBody()));
             editor.selection.setCursorLocation(p, 0);
             editor.focus();
             // Reusa comandos/formats existentes (FormatBlock h1-3 dispara syncChapterMarker).
@@ -371,7 +364,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
 
     // Arrastar o bloco ativo para outro sítio (pega estilo Notion).
     const dragBlockRef = useRef<HTMLElement | null>(null);
-    const dropTargetRef = useRef<{ block: HTMLElement; pos: 'before' | 'after' } | null>(null);
+    const dropTargetRef = useRef<{ ref: Node | null } | null>(null);
     const [dropLine, setDropLine] = useState<{ top: number; left: number; width: number } | null>(null);
     // Arrastar a partir da pega (mousedown DENTRO do editor). startX/startY: coords da janela.
     // O rato pode ser capturado pelo iframe onde o gesto começou: ouvir o editor E a página.
@@ -395,13 +388,10 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             }
             const ir = iframe.getBoundingClientRect();
             const y = clientY - ir.top; // coords do iframe
-            const blocks = (Array.from(body.children) as HTMLElement[]).filter((b) => b !== dragBlockRef.current);
-            const drop = dropTargetAt(y, blocks.map(b => b.getBoundingClientRect()));
+            const drop = dropPlace(y, topBlocks(body).filter((b) => b !== dragBlockRef.current));
             if (!drop) { dropTargetRef.current = null; setDropLine(null); return; }
-            const target = blocks[drop.index]; const pos = drop.pos;
-            dropTargetRef.current = { block: target, pos };
-            const r = target.getBoundingClientRect();
-            setDropLine({ top: ir.top + (pos === 'before' ? r.top : r.bottom), left: ir.left + r.left, width: r.width });
+            dropTargetRef.current = { ref: drop.ref };
+            setDropLine({ top: ir.top + drop.line.top, left: ir.left + drop.line.left, width: drop.line.width });
         };
         const editorDoc = editor.getDoc() as Document;
         const onPageMove = (ev: MouseEvent) => onMove(ev.clientX, ev.clientY);
@@ -426,15 +416,12 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             }
             miniMenuRef.current?.suppress('grip', false); // o rato já pode não estar na pega
             const parent = drag?.parentNode;
-            if (drag && tgt && tgt.block !== drag && parent) {
-                const ref = tgt.pos === 'before' ? tgt.block : tgt.block.nextSibling;
-                if (ref !== drag) {
-                    editBlocks(editor, () => { // nodeChanged no fim reavalia a pega/"+" no novo sítio
-                        parent.insertBefore(drag, ref);
-                        editor.selection.select(drag); editor.selection.collapse(true);
-                        editor.focus();
-                    });
-                }
+            if (drag && tgt && tgt.ref !== drag && tgt.ref !== drag.nextSibling && parent) { // no mesmo sítio não há passo de undo
+                editBlocks(editor, () => { // nodeChanged no fim reavalia a pega/"+" no novo sítio
+                    parent.insertBefore(drag, tgt.ref);
+                    editor.selection.select(drag); editor.selection.collapse(true);
+                    editor.focus();
+                });
             }
         };
         document.addEventListener('mousemove', onPageMove);

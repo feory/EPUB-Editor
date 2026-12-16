@@ -7,6 +7,7 @@ import { registerEditorIcons } from './icons';
 import { SLASH_ITEMS, PARAGRAPH_QUICK_STYLES, QUICKBARS_SELECTION_TOOLBAR } from './config';
 import type { TinyMCEEditor } from './types';
 import { editBlocks } from './blockEdit';
+import { dropPlace, topBlocks, insertElement, TABLE_HTML } from './blockPlacement';
 import { BOX_VARIANTS } from './boxProps';
 import { inspectBlock, applyBlockEdit, createBlockWatcher, TEXT_BLOCK_SELECTOR, RAIL_DRAG, type BlockInfo } from './blockEditing';
 import { tinymceEditorLike } from './blockEditingTinymce';
@@ -66,10 +67,6 @@ interface SetupDeps {
         ctx: { blockOf: (n: Node | null) => Element | null; activeBlock: ActiveBlock },
     ) => void;
 }
-
-/** Tabela 2×2 arrastada da barra lateral: a mesma forma que o plugin `table` cria. */
-const TABLE_HTML = '<table style="border-collapse: collapse; width: 100%;" border="1"><tbody>'
-    + '<tr><td style="width: 50%;"><br data-mce-bogus="1"></td><td style="width: 50%;"><br data-mce-bogus="1"></td></tr>'.repeat(2) + '</tbody></table>';
 
 /** Constrói o `setup(editor)` do TinyMCE: botões, formatos, marcadores de UI, menus e wiring dos overlays. */
 export function createEditorSetup(deps: SetupDeps) {
@@ -304,16 +301,7 @@ export function createEditorSetup(deps: SetupDeps) {
         // default do TinyMCE gera um nome tipo "imagetools…", perdendo-o).
         // Espelha o file_picker_callback; o images_upload_handler envia depois.
         // Botão da barra lateral arrastado (RAIL_DRAG): cria o elemento antes ou depois do bloco de topo onde se larga.
-        const dropSpot = (y: number) => {
-            const body = editor.getBody();
-            const blocks = Array.from(body.children).filter((el) => !el.hasAttribute('data-mce-bogus')) as HTMLElement[];
-            const target = blocks.find((el) => el.getBoundingClientRect().bottom >= y) ?? blocks[blocks.length - 1];
-            if (!target) return null;
-            const rect = target.getBoundingClientRect();
-            // nunca antes de um marcador de capítulo: o elemento passava para o capítulo anterior
-            const before = y < rect.top + rect.height / 2 && !isBreakClass(target.className);
-            return { body, target, before, rect };
-        };
+        const dropSpot = (y: number) => dropPlace(y, topBlocks(editor.getBody()));
         // Linha onde o elemento vai cair (data-mce-bogus="all": nunca é gravada nem exportada).
         let railLine: HTMLElement | null = null;
         const hideDropLine = () => { railLine?.remove(); railLine = null; };
@@ -323,37 +311,25 @@ export function createEditorSetup(deps: SetupDeps) {
             if (!railLine?.isConnected) {
                 railLine = editor.getDoc().createElement('div');
                 railLine.setAttribute('data-mce-bogus', 'all');
-                spot.body.appendChild(railLine);
+                editor.getBody().appendChild(railLine);
             }
-            const { rect, before } = spot;
-            railLine.style.cssText = `position:fixed;left:${rect.left}px;width:${rect.width}px;top:${(before ? rect.top : rect.bottom) - 1}px;`
+            const { top, left, width } = spot.line;
+            railLine.style.cssText = `position:fixed;left:${left}px;width:${width}px;top:${top - 1}px;`
                 + 'height:2px;background:#475569;pointer-events:none;z-index:1000;';
         };
         const insertElementAt = (kind: string, y: number) => {
             const spot = dropSpot(y);
             if (!spot) return;
-            const { body, target, before } = spot;
-            const place = (node: Node) => body.insertBefore(node, before ? target : target.nextSibling);
-            const emptyParagraph = () => {
-                const p = editor.dom.create('p', {}, '<br data-mce-bogus="1">');
-                place(p);
-                editor.selection.setCursorLocation(p, 0);
-            };
-            editor.focus();
-            // HTML posto diretamente, como a caixa: o mceInsertTable depende da seleção e no arrasto não criava nada.
+            const body = editor.getBody();
             const html = kind === 'box' ? BOX_HTML : kind === 'table' ? TABLE_HTML : null;
-            if (html) {
-                editBlocks(editor, () => {
-                    const wrap = editor.dom.create('div', {}, '');
-                    wrap.innerHTML = html;
-                    const added = wrap.firstElementChild!;
-                    place(added);
-                    editor.selection.setCursorLocation(added.querySelector('p,td')!, 0);
-                });
-            } else {
-                editBlocks(editor, emptyParagraph);
-                openImageInsert();
-            }
+            if (html) return insertElement(editor, html, body, spot.ref);
+            editor.focus();
+            editBlocks(editor, () => {
+                const p = editor.dom.create('p', {}, '<br data-mce-bogus="1">');
+                body.insertBefore(p, spot.ref);
+                editor.selection.setCursorLocation(p, 0);
+            });
+            openImageInsert();
         };
         editor.on('dragover', (e: DragEvent) => {
             if (editor.mode.isReadOnly() || !e.dataTransfer?.types.includes(RAIL_DRAG)) return;
