@@ -1,5 +1,5 @@
 import { test, expect, afterAll } from 'bun:test';
-import { mkdirSync, writeFileSync, rmSync, utimesSync, existsSync } from 'fs';
+import { mkdirSync, writeFileSync, rmSync, utimesSync, existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 
 process.env.JWT_SECRET ??= 'test-secret';
@@ -33,6 +33,17 @@ test('limpeza: apaga versões velhas, mas poupa a mais recente e as marcadas', a
   expect(existsSync(join(dir, 'content_2.html.gz'))).toBe(true);
   expect(existsSync(join(dir, 'content_4.html.gz'))).toBe(true);
   expect(existsSync(join(dir, 'content_1.html.gz'))).toBe(false);
+});
+
+test('limpeza: a mais recente decide-se pelo nome, e um .tmp nunca conta', async () => {
+  const d = join(dir, 'nomes');
+  mkdirSync(d, { recursive: true });
+  const at = (f, days) => { writeFileSync(join(d, f), 'x'); const t = Date.now() / 1000 - days * 24 * 3600; utimesSync(join(d, f), t, t); };
+  at('content_2026-01.html', 10); // data do ficheiro mais nova (rename de ISBN), versão mais antiga
+  at('content_2026-02.html', 11);
+  at('content_2026-03.html.tmp', 9); // gravação interrompida
+  await purgeOldExceptNewest(d, f => f.startsWith('content_'), Date.now() - 7 * 24 * 3600 * 1000);
+  expect(readdirSync(d)).toEqual(['content_2026-02.html']);
 });
 
 test('limpeza: as versões velhas da IA saem (texto e estilos) e o registo deixa de as oferecer; as recentes e as do utilizador ficam', async () => {

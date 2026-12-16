@@ -125,8 +125,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
                 return;
             }
             console.error('[Autosave] Erro ao guardar');
-            // Versão desatualizada: o aviso próprio já saiu (usePresence); "sem ligação" enganava.
-            if (isAxiosError(error) && error.response?.data?.error === 'stale') return;
+            // Versão desatualizada ou livro na reciclagem: o aviso próprio já saiu (usePresence); "sem ligação" enganava.
+            if (isAxiosError(error) && ['stale', 'trashed'].includes(error.response?.data?.error)) return;
             // O rascunho local já tem este texto; o autosave seguinte (ou a rede de volta) tenta de novo.
             showNotification('error', notify
                 ? 'Erro ao guardar o trabalho. Cópia guardada neste computador.'

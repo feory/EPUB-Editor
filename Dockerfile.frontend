@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 COPY . .
+# Os .env ficam fora da imagem (.dockerignore: têm segredos); o build só precisa deste endereço, o do proxy do nginx.conf.
+ENV VITE_LANGUAGETOOL_URL=/api/languagetool/check
 # Skip tsc (type errors don't affect runtime); build with Vite directly
 # O TinyMCE (núcleo, tema, skin e plugins) vai no bundle (imports em WorkEditor.tsx): sem cópia à parte.
 RUN bunx --bun vite build

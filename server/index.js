@@ -46,6 +46,8 @@ export const server = Bun.serve({
   // Default (128M) é curto para o upload em lote de imagens do import IDML — livros com
   // Links/ de alta resolução podem ultrapassar isso numa só request de /images/batch.
   maxRequestBodySize: 500 * 1024 * 1024,
+  // Por omissão o Bun corta ao fim de 10 s sem tráfego: texto alternativo, validação e imagens demoram mais. 255 é o máximo.
+  idleTimeout: 255,
   fetch: handleRequest,
 });
 

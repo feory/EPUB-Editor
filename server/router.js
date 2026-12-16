@@ -167,8 +167,14 @@ export async function handleRequest(req) {
       const tooBig = bodyTooLarge(req, bodyLimit(hit));
       if (tooBig) return tooBig;
 
+      const writes = method === "POST" || method === "PUT" || method === "DELETE";
+      // Na reciclagem não se grava: quem tinha o livro aberto perdia esse trabalho na purga, sem aviso.
+      if (writes && ebook.deleted_at && !isLockExempt(hit, rest)) {
+        return Response.json({ error: 'trashed' }, { status: 409, headers: corsHeaders });
+      }
+
       // Write-lock: só o detentor do lock pode escrever quando alguém está presente
-      if ((method === "POST" || method === "PUT" || method === "DELETE") && !isLockExempt(hit, rest)
+      if (writes && !isLockExempt(hit, rest)
           && presence.anyonePresent(isbn) && !presence.isHolder(isbn, clientId)) {
         return Response.json({ error: 'locked', editor: presence.holderEmail(isbn) }, { status: 409, headers: corsHeaders });
       }

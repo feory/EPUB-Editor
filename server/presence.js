@@ -2,7 +2,9 @@
 // Identidade = clientId (por separador/janela), não userId — distingue 2 janelas da mesma conta.
 // ponytail: lock em memória; se for preciso throughput multi-processo, mover para tabela SQLite com TTL.
 
-const TTL_MS = 15_000; // heartbeat do cliente a cada 5s → tolera ~2 falhas
+// Heartbeat a cada 5s, mas o Chrome pode reduzi-lo a 1/min num separador escondido há mais de 5 min: o TTL tem de passar disso.
+// Fechar o separador liberta logo (releasePresence); só um browser morto prende o livro até ao fim do TTL.
+const TTL_MS = 90_000;
 const locks = new Map(); // isbn -> Map<clientId, { email, since, lastSeen }>
 
 function prune(isbn) {

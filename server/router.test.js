@@ -170,3 +170,14 @@ test('um handler assíncrono que falha dá 500 com CORS, não uma promessa rejei
   expect(res.status).toBe(500);
   expect(res.headers.get('Access-Control-Allow-Origin')).toBeTruthy();
 });
+
+test('um livro na reciclagem lê-se mas não aceita gravações (409 trashed); share e presence continuam', async () => {
+  const owner = makeUser();
+  const isbn = makeEbook(owner);
+  stmt.softDeleteEbook.run(isbn);
+  const res = await call(owner, 'POST', `/api/ebooks/${isbn}/content`, { body: { content: 'x' } });
+  expect([res.status, (await res.json()).error]).toEqual([409, 'trashed']);
+  expect((await call(owner, 'GET', `/api/ebooks/${isbn}`)).status).toBe(200);
+  expect((await call(owner, 'POST', `/api/ebooks/${isbn}/presence`, { client: 'A' })).status).toBe(200);
+  expect((await call(owner, 'GET', `/api/ebooks/${isbn}/share`)).status).toBe(200);
+});

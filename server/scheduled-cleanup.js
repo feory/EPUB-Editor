@@ -3,7 +3,7 @@
 // handlers HTTP de lá chamam reschedule() daqui depois de guardar, sem import circular).
 import { existsSync } from 'fs';
 import { readdir, unlink, stat } from 'fs/promises';
-import { join, basename } from 'path';
+import { join } from 'path';
 import { stmt, purgeOldTrash } from './database.js';
 import { DATA_DIR } from './config.js';
 import { nextRun, runAt } from './cron-schedule.js';
@@ -34,20 +34,17 @@ export function trashRetentionDays() { return settingNumber('trash_retention_day
 
 // Apaga, dentro de `dir`, os ficheiros que passam `filter` e têm mais de `limit` (mtime) —
 // preservando SEMPRE o mais recente e os de `keep` (nomes de ficheiro). Devolve { count, bytes } apagados.
+// O mais recente é o de maior NOME (data ISO), como a app o escolhe ao abrir: a mtime muda com o rename do ISBN.
+// Um `.tmp` (gravação interrompida) nunca conta como mais recente.
 export async function purgeOldExceptNewest(dir, filter, limit, keep = new Set()) {
   if (!existsSync(dir)) return { count: 0, bytes: 0 };
   const files = (await readdir(dir)).filter(filter);
-  let newestPath = null, newestMtime = -1;
-  const entries = [];
+  const newest = files.filter(f => !f.endsWith('.tmp')).sort().pop();
+  let count = 0, bytes = 0;
   for (const f of files) {
+    if (f === newest || keep.has(f)) continue; // o mais recente e as versões marcadas ficam
     const p = join(dir, f);
     const st = await stat(p);
-    entries.push({ p, st });
-    if (st.mtimeMs > newestMtime) { newestMtime = st.mtimeMs; newestPath = p; }
-  }
-  let count = 0, bytes = 0;
-  for (const { p, st } of entries) {
-    if (p === newestPath || keep.has(basename(p))) continue; // o mais recente e as versões marcadas ficam
     if (st.mtimeMs < limit) { bytes += st.size; await unlink(p); count++; }
   }
   return { count, bytes };
@@ -104,9 +101,8 @@ async function performTrashPurge() {
 
 // Fábrica de agendador cron (setTimeout, relê o horário guardado a cada disparo — uma
 // alteração a meio do intervalo é sempre aplicada na hora, nunca só na volta seguinte).
-// Mesma forma do scheduler do backup (server/backup.js), generalizada: usada aqui por
-// history-cleanup e trash-purge, cada um com a sua settings key + default + tarefa.
-function createScheduler(settingsKey, defaultCron, label, taskFn) {
+// Usado aqui por history-cleanup e trash-purge e pelo backup (server/backup.js), cada um com a sua settings key + default + tarefa.
+export function createScheduler(settingsKey, defaultCron, label, taskFn) {
   let cancel = () => {};
   function schedule() {
     cancel();

@@ -20,8 +20,9 @@ export function getAccessToken() {
   return accessToken;
 }
 
-// Bridge p/ surfaçar um save recusado (409) na UI: 'locked' = outro detém o lock; 'stale' = há uma versão mais recente.
-export type SaveRefusal = 'locked' | 'stale';
+// Bridge p/ surfaçar um save recusado (409) na UI: 'locked' = outro detém o lock; 'stale' = há uma versão mais recente;
+// 'trashed' = o livro foi para a reciclagem.
+export type SaveRefusal = 'locked' | 'stale' | 'trashed';
 let onLocked: ((reason: SaveRefusal) => void) | null = null;
 export function setLockedHandler(fn: ((reason: SaveRefusal) => void) | null) {
   onLocked = fn;
@@ -50,7 +51,7 @@ apiClient.interceptors.response.use(
   async (error) => {
     const original = error.config;
     const refusal = error.response?.status === 409 ? error.response?.data?.error : undefined;
-    if (refusal === 'locked' || refusal === 'stale') {
+    if (refusal === 'locked' || refusal === 'stale' || refusal === 'trashed') {
       onLocked?.(refusal);
       return Promise.reject(error);
     }

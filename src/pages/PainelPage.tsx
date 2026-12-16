@@ -388,8 +388,7 @@ function StatsTab() {
     );
 }
 
-// "Quem está a editar agora" — presença ativa (server/presence.js). Poll a cada 15s (a
-// mesma janela do TTL de heartbeat, ver presence.js) — dados mudam enquanto a equipa trabalha.
+// "Quem está a editar agora" — presença ativa (server/presence.js). Poll a cada 15s: os dados mudam enquanto a equipa trabalha.
 function ActiveSessionsCard() {
     const { data: sessions } = useQuery({
         queryKey: ['active-sessions'],
