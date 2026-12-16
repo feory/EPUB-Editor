@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+// Servidos pela própria app: a moldura corre na origem da aplicação, por isso nada de scripts de um CDN.
+import jszipUrl from 'jszip/dist/jszip.min.js?url';
+import epubjsUrl from 'epubjs/dist/epub.min.js?url';
 import { X, Loader2, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
@@ -65,8 +68,8 @@ const EpubPreviewModalComponent: React.FC<EpubPreviewModalProps> = ({ epubBlob, 
       <html>
       <head>
         <meta charset="utf-8">
-        <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-        <script src="https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js"></script>
+        <script src="${jszipUrl}"></script>
+        <script src="${epubjsUrl}"></script>
         <style>
           body { margin: 0; padding: 0; background: #fff; font-family: sans-serif; overflow: hidden; }
           #viewer { width: 100vw; height: 100vh; background: white; }

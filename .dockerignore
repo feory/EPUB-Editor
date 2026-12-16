@@ -7,3 +7,4 @@ ebooks.db
 ebooks.db-shm
 ebooks.db-wal
 scripts/languagetool
+db
