@@ -128,6 +128,24 @@ export function createEditorSetup(deps: SetupDeps) {
                 },
             });
         });
+        // Diálogo do nº de página (inserir e editar): só aceita 1 ou mais, sem repetir outro marcador (`self` = o que se edita).
+        const askPage = (value: number, submit: string, self: Element | null, apply: (n: number) => void) => {
+            editor.windowManager.open({
+                title: 'Marcador de página',
+                body: { type: 'panel', items: [{ type: 'input', name: 'page', label: 'Página n.º' }] },
+                initialData: { page: String(value) },
+                buttons: [{ type: 'cancel', text: 'Cancelar' }, { type: 'submit', text: submit, primary: true }],
+                onSubmit: (api: { getData: () => { page: string }; close: () => void }) => {
+                    const page = api.getData().page.trim();
+                    if (!/^\d+$/.test(page) || parseInt(page, 10) < 1) { editor.notificationManager.open({ text: 'Indica um número de página (1 ou mais).', type: 'error', timeout: 3000 }); return; }
+                    const n = parseInt(page, 10);
+                    const markers = Array.from(editor.getBody().querySelectorAll('span.pagebreak[data-page]'));
+                    if (markers.some((m) => m !== self && Number(m.getAttribute('data-page')) === n)) { editor.notificationManager.open({ text: `A página ${n} já tem marcador.`, type: 'error', timeout: 3000 }); return; }
+                    api.close();
+                    apply(n);
+                },
+            });
+        };
         // Marcador de página (page-list) à mão no cursor: span.pagebreak[data-page]. Sugere a seguinte ao marcador anterior.
         editor.addCommand('mcePageBreak', () => {
             const bookmark = editor.selection.getBookmark(2, true);
@@ -136,24 +154,103 @@ export function createEditorSetup(deps: SetupDeps) {
             const here = editor.selection.getRng();
             const before = markers.filter((m) => m.compareDocumentPosition(here.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING);
             const suggested = before.length ? pageOf(before[before.length - 1]) + 1 : markers.length ? Math.max(1, pageOf(markers[0]) - 1) : 1;
-            editor.windowManager.open({
-                title: 'Marcador de página',
-                body: { type: 'panel', items: [{ type: 'input', name: 'page', label: 'Página n.º' }] },
-                initialData: { page: String(suggested) },
-                buttons: [{ type: 'cancel', text: 'Cancelar' }, { type: 'submit', text: 'Inserir', primary: true }],
-                onSubmit: (api: { getData: () => { page: string }; close: () => void }) => {
-                    const page = api.getData().page.trim();
-                    if (!/^\d+$/.test(page) || parseInt(page, 10) < 1) { editor.notificationManager.open({ text: 'Indica um número de página (1 ou mais).', type: 'error', timeout: 3000 }); return; }
-                    const n = parseInt(page, 10);
-                    if (markers.some((m) => pageOf(m) === n)) { editor.notificationManager.open({ text: `A página ${n} já tem marcador.`, type: 'error', timeout: 3000 }); return; }
-                    api.close();
-                    editor.selection.moveToBookmark(bookmark);
-                    editBlocks(editor, () => {
-                        editor.insertContent(`<span class="pagebreak" data-page="${n}"></span>`);
-                        editor.focus();
-                    });
-                },
+            askPage(suggested, 'Inserir', null, (n) => {
+                editor.selection.moveToBookmark(bookmark);
+                editBlocks(editor, () => {
+                    editor.insertContent(`<span class="pagebreak" data-page="${n}"></span>`);
+                    editor.focus();
+                });
             });
+        });
+        // Clique no nº da margem: muda a página desse marcador.
+        const editPage = (marker: Element) => askPage(Number(marker.getAttribute('data-page')), 'Guardar', marker, (n) => {
+            editBlocks(editor, () => editor.dom.setAttrib(marker, 'data-page', String(n)));
+        });
+        editor.on('click', (e: MouseEvent) => {
+            const marker = (e.target as Element).closest('span.pagebreak[data-page]');
+            if (marker && !editor.mode.isReadOnly()) editPage(marker);
+        });
+        // Botão flutuante dentro do iframe: data-mce-bogus="all" (nunca é gravado nem exportado). Age já no mousedown e não deixa o evento
+        // chegar ao editor — o TinyMCE trata os contenteditable=false à sua maneira e o click perdia-se.
+        const floatingButton = (label: string, title: string, css: string, run: () => void) => {
+            const button = editor.getDoc().createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            button.title = title;
+            button.setAttribute('aria-label', title);
+            button.setAttribute('data-mce-bogus', 'all');
+            button.setAttribute('contenteditable', 'false');
+            button.style.cssText = 'width:20px;height:20px;padding:0;border:1px solid #e2e8f0;border-radius:50%;background:#fff;color:#334155;'
+                + `font:400 13px/15.5px system-ui,sans-serif;cursor:pointer;user-select:none;z-index:1000;${css}`;
+            button.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); run(); });
+            return button;
+        };
+        // Rato sobre o nº da margem → editar / remover, por baixo dele (+8px à direita: centrado a olho).
+        let pageTools: { marker: Element; box: HTMLElement } | null = null;
+        const hidePageTools = () => { pageTools?.box.remove(); pageTools = null; };
+        const showPageTools = (marker: Element) => {
+            if (pageTools?.marker === marker && pageTools.box.isConnected) return;
+            hidePageTools();
+            const doc = editor.getDoc();
+            const rect = marker.getBoundingClientRect();
+            const box = doc.createElement('div');
+            box.setAttribute('data-mce-bogus', 'all');
+            box.setAttribute('contenteditable', 'false');
+            box.style.cssText = `position:fixed;display:flex;gap:4px;top:${rect.bottom - 6}px;left:${rect.left + rect.width / 2 - 14}px;z-index:1000;`;
+            box.append(
+                floatingButton('✎', 'Editar número de página', '', () => { hidePageTools(); editPage(marker); }),
+                floatingButton('✕', 'Remover número de página', '', () => { hidePageTools(); editBlocks(editor, () => editor.dom.remove(marker)); }),
+            );
+            editor.getBody().appendChild(box);
+            pageTools = { marker, box };
+        };
+        // Fica aberto enquanto o rato estiver no nº, nos botões ou no pequeno espaço entre eles.
+        const overPageTools = (x: number, y: number) => !!pageTools && [pageTools.marker, pageTools.box].some((el) => {
+            const r = el.getBoundingClientRect();
+            return x >= r.left - 6 && x <= r.right + 6 && y >= r.top - 6 && y <= r.bottom + 6;
+        });
+        // Rato parado 1 s na margem direita → botão "+" à mesma altura; o clique abre o diálogo do nº de página para essa linha.
+        // O botão é data-mce-bogus="all" (nunca é gravado nem exportado) e fixo, como a pega das imagens (imageTools).
+        let marginTimer: ReturnType<typeof setTimeout> | undefined;
+        let marginY: number | null = null; // altura onde o rato assentou
+        let marginButton: HTMLElement | null = null;
+        const leaveMargin = () => { clearTimeout(marginTimer); marginButton?.remove(); marginButton = null; marginY = null; };
+        const addPageAt = (y: number) => {
+            const doc = editor.getDoc();
+            // o bloco àquela altura ou, no espaço entre blocos, o seguinte (no fim do capítulo, o último)
+            const blocks = Array.from(editor.getBody().querySelectorAll('p,h1,h2,h3,h4,h5,h6,li')).filter((b) => !isBreakClass(b.className));
+            const block = blocks.find((b) => b.getBoundingClientRect().bottom >= y) ?? blocks[blocks.length - 1];
+            if (!block) return;
+            const range = doc.caretRangeFromPoint?.(block.getBoundingClientRect().left + 1, y);
+            editor.focus();
+            if (range && block.contains(range.startContainer)) editor.selection.setRng(range);
+            else editor.selection.setCursorLocation(block, 0); // sem linha àquela altura: início do bloco
+            editor.execCommand('mcePageBreak');
+        };
+        const showMarginButton = (y: number) => {
+            const button = floatingButton('+', 'Adicionar número de página', `position:fixed;right:22px;top:${y - 10}px;font-size:15px;`,
+                () => { leaveMargin(); addPageAt(y); });
+            editor.getBody().appendChild(button);
+            marginButton = button;
+        };
+        editor.on('mousemove', (e: MouseEvent) => {
+            if (marginButton && e.target === marginButton) return;
+            const marker = editor.mode.isReadOnly() || e.buttons ? null : (e.target as Element).closest('span.pagebreak[data-page]');
+            if (marker) { leaveMargin(); return showPageTools(marker); }
+            if (overPageTools(e.clientX, e.clientY)) return leaveMargin();
+            hidePageTools();
+            if (editor.mode.isReadOnly() || e.buttons || e.clientX <= editor.getBody().getBoundingClientRect().right) return leaveMargin();
+            if (marginY !== null && Math.abs(e.clientY - marginY) < 20) return; // ainda na mesma linha
+            leaveMargin();
+            marginY = e.clientY;
+            marginTimer = setTimeout(() => showMarginButton(e.clientY), 1000);
+        });
+        const hideFloating = () => { leaveMargin(); hidePageTools(); };
+        editor.on('keydown', hideFloating);
+        editor.on('remove', hideFloating);
+        editor.on('init', () => {
+            editor.getDoc().documentElement.addEventListener('mouseleave', hideFloating);
+            editor.getWin().addEventListener('scroll', hideFloating, { passive: true });
         });
         // Remove os marcadores de página do bloco de topo onde está o cursor.
         editor.addCommand('mcePageBreakRemove', () => {

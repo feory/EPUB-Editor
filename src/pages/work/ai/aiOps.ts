@@ -10,6 +10,7 @@ import { fillMissingPageBreaks, type PageLines } from '../../../services/page-li
 import { reviewStyles, STYLE_KINDS, type StyleKind } from '../../../services/page-list/style-audit';
 import { reviewFigures, keepFiguresTogether } from '../../../services/page-list/figure-audit';
 import type { PdfStyles } from '../../../services/page-list/pdf-styles';
+import { distributeNotes } from '../../../utils/distribute-notes';
 import * as bookEdit from '../bookEdit';
 import type { Book, BookEdit } from '../bookEdit';
 
@@ -17,6 +18,7 @@ export type BookOp =
     | { type: 'drop_caps' }
     | { type: 'link_index' }
     | { type: 'fix_links' }
+    | { type: 'distribute_notes' }
     | { type: 'replace_text'; find: string; replace: string }
     | { type: 'rename_chapter'; index: number; title: string }
     | { type: 'set_chapter_level'; index: number; level: 'h1' | 'h2' | 'h3' }
@@ -64,6 +66,16 @@ export const OPS: { [K in BookOp['type']]: OpDef<K> } = {
     drop_caps: { label: 'Capitulares', run: (book) => fromEdit(bookEdit.applyDropCaps(book)) },
     link_index: { label: 'Ligar Índice', run: (book) => fromEdit(bookEdit.linkIndice(book)) },
     fix_links: { label: 'Corrigir links', run: (book) => fromEdit(bookEdit.fixBookLinks(book).edit) },
+    distribute_notes: {
+        label: 'Notas para os capítulos',
+        run: (book) => {
+            const { parts, moved, perChapter, problems, error } = distributeNotes(book.parts);
+            if (error) return { summary: '', error };
+            const list = perChapter.map((c) => `• ${c.name}: ${c.notes} ${c.notes === 1 ? 'nota' : 'notas'}`).join('\n');
+            const failed = problems.length ? `\nO capítulo Notas fica, porque a validação encontrou: ${problems.join('; ')}` : '';
+            return { html: parts.join(''), summary: `${moved} ${moved === 1 ? 'nota' : 'notas'}\n${list}${failed}` };
+        },
+    },
     replace_text: {
         label: 'Substituir texto',
         validate: (op, at) => {

@@ -36,6 +36,8 @@ ${gripCss()}
 /* Blocos a que o assistente de IA fica limitado: fundo cinzento claro (sem mexer na geometria). */
 [${MARK.aiScope}] { background: rgba(148, 163, 184, 0.18) !important; border-radius: 2px; }
 @keyframes ps-pulse { 0% { background-color: rgba(226, 232, 240, 0); } 20% { background-color: rgba(226, 232, 240, 1); } 100% { background-color: rgba(226, 232, 240, 0); } } /* cinzento claro do tema (#e2e8f0) */
+/* Nº de página na margem: clicável para o editar (setup.ts). Mais específico que o CSS do livro, que lhe tira o rato. */
+body:not(.mce-content-readonly) span.pagebreak[data-page] { pointer-events: auto; cursor: pointer; padding: 2px 4px; right: 22px; } /* 22px: fora da barra de scroll, que tapava o nº */
 /* Botão "+" (inserir bloco): só CSS, ::after do bloco de topo, centrado na borda inferior.
    Sem position:relative no bloco (passaria a ser o contentor de span.pagebreak e deslocava o
    folio): absoluto na posição ESTÁTICA (fim do bloco) e centrado com cqw do próprio bloco.

@@ -70,11 +70,11 @@ function headingPrefixLength(part: string): number {
     const marker = matchChapterMarkerElement(part);
     if (!marker) return 0;
     const after = part.slice(marker.raw.length);
-    // Entre o marcador e o título pode haver um bloco só com o marcador de página (<div><span class="pagebreak"…></span>&nbsp;</div>), e um título
-    // pode vir em dois (<h2>I</h2><h1>CÉU</h1>): o prefixo vai até ao último título seguido.
-    const PAGE_BLOCK = '<(?:div|p)[^>]*>\\s*<span class="pagebreak"[^>]*><\\/span>(?:&nbsp;|\\s)*<\\/(?:div|p)>';
+    // Entre o marcador e o título pode haver blocos vazios (<div>&nbsp;</div>, o espaçamento das aberturas) ou só com o marcador de página, e um
+    // título pode vir em dois (<h2>I</h2><h1>CÉU</h1>): o prefixo vai até ao último título seguido.
+    const FILLER_BLOCK = '<(div|p)\\b[^>]*>(?:&nbsp;|\\s|<br\\s*\\/?>|<span class="pagebreak"[^>]*><\\/span>)*<\\/\\1>';
     const HEADING = '<h[123][^>]*>[\\s\\S]*?<\\/h[123]>';
-    const h = after.match(new RegExp(`^(?:\\s|${PAGE_BLOCK})*${HEADING}(?:\\s*${HEADING})*`, 'i'));
+    const h = after.match(new RegExp(`^(?:\\s|${FILLER_BLOCK})*${HEADING}(?:\\s*${HEADING})*`, 'i'));
     return h ? marker.raw.length + h[0].length : 0;
 }
 

@@ -29,7 +29,7 @@ const lastNote = (chat: StoredChat) => String(chat.history.at(-1)!.content);
 test('pedir: guarda a conversa e fica com a proposta por aplicar', async () => {
     const { c, saved } = setup(proposing());
     expect(await c.send('sem avanço', null)).toBe(true);
-    expect(c.state().lines.map((l) => l.role)).toEqual(['user', 'assistant']);
+    expect(c.state().lines.map((l) => l.role)).toEqual(['user']); // a frase sobre a proposta só aparece ao aplicar
     expect(c.state().proposal?.rules).toEqual([rule]);
     expect(c.state().busy).toBe(false);
     expect(saved().pending).toBe(true);
@@ -149,7 +149,7 @@ test('aplicar: confirmação na conversa e Reverter abre o Confirmar dessa alter
     });
     await c.send('x', null);
     await c.apply();
-    expect(c.state().lines.at(-1)!.text).toBe('✔ Aplicado: 1 bloco em 1 capítulo.');
+    expect(c.state().lines.at(-1)!.text).toBe('1 muda\n\n✔ Aplicado: 1 bloco em 1 capítulo.');
     await c.revertLast();
     expect(c.state().pendingRevert?.id).toBe('c1');
     expect(c.state().lastApplied).toBeNull();

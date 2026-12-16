@@ -307,8 +307,11 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             const after = afterChapterChangeRef.current;
             afterChapterChangeRef.current = null;
             after?.(); // depois do reset de scroll — senão este desfazia o salto
+            // Capítulo com um só nº de página pode não ter scroll que leve o PDF até lá: avisa já.
+            const markers = body.querySelectorAll('span.pagebreak[data-page]');
+            if (markers.length === 1) live.current.onVisiblePageChange?.(Number(markers[0].getAttribute('data-page')));
         }, 100);
-    }, [activeChapterIndex]);
+    }, [activeChapterIndex, live]);
 
     // As marcas de gramática no texto: o módulo lembra-se do que desenhou (ver grammarHighlights.ts).
     const [grammar] = useState(() => createGrammarHighlights(

@@ -122,8 +122,8 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
         { title: 'Básico', rows: [{ key: tag, label: allLabel, onEdit: () => setEditing(tag) }] },
         { title: 'Base', rows: vocab.base.map((cls) => row(cls, vocab.label(cls))) },
         { title: 'Do livro', rows: userStyles.map((cls) => row(cls, cls, { menu: actions.menu(cls, false, () => setEditing(`.${cls}`)) })) },
-        // Classes do bloco sem estilo (p.ex. vindas da importação): sem linha não se tiram.
-        { title: 'Outras neste bloco', rows: (text?.classes ?? []).filter((c) => !known.has(c)).map((c) => row(c, c, { onEdit: undefined })) },
+        // Classes do bloco sem estilo (p.ex. vindas da importação, ou com a regra perdida): sem linha não se tiram; o lápis (re)cria a regra.
+        { title: 'Outras neste bloco', rows: (text?.classes ?? []).filter((c) => !known.has(c)).map((c) => row(c, c)) },
     ];
 
     const editingCls = editing?.startsWith('.') ? editing.slice(1) : null;

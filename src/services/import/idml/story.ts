@@ -315,7 +315,7 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
                     const numBody = nonEmptySegs.slice(1).join(' ').trim().replace(/^\(\)\s*/, '');
                     cur += `<sup><a href="#footnote-${num}" class="footnote-ref">${num}</a></sup>`;
                     curNotes.push(`<p class="footnote" id="footnote-${num}">(<sup>${num}</sup>) ${numBody}</p>`);
-                } else if (firstIsStar) {
+                } else if (firstIsStar || rc.styles.asteriskNotes) {
                     counter.star++;
                     const starNum = counter.star;
                     const starBody = nonEmptySegs.join(' ').replace(/^\s*<sup>\*<\/sup>\s*/, '').trim().replace(/^\(\)\s*/, '');

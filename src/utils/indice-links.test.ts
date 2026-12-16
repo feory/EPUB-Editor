@@ -440,3 +440,14 @@ test('"Ligar a…": usa os estilos escolhidos, por classe inteira', () => {
     const parts = [chapter('1', 'Capítulo A', '<p class="p-sub">Meu subtítulo</p><p class="p-bold-red">Não é negrito</p>')];
     expect(listSubtitles(parts, ['p-sub', 'p-bold']).map(s => s.text)).toEqual(['Meu subtítulo']);
 });
+
+test('linkIndiceEntries: blocos vazios antes do heading não excluem o capítulo (parte não perde para o capítulo de título igual)', () => {
+    const opening = '<div>&nbsp;</div>\n<div><span class="pagebreak" data-page="73"></span>&nbsp;</div>\n';
+    const parts = [
+        toc('<p>PARTE II — CONTRA A ECONOMIA</p>'),
+        `<p class="chapter-break-h1" data-title="PARTE II Contra a economia">&nbsp;</p>\n${opening}<h1>PARTE II<br><br>Contra a economia</h1>`,
+        chapter('2', 'Contra a economia'),
+    ];
+    const { parts: out } = linkIndiceEntries(parts);
+    expect(out[0]).toContain(`data-target="${chapterTargetId(1)}"`);
+});

@@ -40,7 +40,9 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
   const showNotification = useCallback((type: NotificationType, message: string, duration = 3000, action?: NotificationAction) => {
     const id = Math.random().toString(36).substring(2, 9);
     setNotifications((prev) => {
-      return [...prev, { id, type, message, duration, action }];
+      // Uma de cada vez: a nova substitui as anteriores. Ficam os erros e as que têm botão (ainda pedem atenção), salvo se repetem a mensagem.
+      const kept = prev.filter((n) => n.message !== message && (n.type === 'error' || n.action));
+      return [...kept, { id, type, message, duration, action }];
     });
 
     if (duration > 0) {

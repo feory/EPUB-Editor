@@ -195,6 +195,10 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
         else void (s.direct ? ai.direct(s.prompt, s.direct) : ai.send(s.prompt));
     };
     const total = ai.proposal?.reports.reduce((n, r) => n + r.changed, 0) ?? 0;
+    const changedOps = ai.proposal?.opResults.filter((o) => o.changed).length ?? 0;
+    // Só com operações (ex. distribuir notas) não há nada para ilustrar: mostram-se logo os resumos, com as contagens.
+    const hasExample = !!ai.proposal && (ai.proposal.styles.length > 0 || ai.proposal.edits.length > 0 || ai.proposal.reports.some((r) => r.samples.length > 0));
+    const counts = !ai.proposal ? '' : ([[total, 'bloco', 'blocos'], [ai.proposal.styles.length, 'estilo novo', 'estilos novos'], [hasExample ? changedOps : 0, 'operação', 'operações'], [ai.proposal.edits.length, 'estilo alterado', 'estilos alterados'], [ai.proposal.removals.length, 'estilo apagado', 'estilos apagados']] as const).filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`).join(' + ');
     // Se o pedido não correu (erro, cancelado), o texto volta à caixa para não ter de se reescrever (sem pisar o que entretanto se escreveu).
     // O texto que chega aos bocados: sem as opções já completas ([[opcao:…]]) nem uma ligação [[…]] ainda a meio
     const streaming = takeChoices(ai.draft).text.replace(/\[\[[^\]]*\]?$/, '');
@@ -274,19 +278,19 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
 
                 {ai.proposal && (
                     <div className="rounded-xl border border-border p-3 flex flex-col gap-2">
-                        <p className="font-bold text-slate-700">Proposta: {total} {total === 1 ? 'bloco' : 'blocos'}{ai.proposal.styles.length > 0 && ` + ${ai.proposal.styles.length} ${ai.proposal.styles.length === 1 ? 'estilo novo' : 'estilos novos'}`}{ai.proposal.opResults.some((o) => o.changed) && ` + ${ai.proposal.opResults.filter((o) => o.changed).length} ${ai.proposal.opResults.filter((o) => o.changed).length === 1 ? 'operação' : 'operações'}`}{ai.proposal.edits.length > 0 && ` + ${ai.proposal.edits.length} ${ai.proposal.edits.length === 1 ? 'estilo alterado' : 'estilos alterados'}`}{ai.proposal.removals.length > 0 && ` + ${ai.proposal.removals.length} ${ai.proposal.removals.length === 1 ? 'estilo apagado' : 'estilos apagados'}`}</p>
-                        <div className="flex gap-1 text-xs font-bold">
+                        <p className="font-bold text-slate-700">Proposta{counts && `: ${counts}`}</p>
+                        {hasExample && <div className="flex gap-1 text-xs font-bold">
                             {(['example', 'code'] as const).map((v) => (
                                 <button key={v} onClick={() => setProposalView(v)} className={`px-2.5 h-6 rounded-md ${proposalView === v ? 'bg-slate-700 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>{v === 'example' ? 'Exemplo' : 'Código'}</button>
                             ))}
-                        </div>
-                        {proposalView === 'example' && ai.previewCss && <ProposalPreview proposal={ai.proposal} css={ai.previewCss} />}
+                        </div>}
+                        {hasExample && proposalView === 'example' && ai.previewCss && <ProposalPreview proposal={ai.proposal} css={ai.previewCss} />}
                         {ai.proposal.styles.map((s) => (
                             <NewStyleRow key={s.cls} cls={s.cls} body={s.body} disabled={ai.busy} onRename={(name) => ai.renameStyle(s.cls, name)} />
                         ))}
-                        {proposalView === 'code' && <>
+                        {(!hasExample || proposalView === 'code') && <>
                         {ai.proposal.opResults.filter((o) => o.changed).map((o, i) => (
-                            <p key={i} className="text-xs text-slate-600"><span className="font-semibold">{o.label}</span>: {o.summary}</p>
+                            <p key={i} className="text-xs text-slate-600 whitespace-pre-line"><span className="font-semibold">{o.label}</span>: {o.summary}</p>
                         ))}
                         {ai.proposal.removals.map((cls) => (
                             <p key={cls} className="text-xs text-slate-600"><span className="font-semibold">Apagar estilo</span> <code>.{cls}</code> <span className="text-text-muted">(ninguém o usa)</span></p>
