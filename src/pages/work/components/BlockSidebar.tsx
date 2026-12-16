@@ -224,7 +224,7 @@ export const BlockSidebar: React.FC<BlockSidebarProps> = ({ initialTab, tableOnl
     return (
     <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
         <PanelResizeHandle width={width} onResize={onResize} />
-        <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
+        <div className="px-6 h-[47px] shrink-0 border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
             <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">{tableOnly ? 'Tabela' : 'Edição do Bloco'}</h3>
             <div className="flex items-center gap-1">
                 {canReset && <button onClick={reset} title="Repor" aria-label="Repor" className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-text-main transition-all"><RotateCcw size={16} /></button>}

@@ -92,7 +92,7 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
                 onDrop={handleDrop}
             >
                 <PanelResizeHandle width={width} onResize={onResize} />
-                <div className="px-6 py-4 min-h-[64px] border-b border-border flex items-center justify-between bg-slate-50/50">
+                <div className="px-6 h-[47px] shrink-0 border-b border-border flex items-center justify-between bg-slate-50/50">
                     <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Galeria</h3>
                     <button
                         onClick={onClose}

@@ -31,7 +31,7 @@ export const StylesRail: React.FC<{
     assistant: React.ReactNode;
     save: { disabled: boolean; lastSaved: Date | null; unsaved: boolean; onSave: () => void };
 }> = ({ active, onToggle, readOnly, painter, preview, tools, assistant, save }) => (
-    <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 has-[[aria-expanded=true]]:z-[105] shrink-0 -ml-2 flex flex-col gap-1 [@media(max-height:700px)]:gap-0.5 p-1 rounded-xl border border-border bg-surface shadow-sm">
+    <nav aria-label="Painéis laterais" className="sticky top-[calc(var(--wp-header-h,57px)_+_16px)] z-30 hover:z-[105] has-[:focus-visible]:z-[105] has-[[aria-expanded=true]]:z-[105] shrink-0 -ml-2 flex flex-col gap-1 [@media(max-height:700px)]:gap-0.5 p-1 rounded-xl border border-border bg-surface shadow-sm">
         {BUTTONS.map(([panel, label, icon]) => (
             <React.Fragment key={panel}>
             <button type="button" onClick={() => onToggle(panel)}

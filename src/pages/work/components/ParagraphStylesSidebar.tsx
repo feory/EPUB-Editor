@@ -131,7 +131,7 @@ export const ParagraphStylesSidebar: React.FC<ParagraphStylesSidebarProps> = ({ 
     return (
         <aside style={{ width, ...frame }} className="fixed right-4 top-[var(--wp-header-h,57px)] bottom-8 bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col z-40">
             <PanelResizeHandle width={width} onResize={onResize} />
-            <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
+            <div className="px-6 h-[47px] shrink-0 border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
                 <div className="flex items-center gap-2 min-w-0">
                     {editing && <button onClick={() => setEditing(null)} title="Voltar à lista" aria-label="Voltar à lista" className={`${HEADER_ICON} hover:text-text-main`}><ChevronLeft size={16} /></button>}
                     <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest truncate">Estilos de Parágrafo</h3>

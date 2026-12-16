@@ -34,7 +34,7 @@ const ValidationSidebarComponent: React.FC<ValidationSidebarProps> = ({
     <aside style={{ width }} className="fixed right-4 top-[calc(var(--wp-header-h,57px)_+_32px)] bottom-8 bg-white shadow-[-10px_0_30px_rgba(0,0,0,0.05)] border border-border rounded-2xl overflow-hidden flex flex-col z-40 animate-in slide-in-from-right duration-300">
       <PanelResizeHandle width={width} onResize={onResize} />
       {/* Header */}
-      <div className="p-5 border-b border-border flex items-center justify-between bg-white">
+      <div className="px-5 h-[47px] shrink-0 border-b border-border flex items-center justify-between bg-white">
         <div className="flex items-center gap-3">
           <div className={`w-10 h-10 rounded-full flex items-center justify-center ${
             hasIssues ? 'bg-rose-50 text-rose-500' : 'bg-emerald-50 text-emerald-500'

@@ -94,7 +94,7 @@ const FormatFields: React.FC<{ value: SelectionInfo; onToggle: (format: string) 
 };
 
 const PanelHeader: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-    <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
+    <div className="px-6 h-[47px] shrink-0 border-b border-border bg-slate-50/50 flex items-center justify-between whitespace-nowrap">
         <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">Estilos de Caracteres</h3>
         <div className="flex items-center gap-1">{children}</div>
     </div>

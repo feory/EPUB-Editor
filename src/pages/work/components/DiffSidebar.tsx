@@ -169,8 +169,8 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
       <PanelResizeHandle width={width} onResize={onResize} />
 
       {/* Header */}
-      <div className="px-5 pt-4 pb-3 border-b border-border bg-white">
-        <div className="flex items-center justify-between mb-3">
+      <div className="border-b border-border bg-white">
+        <div className="px-5 h-[47px] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <GitCompare size={16} className="text-primary shrink-0" />
             <div className="min-w-0">
@@ -187,7 +187,7 @@ export const DiffSidebar: React.FC<DiffSidebarProps> = ({ items, fileName, isLoa
         </div>
 
         {!isLoading && items.length > 0 && (
-          <div className="flex items-center gap-1.5">
+          <div className="px-5 py-2 border-t border-border flex items-center gap-1.5">
             {modifyCount > 0 && (
               <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 px-2 py-0.5 rounded text-[11px] font-bold">
                 <Pencil size={10} />

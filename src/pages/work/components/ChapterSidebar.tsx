@@ -288,7 +288,7 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
         <aside aria-label="Estrutura" data-structure={isSidebarOpen && !isFocusMode ? 'open' : undefined} className={`bg-surface rounded-2xl border border-border shadow-sm overflow-hidden sticky top-[calc(var(--wp-header-h,89px)_+_32px)] max-h-[calc(100vh-var(--wp-header-h,89px)-63px)] flex flex-col transition-opacity duration-300 ${
             isFocusMode ? 'w-0 opacity-0 -ml-8 pointer-events-none' : isSidebarOpen ? 'w-[330px] opacity-100 -mr-2 max-lg:fixed max-lg:left-4 max-lg:z-40 max-lg:shadow-xl' : 'w-0 opacity-0 -ml-8 pointer-events-none'
         }`}>
-            <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between gap-2 whitespace-nowrap">
+            <div className="px-6 h-[47px] shrink-0 border-b border-border bg-slate-50/50 flex items-center justify-between gap-2 whitespace-nowrap">
                 {searchable && searching ? ( // o campo ocupa o lugar do título e da contagem
                     <input autoFocus type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }}
                         placeholder="Procurar…" aria-label="Texto a procurar"
@@ -379,10 +379,10 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
             </div>
         </aside>
 
-        <div className={`sticky top-1/2 -translate-y-1/2 z-10 transition-all duration-300 ${isFocusMode || isSidebarOpen ? 'hidden' : 'ml-0'}`}>
+        <div className={`sticky top-[calc(var(--wp-header-h,89px)_+_32px)] z-10 transition-all duration-300 ${isFocusMode || isSidebarOpen ? 'hidden' : 'translate-x-[9px]'}`}>
             <button
                 onClick={onToggleSidebar}
-                className="w-8 h-12 rounded-full flex items-center justify-center text-text-muted hover:text-slate-700 transition-all"
+                className="w-8 h-[47px] rounded-full flex items-center justify-center text-text-muted hover:text-slate-700 transition-all"
                 title="Mostrar Estrutura"
                 aria-label="Mostrar Estrutura"
             >
