@@ -50,6 +50,10 @@ interface ChapterItemProps {
     readOnly?: boolean;
 }
 
+// Recuo por nível: só o recuo e a linha guia fazem a hierarquia (sem encolher nem itálico, que desalinhavam).
+const indentClass = (level: ChapterLevel, readOnly?: boolean) =>
+    level === 'h2' ? 'pl-11' : level === 'h3' ? 'pl-[60px]' : readOnly ? 'pl-4' : 'pl-7';
+
 // Título a mostrar no editor de nome (breaks sem título abrem vazios).
 const editValue = (c: Chapter) => UNTITLED_RE.test(c.title) ? '' : c.title;
 
@@ -76,18 +80,21 @@ const ChapterItem = React.memo<ChapterItemProps>(({
         <button
             onClick={() => onSelectChapter(index)}
             onDoubleClick={readOnly ? undefined : () => onRequestEdit(index, editValue(chapter))}
-            title={readOnly ? undefined : 'Duplo clique para editar o título'}
-            className={`w-full text-left ${readOnly ? 'pl-4' : 'pl-8'} pr-16 py-2.5 rounded-xl text-sm font-semibold transition-all flex items-start gap-3 ${
-                isActive
-                    ? 'bg-slate-200 text-slate-800'
-                    : 'hover:bg-slate-50 text-text-muted'
-            } ${chapter.level === 'h2' ? 'ml-4 scale-90' : chapter.level === 'h3' ? 'ml-8 scale-90' : ''} ${chapter.level === 'break' ? 'opacity-60' : ''}`}
+            title={readOnly ? stripHidden(chapter.title) : `${stripHidden(chapter.title)}\nDuplo clique para editar o título`}
+            aria-current={isActive ? 'true' : undefined}
+            className={`w-full text-left ${indentClass(chapter.level, readOnly)} ${confirmingDelete ? 'pr-16' : `pr-3 ${readOnly ? '' : 'group-hover/item:pr-16 group-focus-within/item:pr-16'}`} py-2 rounded-xl text-sm transition-colors flex items-center gap-2 ${
+                isActive ? 'bg-slate-200 text-slate-800' : 'hover:bg-slate-50 text-text-muted'
+            } ${chapter.level === 'break' ? 'opacity-60' : ''}`}
         >
-            <span className={`flex-1 truncate ${chapter.level === 'h1' ? 'font-bold' : 'font-medium italic'}`}>
+            <span className={`flex-1 truncate ${chapter.level === 'h1' ? 'font-bold' : 'font-medium'}`}>
                 {stripHidden(chapter.title)}
             </span>
-            {chapter.level === 'break' && <EyeOff size={13} className="shrink-0 mt-0.5 text-slate-400" aria-label="Escondido do Índice" />}
+            {chapter.level === 'break' && <EyeOff size={13} className="shrink-0 text-slate-400" aria-label="Escondido do Índice" />}
         </button>
+        {/* Linhas guia da hierarquia (-top-1 tapa o intervalo entre entradas) e barra do capítulo aberto. */}
+        {(chapter.level === 'h2' || chapter.level === 'h3') && <span aria-hidden className="absolute -top-1 bottom-0 left-8 w-px bg-border pointer-events-none" />}
+        {chapter.level === 'h3' && <span aria-hidden className="absolute -top-1 bottom-0 left-12 w-px bg-border pointer-events-none" />}
+        {isActive && <span aria-hidden className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-slate-600 pointer-events-none" />}
         {!readOnly && !confirmingDelete && (
             <span className="absolute left-1.5 top-1/2 -translate-y-1/2 opacity-0 group-hover/item:opacity-100 text-slate-500 cursor-grab active:cursor-grabbing transition-all" title="Arrastar para reordenar">
                 <GripVertical size={14} />
