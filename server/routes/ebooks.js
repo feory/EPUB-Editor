@@ -94,7 +94,8 @@ function rewriteIsbnInHistory(ebookDir, oldIsbn, newIsbn) {
     const out = compressed
       ? Buffer.from(Bun.gzipSync(Buffer.from(rewritten, 'utf8'))).toString('base64')
       : `UNCOMPRESSED:${rewritten}`;
-    writeFileSync(filePath, out);
+    writeFileSync(`${filePath}.tmp`, out); // .tmp + rename: parar a meio não deixa a versão cortada
+    renameSync(`${filePath}.tmp`, filePath);
   }
 }
 

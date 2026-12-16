@@ -286,14 +286,25 @@ export async function runBackup(user) {
   return Response.json({ message: 'Mirror iniciado em background — confere os logs do servidor quando terminar.' }, { headers: corsHeaders });
 }
 
+// A versão só muda com um deploy, e o /api/health é público: um Java por pedido deixava qualquer um encher a memória.
+// Guarda-se a promessa (pedidos em simultâneo partilham o mesmo Java); uma falha não se guarda.
+let epubcheckVersion = null;
+function readEpubcheckVersion() {
+  epubcheckVersion ??= (async () => {
+    try {
+      const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, "--version"], { stdout: "pipe", stderr: "pipe" });
+      const version = await Bun.readableStreamToText(proc.stdout);
+      await proc.exited;
+      if (proc.exitCode === 0) return version.trim();
+    } catch {}
+    epubcheckVersion = null;
+    return "not installed";
+  })();
+  return epubcheckVersion;
+}
+
 export async function healthCheck() {
-  let epubcheckStatus = "not installed";
-  try {
-    const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, "--version"], { stdout: "pipe", stderr: "pipe" });
-    const version = await Bun.readableStreamToText(proc.stdout);
-    await proc.exited;
-    if (proc.exitCode === 0) epubcheckStatus = version.trim();
-  } catch {}
+  const epubcheckStatus = await readEpubcheckVersion();
   return Response.json({
     status: "ok",
     version: pkg.version,

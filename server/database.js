@@ -229,7 +229,7 @@ export const stmt = {
   listActivityLog:      db.prepare('SELECT * FROM activity_log ORDER BY created_at DESC LIMIT 1000'),
   // comments
   commentsListByIsbn:   db.prepare(`
-    SELECT c.*, u.email AS user_email, ${displayNameSql('u')} AS user_name FROM comments c JOIN users u ON u.id = c.user_id
+    SELECT c.*, u.email AS user_email, COALESCE(${displayNameSql('u')}, 'Utilizador removido') AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_id
     WHERE c.ebook_isbn = ? ORDER BY c.created_at ASC
   `),
   insertComment:        db.prepare(`

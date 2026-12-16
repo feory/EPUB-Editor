@@ -68,7 +68,7 @@ export interface Comment {
     anchor_id: string;
     parent_id: number | null;
     user_id: number;
-    user_email: string;
+    user_email: string | null; // null: utilizador removido
     user_name: string;
     text: string;
     resolved: 0 | 1;
