@@ -33,3 +33,40 @@ test('recolher uma parte e reabri-la ao abrir um capítulo lá dentro', async ()
     expect(host.textContent).toContain('Filho');
     await act(async () => root.unmount());
 });
+
+test('procura: só com muitas entradas, sem acentos', async () => {
+    const chapters = Array.from({ length: 21 }, (_, i) => ({ title: i === 7 ? 'A polícia' : `Capítulo ${i}`, level: 'h1' as const }));
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    await act(async () => root.render(
+        <ChapterSidebar chapters={chapters} activeChapterIndex={-1} isFocusMode={false} isSidebarOpen readOnly
+            onToggleSidebar={() => {}} onSelectChapter={() => {}} actions={{} as ChapterActions} />,
+    ));
+    expect(host.querySelector('input[type="search"]')).toBeNull();
+    await act(async () => (host.querySelector('[aria-label="Procurar na Estrutura"]') as HTMLElement).click());
+    const input = host.querySelector('input[type="search"]') as HTMLInputElement;
+    expect(host.textContent).not.toContain('21 Capítulos');
+    // Pelo onChange do React: o evento sintético de input em happy-dom depende da ordem em que o react-dom foi carregado.
+    const props = (input as unknown as Record<string, { onChange: (e: unknown) => void }>)[Object.keys(input).find((k) => k.startsWith('__reactProps'))!];
+    await act(async () => props.onChange({ target: { value: 'policia' } }));
+    expect(host.textContent).toContain('A polícia');
+    expect(host.textContent).not.toContain('Capítulo 3');
+    await act(async () => root.unmount());
+});
+
+test('recolher todas as partes e voltar a abri-las', async () => {
+    const chapters = [{ title: 'Um', level: 'h1' as const }, { title: 'Filho um', level: 'h2' as const }, { title: 'Dois', level: 'h1' as const }, { title: 'Filho dois', level: 'h2' as const }];
+    const host = document.createElement('div');
+    const root = createRoot(host);
+    await act(async () => root.render(
+        <ChapterSidebar chapters={chapters} activeChapterIndex={-1} isFocusMode={false} isSidebarOpen readOnly
+            onToggleSidebar={() => {}} onSelectChapter={() => {}} actions={{} as ChapterActions} />,
+    ));
+    const click = (label: string) => act(async () => (host.querySelector(`[aria-label="${label}"]`) as HTMLElement).click());
+    await click('Recolher todas as partes');
+    expect(host.textContent).not.toContain('Filho');
+    await click('Abrir todas as partes');
+    expect(host.textContent).toContain('Filho um');
+    expect(host.textContent).toContain('Filho dois');
+    await act(async () => root.unmount());
+});

@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { TinyMCEEditor } from '../types';
 import { chapterOfTarget } from '../../../../utils/indice-marker';
 import { usePopupDismiss } from './popupDismiss';
+import { fold } from '../../../../utils/fold';
 
 export interface IndiceLinkSubtitle { chapterIndex: number; index: number; text: string; anchor?: true; id?: string }
 export interface IndiceLinkChapter { title: string; level: string }
@@ -21,7 +22,6 @@ interface Props {
 }
 
 // sem acentos/maiúsculas — "introducao" acha "Introdução"
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** "Ligar a…" do Índice: capítulos recolhidos, clicar na seta expande os subtítulos; pesquisa filtra e expande. */
 export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapters, subtitles, ownIndex, currentTarget, onPick, onClose }: Props) {

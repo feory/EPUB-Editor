@@ -1,12 +1,16 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { OverflowMenu } from '../../../components/OverflowMenu';
-import { ChevronDown, ChevronRight, PanelLeftClose, PanelLeftOpen, Edit2, GripVertical, Trash2, Check, X, Copy, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, Search, Edit2, GripVertical, Trash2, Check, X, Copy, Eye, EyeOff, ArrowUp, ArrowDown } from 'lucide-react';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { chapterMoveTarget, subtreeRange } from '../../../utils/toc';
 import { UNTITLED_RE, stripHidden, type ChapterLevel } from '../../../utils/chapters';
 import type { ChapterActions } from '../chapterActions';
 import { useDialog } from '../../../hooks/useDialog';
+import { fold } from '../../../utils/fold';
+
+// A procura só aparece em livros com muitas entradas.
+const SEARCH_FROM = 20;
 
 interface Chapter {
     title: string;
@@ -255,6 +259,8 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
         return next;
     }), []);
     const isParent = (index: number) => chapters[index].level === 'h1' && childCounts[index] > 0;
+    const parents = chapters.filter((_, i) => isParent(i)).map((c) => c.title);
+    const allCollapsed = parents.length > 0 && parents.every((t) => collapsed.has(t));
     // A parte do capítulo aberto abre sozinha quando se muda de capítulo (ajuste durante o render, sem efeito).
     const [seenActive, setSeenActive] = useState<number | null>(null);
     if (seenActive !== activeChapterIndex && chapters.length > 0) {
@@ -262,8 +268,15 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
         const owner = chapters.findIndex((c, i) => isParent(i) && i < activeChapterIndex && activeChapterIndex <= i + childCounts[i] && collapsed.has(c.title));
         if (owner >= 0) handleToggleCollapse(chapters[owner].title);
     }
+    const [query, setQuery] = useState('');
+    const [searching, setSearching] = useState(false);
+    const closeSearch = () => { setSearching(false); setQuery(''); };
+    const searchable = chapters.length > SEARCH_FROM;
+    const needle = searchable && searching ? fold(query.trim()) : '';
+    // A procurar, mostram-se as entradas que casam, mesmo dentro de partes recolhidas.
     const hidden = new Set<number>();
     chapters.forEach((c, i) => {
+        if (needle) { if (!fold(stripHidden(c.title)).includes(needle)) hidden.add(i); return; }
         if (isParent(i) && collapsed.has(c.title)) for (let k = 1; k <= childCounts[i]; k++) hidden.add(i + k);
     });
 
@@ -276,15 +289,35 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
             isFocusMode ? 'w-0 opacity-0 -ml-8 pointer-events-none' : isSidebarOpen ? 'w-[330px] opacity-100 -mr-2 max-lg:fixed max-lg:left-4 max-lg:z-40 max-lg:shadow-xl' : 'w-0 opacity-0 -ml-8 pointer-events-none'
         }`}>
             <div className="px-6 py-4 min-h-[64px] border-b border-border bg-slate-50/50 flex items-center justify-between gap-2 whitespace-nowrap">
-                <h3 className="text-xs font-bold text-text-muted uppercase tracking-widest">
-                    Estrutura
-                </h3>
-                <span className="text-[11px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
-                    {chapterCount} {chapterCount === 1 ? 'Capítulo' : 'Capítulos'}
-                </span>
-                <button onClick={onToggleSidebar} title="Ocultar Estrutura" aria-label="Ocultar Estrutura" className="-mr-2 p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100 transition-all">
+                {searchable && searching ? ( // o campo ocupa o lugar do título e da contagem
+                    <input autoFocus type="search" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }}
+                        placeholder="Procurar…" aria-label="Texto a procurar"
+                        className="-ml-2 min-w-0 flex-1 h-8 rounded-lg border border-border bg-surface px-2 text-sm text-slate-700 outline-none focus:border-primary" />
+                ) : (
+                    <>
+                        <span className="text-[11px] font-bold bg-slate-200 text-slate-700 px-1.5 py-0.5 rounded">
+                            {chapterCount} {chapterCount === 1 ? 'Capítulo' : 'Capítulos'}
+                        </span>
+                    </>
+                )}
+                <span className="flex items-center gap-1 -mr-2">
+                {searchable && (
+                    <button type="button" onClick={() => (searching ? closeSearch() : setSearching(true))} title="Procurar" aria-label="Procurar na Estrutura" aria-expanded={searching}
+                        className={`p-1.5 rounded-lg transition-all ${searching ? 'bg-slate-200 text-slate-800' : 'text-text-muted hover:text-slate-700 hover:bg-slate-100'}`}>
+                        <Search size={18} />
+                    </button>
+                )}
+                {parents.length > 0 && !needle && (
+                    <button type="button" onClick={() => setCollapsed(new Set(allCollapsed ? [] : parents))}
+                        title={allCollapsed ? 'Abrir todas as partes' : 'Recolher todas as partes'} aria-label={allCollapsed ? 'Abrir todas as partes' : 'Recolher todas as partes'}
+                        className="p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100 transition-all">
+                        {allCollapsed ? <ChevronsUpDown size={18} /> : <ChevronsDownUp size={18} />}
+                    </button>
+                )}
+                <button onClick={onToggleSidebar} title="Ocultar Estrutura" aria-label="Ocultar Estrutura" className="p-1.5 rounded-lg text-text-muted hover:text-slate-700 hover:bg-slate-100 transition-all">
                     <PanelLeftClose size={18} />
                 </button>
+                </span>
             </div>
 
             <div className="flex-1 overflow-y-auto p-2 space-y-1 text-slate-600">
@@ -315,7 +348,7 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                             dropBefore={dragIndex !== null && overIndex === index && dragIndex !== index}
                             confirmingDelete={confirmDelete === index}
                             childCount={childCounts[index] ?? 0}
-                            collapsed={isParent(index) ? collapsed.has(chapter.title) : null}
+                            collapsed={!needle && isParent(index) ? collapsed.has(chapter.title) : null}
                             onToggleCollapse={handleToggleCollapse}
                             moveUp={chapterMoveTarget(chapters.map((c) => c.level), index, 'up')}
                             moveDown={chapterMoveTarget(chapters.map((c) => c.level), index, 'down')}
@@ -335,7 +368,8 @@ const ChapterSidebarComponent: React.FC<ChapterSidebarProps> = ({
                         />
                     );
                 })}
-                {!readOnly && chapters.length > 0 && (
+                {needle && hidden.size === chapters.length && <p className="px-4 py-2 text-sm text-text-muted">Nenhuma entrada encontrada.</p>}
+                {!readOnly && !needle && chapters.length > 0 && (
                     <div
                         onDragOver={(e) => { e.preventDefault(); setOverIndex(chapters.length); }}
                         onDrop={(e) => { e.preventDefault(); handleDropItem(chapters.length); }}
