@@ -21,6 +21,7 @@ const MB = 1024 * 1024;
 const GLOBAL_MAX_BODY = {
   '/api/ai/indesign': 2 * MB, // como o chat do editor (MAX_BODY_CHARS 500 000, até 3 bytes por caractere)
   '/api/ai/indesign-alt': 24 * MB, // até 10 imagens já reduzidas a 1024 px, em base64
+  '/api/ai/indesign-cover': 4 * MB, // uma imagem já reduzida
   '/api/indesign/validate': 128 * MB,
   '/api/indesign/validate-accessibility': 128 * MB,
 };
@@ -112,6 +113,7 @@ export async function handleRequest(req) {
     // Assistente da Importação InDesign (página inicial): qualquer utilizador, antes de o livro existir
     if (path === "/api/ai/indesign"      && method === "POST") return ai.indesignChat(req, user);
     if (path === "/api/ai/indesign-alt"  && method === "POST") return ai.indesignAltText(req, null, user);
+    if (path === "/api/ai/indesign-cover" && method === "POST") return ai.indesignCover(req, user);
     if (path === "/api/indesign/validate" && method === "POST") return validation.validate(req);
     if (path === "/api/indesign/validate-accessibility" && method === "POST") return validation.validateAccessibility(req);
 

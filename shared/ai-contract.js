@@ -201,6 +201,15 @@ export const TOOL_SPECS = {
  * o guia de quando usar cada uma está em INDESIGN_SYSTEM (server/routes/ai.js).
  */
 export const INDESIGN_VALIDATIONS = /** @type {const} */ (['notes', 'epub', 'accessibility']);
+// Propriedades partilhadas por clean_indesign e convert_indesign.
+const INDESIGN_NOTES_DROP = { drop_unlinked_notes: { type: 'boolean', description: 'Apagar as notas do fim do livro que não têm chamada no texto (implica mover as notas). Só se o utilizador aceitou: apaga texto.' } };
+const INDESIGN_METADATA = {
+  title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
+  author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
+  publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
+  isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+};
+const INDESIGN_REPLACEMENTS = { replacements: { type: 'array', description: 'Substituir texto do livro por outro (ex. corrigir um ISBN escrito na Ficha Técnica; é diferente de isbn, que só muda o metadado). Só se o utilizador pediu, com o texto exacto a trocar. Só texto dentro de um mesmo parágrafo/formatação, nunca atributos; um "from" que não exista é erro e nada é gravado.', items: { type: 'object', properties: { from: { type: 'string', description: 'Texto actual, tal como está no livro.' }, to: { type: 'string', description: 'Texto novo (pode ser vazio para apagar).' } }, required: ['from', 'to'] } } };
 export const INDESIGN_TOOL_SPECS = {
   analyze_indesign: {
     step: 'A analisar o EPUB…',
@@ -216,12 +225,7 @@ export const INDESIGN_TOOL_SPECS = {
         targets: { type: 'object', additionalProperties: { type: 'string' }, description: 'Só os alvos a MUDAR no mapa sugerido: { "p.Classe": "h3", "span.X": "i" }. Alvos de p/h: "h1"–"h6", classes do editor (ex. "p-center p-bold", "p-legendas", "p-quote", "alinea", "p-small"), "" (automático pelo CSS original), "__own__" (estilo próprio do livro, igual ao original) ou "__remove__" (apaga o texto). Alvos de span: "i", "b", "u", "sup", "sub", "small-caps", "drop-cap", "" ou "__remove__"; vários separados por espaço ("b i").' },
         join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
         move_endnotes: { type: 'boolean', description: 'Mover as notas do fim do livro para o fim de cada capítulo. Só se o utilizador aceitou.' },
-        drop_unlinked_notes: { type: 'boolean', description: 'Apagar as notas do fim do livro que não têm chamada no texto (implica mover as notas). Só se o utilizador aceitou: apaga texto.' },
-        title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
-        author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
-        publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
-        isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
-        replacements: { type: 'array', description: 'Substituir texto do livro por outro (ex. corrigir um ISBN escrito na Ficha Técnica; é diferente de isbn, que só muda o metadado). Só se o utilizador pediu, com o texto exacto a trocar. Só texto dentro de um mesmo parágrafo/formatação, nunca atributos; um "from" que não exista é erro e nada é gravado.', items: { type: 'object', properties: { from: { type: 'string', description: 'Texto actual, tal como está no livro.' }, to: { type: 'string', description: 'Texto novo (pode ser vazio para apagar).' } }, required: ['from', 'to'] } },
+        ...INDESIGN_NOTES_DROP, ...INDESIGN_METADATA, ...INDESIGN_REPLACEMENTS,
         image_height: { type: 'integer', description: 'Altura das imagens em % do ecrã (1–100). Só se o utilizador se queixar do tamanho das imagens; sugere 60.' },
       },
     },
@@ -234,14 +238,14 @@ export const INDESIGN_TOOL_SPECS = {
       properties: {
         join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
         move_endnotes: { type: 'boolean', description: 'Mover as notas do fim do livro para o fim de cada capítulo (sem adaptar ao editor). Só se o utilizador aceitou.' },
-        drop_unlinked_notes: { type: 'boolean', description: 'Apagar as notas do fim do livro que não têm chamada no texto (implica mover as notas). Só se o utilizador aceitou: apaga texto.' },
-        title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
-        author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
-        publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
-        isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
-        replacements: { type: 'array', description: 'Substituir texto do livro por outro (ex. corrigir um ISBN escrito na Ficha Técnica; é diferente de isbn, que só muda o metadado). Só se o utilizador pediu, com o texto exacto a trocar. Só texto dentro de um mesmo parágrafo/formatação, nunca atributos; um "from" que não exista é erro e nada é gravado.', items: { type: 'object', properties: { from: { type: 'string', description: 'Texto actual, tal como está no livro.' }, to: { type: 'string', description: 'Texto novo (pode ser vazio para apagar).' } }, required: ['from', 'to'] } },
+        ...INDESIGN_NOTES_DROP, ...INDESIGN_METADATA, ...INDESIGN_REPLACEMENTS,
       },
     },
+  },
+  read_cover: {
+    step: 'A ler a capa…',
+    description: 'Lê com o modelo de visão o título e o autor escritos na imagem da capa do EPUB anexado. Só quando o título (ou o autor) não se consegue identificar nos metadados, no nome do ficheiro nem na Ficha Técnica. O resultado é uma leitura: confirma com o utilizador antes de o usar. Sem argumentos.',
+    schema: { type: 'object', properties: {} },
   },
   validate_indesign: {
     step: 'A validar o EPUB…',

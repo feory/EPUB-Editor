@@ -336,6 +336,8 @@ export const ebooksApi = {
         apiClient.post<{ content: { type: string; [key: string]: unknown }[]; stop_reason: string | null }>('/ai/indesign', { messages }, { timeout: 180_000, signal }),
     aiIndesignAlt: (images: { id: string; chapter: string; before: string; after: string; media_type: string; data: string }[], language: string, signal?: AbortSignal) =>
         apiClient.post<{ results: ({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[] }>('/ai/indesign-alt', { images, language }, { timeout: 180_000, signal }),
+    aiIndesignCover: (image: { media_type: string; data: string }, signal?: AbortSignal) =>
+        apiClient.post<{ title: string; author: string }>('/ai/indesign-cover', { image }, { timeout: 120_000, signal }),
     validateIndesign: (formData: FormData, signal?: AbortSignal) =>
         apiClient.post<ValidationResult>('/indesign/validate', formData, { headers: { 'Content-Type': 'multipart/form-data' }, signal }),
     validateIndesignAccessibility: (formData: FormData, signal?: AbortSignal) =>

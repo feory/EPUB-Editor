@@ -26,6 +26,7 @@ export const browserIndesignApi: IndesignApi = {
         } catch { return null; } // TIFF, EPS…: o browser não as lê
     },
     describe: async (images, language, signal) => (await ebooksApi.aiIndesignAlt(images, language, signal)).data.results,
+    readCover: async (image, signal) => (await ebooksApi.aiIndesignCover(image, signal)).data,
     validateEpub: async (file, signal) => { const fd = new FormData(); fd.append('epub', file); return (await ebooksApi.validateIndesign(fd, signal)).data; },
     validateAccessibility: async (file, signal) => { const fd = new FormData(); fd.append('epub', file); return (await ebooksApi.validateIndesignAccessibility(fd, signal)).data; },
 };

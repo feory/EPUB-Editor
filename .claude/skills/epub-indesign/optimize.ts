@@ -72,10 +72,10 @@ async function analyze(epubPath: string) {
     console.log(`Título: ${metadata.title || '(sem título)'} · Autor: ${metadata.author || '(sem autor)'}${suspect ? ' — PERGUNTAR' : ''}`);
     console.log(`Editora: ${metadata.publisher || '(sem editora)'} · ISBN: ${metadata.isbn || '(sem ISBN)'}${metadata.publisher && metadata.isbn ? '' : ' — PERGUNTAR'}`
         + (!metadata.isbn && metadata.isbnInText ? ` (e-ISBN na ficha: ${metadata.isbnInText})` : ''));
-    // sem e-ISBN na ficha, o ISBN que lá está costuma ser o da edição impressa: não é o do EPUB
-    if (!metadata.isbn && !metadata.isbnInText && metadata.isbnPrintInText) {
-        const fromName = basename(epubPath).match(/^(\d{13})\.epub$/i)?.[1];
-        console.log(`  ISBN na Ficha Técnica: ${metadata.isbnPrintInText} (sem "e-", provavelmente da edição impressa)${fromName && fromName !== metadata.isbnPrintInText ? ` · o nome do ficheiro diz ${fromName}` : ''} — PERGUNTAR qual usar`);
+    // o ISBN do EPUB é o dado pelo utilizador ou o do nome do ficheiro; um ISBN sem "e-" na ficha é o da edição impressa: engano a substituir
+    const fromName = basename(epubPath).match(/^(\d{13})\.epub$/i)?.[1];
+    if (metadata.isbnPrintInText && metadata.isbnPrintInText !== (fromName ?? metadata.isbn.replace(/\D/g, ''))) {
+        console.log(`  ISBN na Ficha Técnica: ${metadata.isbnPrintInText} (sem "e-": edição impressa, engano)${fromName ? ` · o nome do ficheiro diz ${fromName}: substituir com --substituir e --isbn` : ' — PERGUNTAR o ISBN do EPUB'}`);
     }
     console.log(`Texto base ${bodySize}em\n`);
     if (alreadyOptimized) console.log('  ℹ EPUB já optimizado (formato da app) — o convert copia-o sem alterações.\n');
@@ -181,7 +181,7 @@ async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEnd
     for (const d of r!.diffs) {
         console.log(`  ${String(d.count).padStart(5)}  ${d.original.padEnd(34)} ${d.prop.padEnd(7)} ${d.want.padStart(7)} → ${d.got.padEnd(7)} (${d.optimized})  «${d.example}»`);
     }
-    console.log(`  texto ${r!.text.length} caracteres · imagens no texto (sem a capa) ${r!.images[1]} · quebras de página ${r!.pages[1]} · notas ${r!.notes[1]}`);
+    printCounts(r!);
     for (const p of problems) console.log(`  ✗ ${p.message}`);
     if (problems.length) process.exitCode = 1; // conteúdo perdido nunca acaba como sucesso
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
@@ -197,7 +197,7 @@ async function clean({ file: epubPath, force, joinLineBreaks, moveEndnotes, drop
     const saved = save(outPath, bytes, problems.length > 0, force);
     console.log(`  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);
     for (const [from, to] of report.renamedImages) console.log(`  imagem renomeada: ${from} → ${to}`);
-    console.log(`  texto ${r.text.length} caracteres · imagens no texto (sem a capa) ${r.images[1]} · quebras de página ${r.pages[1]} · notas ${r.notes[1]}`);
+    printCounts(r);
     for (const p of problems) console.log(`  ✗ ${p.message}`);
     if (problems.length) process.exitCode = 1;
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
@@ -214,6 +214,10 @@ async function notes({ file: epubPath, dropUnlinkedNotes }: ReturnType<typeof pa
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
     const outPath = notesPathFor(epubPath);
     if (save(outPath, bytes, false, false)) await validate(outPath);
+}
+
+function printCounts(r: { text: string; images: number[]; pages: number[]; notes: number[] }) {
+    console.log(`  texto ${r.text.length} caracteres · imagens no texto (sem a capa) ${r.images[1]} · quebras de página ${r.pages[1]} · notas ${r.notes[1]}`);
 }
 
 function fail(e: unknown): never {

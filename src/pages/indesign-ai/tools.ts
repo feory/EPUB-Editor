@@ -4,6 +4,7 @@
 import { analyzeBook, cleanAndVerify, moveEndnotesOnly, optimizeBook, previewClean, removeBrokenLinks, toAppNotes, type Problem, type Warning } from '../../services/indesign/commands';
 import { languageOf, listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
+import { replaceText } from '../../services/indesign/replace';
 import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
 import baseStyles from '../../services/indesign/estilos-base.json';
 import { missingAlt } from '../../utils/accessibility';
@@ -43,6 +44,8 @@ export interface IndesignApi {
     /** Reduz a imagem para o modelo de visão (1024 px, JPEG) → base64; null se o browser não a sabe ler. */
     prepareImage(image: BookImage): Promise<{ media_type: string; data: string } | null>;
     describe(images: { id: string; chapter: string; before: string; after: string; media_type: string; data: string }[], language: string, signal?: AbortSignal): Promise<({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[]>;
+    /** Título e autor escritos na capa (modelo de visão); '' = não lidos. */
+    readCover(image: { media_type: string; data: string }, signal?: AbortSignal): Promise<{ title: string; author: string }>;
     validateEpub(file: File, signal?: AbortSignal): Promise<ValidationResult>;
     validateAccessibility(file: File, signal?: AbortSignal): Promise<ValidationResult>;
 }
@@ -161,6 +164,8 @@ const clean: Tool = {
         // nunca optimiza sem o "Aprovar" do utilizador, e só com as opções que ele aprovou
         const key = JSON.stringify(opts);
         if (session.cleanApproved !== key) {
+            // um texto que não existe falha já aqui, não depois de o utilizador aprovar
+            if (replacements.length) try { await replaceText(session.bytes, replacements); } catch (e) { return fail((e as Error).message); }
             const plan = await previewClean(session.bytes, opts);
             offerClean({ key, plan });
             return ok({ pendente: 'nada foi alterado: o plano está no painel à espera do "Aprovar" do utilizador; volta a chamar clean_indesign com os mesmos argumentos depois de ele aprovar', plano: plan });
@@ -181,11 +186,11 @@ const notes: Tool = {
     name: 'move_endnotes_indesign',
     async run(input, { session }) {
         if (!session) return fail(NO_FILE);
-        const { bytes, endnotes, moved, warnings } = await moveEndnotesOnly(session.bytes, { dropUnlinked: input.drop_unlinked_notes === true });
+        const { bytes, endnotes, warnings } = await moveEndnotesOnly(session.bytes, { dropUnlinked: input.drop_unlinked_notes === true });
         if (!endnotes) return ok({ resultado: 'não há notas no fim do livro para mover' });
         if (!endnotes.ok) return ok({ resultado: 'nada movido', motivo: endnotes.reason });
         session.result = { kind: 'notes', bytes, problems: [], warnings };
-        return ok({ movidas: endnotes.notes, avisos: warnings.map((w) => w.message), nota: moved ? 'só as notas mudaram de sítio; o resto do livro fica como estava' : '' });
+        return ok({ movidas: endnotes.notes, avisos: warnings.map((w) => w.message), nota: 'só as notas mudaram de sítio; o resto do livro fica como estava' });
     },
 };
 
@@ -271,7 +276,19 @@ const describe: Tool = {
     },
 };
 
+const readCover: Tool = {
+    name: 'read_cover',
+    async run(_input, { session, api, signal }) {
+        if (!session) return fail(NO_FILE);
+        const cover = (await imagesOf(session))[0]; // listImages devolve primeiro as capas
+        if (!cover) return ok({ resultado: 'o livro não tem imagem de capa' });
+        const prepared = await api.prepareImage(cover);
+        if (!prepared) return ok({ resultado: 'a capa tem um formato que não é possível ler' });
+        return ok({ ...(await api.readCover(prepared, signal)), nota: 'Lido da imagem: propõe ao utilizador, não o apliques sem confirmação.' });
+    },
+};
+
 // A mesma do editor: não lê o contexto do livro, só a pergunta.
 const docs: Tool = { name: searchDocsTool.name, run: async (input) => searchDocsTool.run(input, undefined as never) };
 
-export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, notes, fix, describe, docs];
+export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, notes, fix, describe, readCover, docs];

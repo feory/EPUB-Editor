@@ -85,7 +85,7 @@ AskUserQuestion, tudo junto, com amostras e recomendação. Se o livro já foi c
 | erro de texto do original (ex. ISBN da Ficha Técnica) | corrigir? o texto certo | `--substituir=<de>=<para>` (repetível; só texto, não atributos; sem ocorrência é erro; a verificação compara com o livro já corrigido) |
 | `<br/>` do paginador | juntar? total, contagem e 1 exemplo de cada tipo | `--juntar-br` |
 | imagens sem `alt` | preencher? | `--alt=` ([Texto alternativo](#texto-alternativo)) |
-| título, autor, editora ou ISBN marcados "PERGUNTAR" | quais? sugerir pelo Rosto/Ficha Técnica (o `analyze` mostra o e-ISBN encontrado, ou o ISBN da ficha quando é provavelmente o impresso e difere do nome do ficheiro) | `--titulo=`, `--autor=`, `--editora=`, `--isbn=` |
+| título, autor, editora ou ISBN marcados "PERGUNTAR" | quais? sugerir pelo Rosto/Ficha Técnica (o `analyze` mostra o e-ISBN encontrado). O ISBN do EPUB é o que o utilizador der ou o do nome do ficheiro; um ISBN sem "e-" na ficha é o impresso, engano: trocá-lo por `--substituir=<de>=<para>` e pôr o mesmo em `--isbn=` (metadado e ficha ficam iguais) | `--titulo=`, `--autor=`, `--editora=`, `--isbn=` |
 | h1/h2 em 40 ou mais parágrafos de uma classe, `<title>` estranhos, dúvida entre citação/alínea/legenda | que alvo? | `--alvo=<tag.classe>=<alvo>` |
 | `__remove__` | apagar? | `--alvo=…=__remove__` |
 

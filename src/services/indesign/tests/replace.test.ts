@@ -24,7 +24,7 @@ test('substitui em texto, não em atributos, e conta', async () => {
 });
 
 test('texto não encontrado é erro (nada gravado)', async () => {
-    await expect(replaceText(await makeEpub('<p>x</p>'), [['y', 'z']])).rejects.toThrow('texto não encontrado');
+    await expect(replaceText(await makeEpub('<p>x</p>'), [['y', 'z']])).rejects.toThrow('não encontrado');
 });
 
 test('cleanAndVerify: a verificação compara com o livro já corrigido e avisa', async () => {

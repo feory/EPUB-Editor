@@ -1,6 +1,6 @@
 // Assistente da Importação InDesign: as ferramentas pela sua interface (`run`) sobre um EPUB mínimo "à InDesign" e o ciclo
 // da conversa com um modelo falso. O servidor e o canvas entram pelo IndesignApi falso.
-import { test, expect } from 'bun:test';
+import { test, expect, mock } from 'bun:test';
 import '../../services/indesign/happy-dom'; // DOMParser no bun
 import JSZip from 'jszip';
 import { INDESIGN_TOOLS, type AltSuggestion, type IndesignApi, type IndesignSession, type IndesignToolContext, type CleanProposal } from './tools';
@@ -32,6 +32,7 @@ async function makeEpub(): Promise<Uint8Array<ArrayBuffer>> {
 const api = (over: Partial<IndesignApi> = {}): IndesignApi => ({
     prepareImage: async () => ({ media_type: 'image/png', data: 'QQ==' }),
     describe: async (images) => images.map((i) => ({ id: i.id, alt: `descrição ${i.id}`, decorative: false })),
+    readCover: async () => ({ title: 'Os Poemas', author: 'Ana' }),
     validateEpub: async () => ({ valid: true, errors: [], warnings: [] }),
     validateAccessibility: async () => ({ valid: false, errors: [{ message: 'contraste', rule: 'color-contrast' }], warnings: [] }),
     ...over,
@@ -131,6 +132,24 @@ test('clean_indesign: sem aprovação só propõe o plano; aprovado, optimiza se
     expect((await run('validate_indesign', { type: 'notes', of: 'original' }, ctx)).json.validado).toBe('original');
 });
 
+test('clean_indesign: texto a substituir que não existe falha na proposta, sem pedir aprovação', async () => {
+    let offered = false;
+    const r = await run('clean_indesign', { replacements: [{ from: 'texto que não existe', to: 'x' }] }, ctxOf(await sessionOf(), { offerClean: () => { offered = true; } }));
+    expect(r.is_error).toBe(true);
+    expect(r.content).toContain('não encontrado');
+    expect(r.content).not.toContain('--');
+    expect(offered).toBe(false);
+});
+
+test('read_cover: devolve título e autor lidos da 1.ª imagem; formato ilegível não chama o modelo', async () => {
+    const { json } = await run('read_cover', {}, ctxOf(await sessionOf()));
+    expect(json).toMatchObject({ title: 'Os Poemas', author: 'Ana' });
+    const called = mock(async () => ({ title: '', author: '' }));
+    const r = await run('read_cover', {}, ctxOf(await sessionOf(), { api: api({ prepareImage: async () => null, readCover: called }) }));
+    expect(r.json.resultado).toContain('formato');
+    expect(called).not.toHaveBeenCalled();
+});
+
 test('describe_images: imagem que o browser não lê fica sem sugestão, com o motivo', async () => {
     const { json } = await run('describe_images', {}, ctxOf(await sessionOf(), { api: api({ prepareImage: async () => null }) }));
     expect(json.sugeridas).toBe(0);
@@ -138,7 +157,7 @@ test('describe_images: imagem que o browser não lê fica sem sugestão, com o m
 });
 
 test('sem anexo: as ferramentas do EPUB recusam-se e pedem o anexo; search_docs responde pelos guias', async () => {
-    for (const name of ['analyze_indesign', 'clean_indesign', 'convert_indesign', 'validate_indesign', 'describe_images']) {
+    for (const name of ['analyze_indesign', 'clean_indesign', 'convert_indesign', 'validate_indesign', 'describe_images', 'read_cover']) {
         const r = await tool(name).run({}, { session: null, api: api(), offerAlts: () => {}, offerClean: () => {} });
         expect(r).toMatchObject({ is_error: true, content: expect.stringContaining('anexe') });
     }

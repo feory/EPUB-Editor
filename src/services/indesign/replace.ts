@@ -31,7 +31,7 @@ export async function replaceText(bytes: Uint8Array, pairs: Replacement[]): Prom
         if (counts.join() !== before) changed.push(d);
     }
     const missing = pairs.filter((_, i) => !counts[i]).map(([from]) => `«${from}»`);
-    if (missing.length) throw new Error(`--substituir: texto não encontrado no livro: ${missing.join(', ')}`);
+    if (missing.length) throw new Error(`texto a substituir não encontrado no livro: ${missing.join(', ')}`);
     for (const { href, doc } of changed) zip.file(opfDir + href, writeDoc(doc));
     return { bytes: await packEpub(zip), counts };
 }
