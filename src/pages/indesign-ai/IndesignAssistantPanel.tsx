@@ -125,7 +125,7 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
                         {blocked ? <>
                             <p className="font-bold text-rose-700 flex items-center gap-1.5"><AlertTriangle size={15} />A verificação encontrou conteúdo perdido</p>
                             <ul className="text-xs text-rose-700 list-disc pl-5">{state.converted.problems.map((p, i) => <li key={i}>{p.message}</li>)}</ul>
-                        </> : <p className="font-bold text-slate-700">{{ clean: 'EPUB optimizado e verificado', adapt: 'EPUB adaptado ao editor e verificado', fix: 'EPUB corrigido', alt: 'EPUB com o texto alternativo' }[state.converted.kind]}</p>}
+                        </> : <p className="font-bold text-slate-700">{{ clean: 'EPUB optimizado e verificado', adapt: 'EPUB adaptado ao editor e verificado', fix: 'EPUB corrigido', alt: 'EPUB com o texto alternativo', notes: 'EPUB com as notas movidas' }[state.converted.kind]}</p>}
                         {state.converted.warnings.length > 0 && <ul className="text-xs text-slate-600 list-disc pl-5">{state.converted.warnings.map((w, i) => <li key={i}>{w.message}</li>)}</ul>}
                         <div className="flex gap-2">
                             {state.converted.kind === 'adapt' && (

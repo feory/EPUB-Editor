@@ -17,6 +17,7 @@ O utilizador escolhe o que fazer. Se o pedido não o diz, perguntar (AskUserQues
 | [Optimizar](#optimizar) | só limpa o lixo do InDesign; classes e aspeto ficam | `clean` | `<dir>/limpos/` |
 | [Adaptar ao editor](#adaptar-ao-editor) | classes e valores do editor, para importar | `convert` | `<dir>/optimizados/` |
 | [Validar](#validar) | notas, EPUBCheck e ACE sobre o EPUB tal como está | `validate` | — |
+| Só mover as notas | move as notas do fim do livro, nada mais muda (sem verificação: reordenar muda a ordem do texto) | `notes` | `<dir>/notas/` |
 | [Corrigir erros](#corrigir-erros) | só retira ligações partidas | `fix` | `<dir>/corrigidos/` |
 | [Texto alternativo](#texto-alternativo) | descreve as imagens | `images`, `alt`, `apply-alt` | `<dir>/corrigidos/` |
 
@@ -39,10 +40,10 @@ Feito quando cada linha do mapa foi revista contra a checklist (a mesma da modal
 Tira fontes embutidas (`@font-face`, `font-family`), `style=""`/`type=""` vazios, `<div>` contentores, âncoras vazias, `<li></li>` e o nav do spine; simplifica nomes de imagens; acerta metadados e acessibilidade. **Nunca sem aprovação**:
 
 1. [Analisar](#analisar): mostra a "Optimização prevista".
-2. [Perguntar](#perguntar) só o que se aplica ao `clean`: `<br/>` do paginador, imagens sem alt e metadados. Notas no fim do livro, `--alvo` e `--estilo` são do Adaptar.
+2. [Perguntar](#perguntar) só o que se aplica ao `clean`: `<br/>` do paginador, notas no fim do livro, imagens sem alt e metadados. `--alvo` e `--estilo` são do Adaptar.
 3. Se aceitou o texto alternativo: [Texto alternativo](#texto-alternativo).
 4. Pedir aprovação (AskUserQuestion: Aprovar / mudar) com a "Optimização prevista" e as escolhas. Não correr o `clean` antes do "sim"; se pedir mudanças, voltar ao 2.
-5. `bun .claude/skills/epub-indesign/optimize.ts clean <livro.epub> [--juntar-br] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…]` com só as opções aprovadas.
+5. `bun .claude/skills/epub-indesign/optimize.ts clean <livro.epub> [--juntar-br] [--mover-notas] [--substituir=<de>=<para>] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…]` com só as opções aprovadas.
 6. [Relatar](#relatar); acaba em descarregar, não em importar.
 
 ## Adaptar ao editor
@@ -81,6 +82,7 @@ AskUserQuestion, tudo junto, com amostras e recomendação. Se o livro já foi c
 | Quando | Perguntar | Opção do `convert` |
 |---|---|---|
 | notas no fim do livro | mover? dizer o total, as sem chamada e as chamadas sem expoente que passam a chamada | `--mover-notas` |
+| erro de texto do original (ex. ISBN da Ficha Técnica) | corrigir? o texto certo | `--substituir=<de>=<para>` (repetível; só texto, não atributos; sem ocorrência é erro; a verificação compara com o livro já corrigido) |
 | `<br/>` do paginador | juntar? total, contagem e 1 exemplo de cada tipo | `--juntar-br` |
 | imagens sem `alt` | preencher? | `--alt=` ([Texto alternativo](#texto-alternativo)) |
 | título, autor, editora ou ISBN marcados "PERGUNTAR" | quais? sugerir pelo Rosto/Ficha Técnica (o `analyze` mostra o e-ISBN encontrado) | `--titulo=`, `--autor=`, `--editora=`, `--isbn=` |

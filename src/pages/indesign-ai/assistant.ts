@@ -18,7 +18,7 @@ export interface IndesignAssistantState {
     /** Sugestões de texto alternativo à espera de revisão (null = nenhuma). */
     alts: AltSuggestion[] | null;
     /** O último resultado: "adapt" (adaptado ao editor) importa-se ou descarrega-se; "clean" (optimizado) só se descarrega. Com `problems` (conteúdo perdido), "mesmo assim". */
-    converted: { kind: 'clean' | 'adapt' | 'fix' | 'alt'; problems: Problem[]; warnings: Warning[] } | null;
+    converted: { kind: 'clean' | 'adapt' | 'fix' | 'alt' | 'notes'; problems: Problem[]; warnings: Warning[] } | null;
     /** A optimização proposta, à espera do "Aprovar" (null = nenhuma). */
     cleanPlan: CleanProposal | null;
     /** As ações a oferecer como botões depois de anexar (até ao pedido seguinte). */

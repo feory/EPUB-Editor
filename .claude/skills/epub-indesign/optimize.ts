@@ -12,6 +12,7 @@
 //   bun .claude/skills/epub-indesign/optimize.ts images <livro.epub> <pasta> → capa e imagens do conteúdo + imagens.json (para sugerir o texto)
 //   bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json> → página local de aprovação → <dir>/<livro>.alt.json
 //   bun .claude/skills/epub-indesign/optimize.ts apply-alt <livro.epub> <aprovados.json> → <dir>/corrigidos/<livro>.epub: só o texto alternativo + validação
+//   bun .claude/skills/epub-indesign/optimize.ts notes <livro.epub> → <dir>/notas/<livro>.epub: SÓ move as notas do fim do livro (sem limpar nem adaptar) + validação
 //   bun .claude/skills/epub-indesign/optimize.ts fix <livro.epub> → <dir>/corrigidos/<livro>.epub: só retira ligações partidas + validação
 //     --alt=<aprovados.json>: escreve nas imagens o texto alternativo aprovado
 //     --titulo= --autor= --editora= --isbn=<ISBN-13>: substituem (ou acrescentam) os do livro
@@ -30,7 +31,7 @@ import '../../../src/services/indesign/happy-dom'; // DOMParser/XMLSerializer no
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { DEFAULT_CSS } from '../../../src/context/StyleContext';
-import { analyzeBook, cleanAndVerify, declareConformance, optimizeBook, previewClean, removeBrokenLinks } from '../../../src/services/indesign/commands';
+import { analyzeBook, cleanAndVerify, declareConformance, moveEndnotesOnly, optimizeBook, previewClean, removeBrokenLinks } from '../../../src/services/indesign/commands';
 import { openBook } from '../../../src/services/indesign/book';
 import { editorExportCss, editorVocabulary } from '../../../src/services/indesign/editor';
 import { applyTargets, parseArgs, readAlts } from './args';
@@ -40,6 +41,7 @@ import { missingAlt } from '../../../src/utils/accessibility';
 import { validate } from './validate';
 
 const optimizedPathFor = (epub: string) => join(dirname(epub), 'optimizados', basename(epub));
+const notesPathFor = (epub: string) => join(dirname(epub), 'notas', basename(epub));
 const cleanPathFor = (epub: string) => join(dirname(epub), 'limpos', basename(epub));
 
 // um resultado já em corrigidos/ é substituído: fix e apply-alt podem encadear-se no mesmo ficheiro
@@ -149,13 +151,13 @@ async function fix(epubPath: string) {
     await validate(outPath);
 }
 
-async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEndnotes, imageHeight, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, imageHeight, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
     const { map } = await analyzeFile(epubPath);
     const css = editorExportCss(DEFAULT_CSS);
     try { applyTargets(map, targets, editorVocabulary(css)); } catch (e) { return fail(e); }
     const alts = altFile ? altsFrom(altFile) : undefined;
     if (alts) await unknownImages(epubPath, alts, altFile!);
-    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, imageHeight, alts, title, author, publisher, isbn });
+    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, imageHeight, alts, title, author, publisher, isbn });
     const outPath = optimizedPathFor(epubPath);
     const saved = save(outPath, bytes, problems.length > 0, force);
     if (report.alreadyOptimized) { console.log('  ℹ EPUB já optimizado (formato da app) — copiado sem alterações'); return validate(outPath); }
@@ -181,9 +183,9 @@ async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEnd
 }
 
 // "Optimizar": só limpar (ver cleanBook em commands.ts); a política da verificação é a mesma do convert
-async function clean({ file: epubPath, force, joinLineBreaks, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+async function clean({ file: epubPath, force, joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
     const alts = altFile ? altsFrom(altFile) : undefined;
-    const { bytes, report, verify: r, problems, warnings } = await cleanAndVerify(readFileSync(epubPath), { joinLineBreaks, alts, title, author, publisher, isbn });
+    const { bytes, report, verify: r, problems, warnings } = await cleanAndVerify(readFileSync(epubPath), { joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, alts, title, author, publisher, isbn });
     const outPath = cleanPathFor(epubPath);
     const saved = save(outPath, bytes, problems.length > 0, force);
     console.log(`  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);
@@ -194,6 +196,17 @@ async function clean({ file: epubPath, force, joinLineBreaks, altFile, title, au
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
     if (!problems.length && !warnings.length) console.log('  verificação ✓ (texto, imagens, quebras, notas, intenção)');
     if (saved) await validate(outPath);
+}
+
+// "Só mover as notas": nada além disso muda (sem verify: reordenar muda a ordem do texto)
+async function notes({ file: epubPath, dropUnlinkedNotes }: ReturnType<typeof parseArgs>) {
+    const { bytes, endnotes, warnings } = await moveEndnotesOnly(readFileSync(epubPath), { dropUnlinked: dropUnlinkedNotes });
+    if (!endnotes) return console.log('não há notas no fim do livro para mover');
+    if (!endnotes.ok) { console.log(`✗ nada movido: ${endnotes.reason}`); process.exitCode = 1; return; }
+    console.log(`  ${endnotes.notes} notas movidas para o fim de cada capítulo`);
+    for (const w of warnings) console.log(`  ⚠ ${w.message}`);
+    const outPath = notesPathFor(epubPath);
+    if (save(outPath, bytes, false, false)) await validate(outPath);
 }
 
 function fail(e: unknown): never {
@@ -209,5 +222,6 @@ else if (args.cmd === 'images') await images(args.file, args.extra!);
 else if (args.cmd === 'alt') await alt(args.file, args.extra!);
 else if (args.cmd === 'apply-alt') await applyAltOnly(args.file, args.extra!);
 else if (args.cmd === 'fix') await fix(args.file);
+else if (args.cmd === 'notes') await notes(args);
 else if (args.cmd === 'clean') await clean(args);
 else await convert(args);

@@ -15,6 +15,7 @@ import { createCustomStyle } from '../../utils/book-css';
 import { accessibilityGaps, missingAlt } from '../../utils/accessibility';
 import { applyAlts, type Alts } from './alt-texts';
 import { moveEndnotes, type Endnotes } from './endnotes';
+import { replaceText, type Replacement } from './replace';
 import { intentOf, isBold, isItalic, preservedOf, translateParagraph, translateSpan, type Props } from './translate';
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -592,7 +593,7 @@ type ConvertReport = {
     styles: { original: string; count: number; editor: [string, number][] }[]; // estilo original → estilo do editor (ordenado)
 };
 
-type ConvertOptions = { joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } & BookMetadataChange;
+type ConvertOptions = { replacements?: Replacement[]; joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } & BookMetadataChange;
 
 // editorCss = CSS do editor (a CLI lê o DEFAULT_CSS da app; os testes passam um mínimo).
 export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
@@ -798,7 +799,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 // é PROBLEMA (bloqueia, salvo Importação forçada); diferenças de intenção e classes fora do editor são AVISOS.
 // EPUB já optimizado: o convert devolve-o tal e qual → nada a verificar.
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
-export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility' | 'pairing'; message: string };
+export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'replace' | 'accessibility' | 'pairing'; message: string };
 
 /** Muitos parágrafos sem par na comparação: o texto pode estar todo lá, mas parágrafos fundidos ou partidos escapam à verificação. */
 const pairingWarning = (v: VerifyReport): Warning[] => v.unpaired > Math.max(10, (v.paired + v.unpaired) * 0.05)
@@ -814,20 +815,28 @@ function contentProblems(v: VerifyReport): Problem[] {
     ];
 }
 
-export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions & { moveEndnotes?: boolean } = {}) {
+const replaceWarnings = (pairs: Replacement[] = [], counts: number[]): Warning[] =>
+    pairs.map(([from, to], i) => ({ kind: 'replace', message: `texto substituído (${counts[i]}×): «${from}» → «${to}»` }));
+
+function endnoteMessage(e: Endnotes | null) {
+    return !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
+        : [e.dropped ? `notas sem chamada apagadas (${e.dropped.join(', ')})` : '', e.recovered ? `chamadas sem expoente ligadas (${e.recovered.join(', ')})` : '',
+            e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : ''].filter(Boolean).join(' · ');
+}
+
+export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions & { moveEndnotes?: boolean; dropUnlinkedNotes?: boolean } = {}) {
     // as notas movem-se antes: a verificação compara o convert com o livro já reordenado
-    const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(bytes) : { bytes, endnotes: null };
+    const replaced = await replaceText(bytes, opts.replacements ?? []);
+    const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(replaced.bytes, { dropUnlinked: opts.dropUnlinkedNotes }) : { bytes: replaced.bytes, endnotes: null };
     const { bytes: out, report } = await convertBook(moved.bytes, map, editorCss, opts);
     if (report.alreadyOptimized) return { bytes: out, report, verify: null, problems: [] as Problem[], warnings: [] as Warning[] };
     const v = await verifyBook(moved.bytes, out);
-    const e = moved.endnotes;
-    const endnoteWarning = !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
-        : [e.recovered ? `chamadas sem expoente ligadas (${e.recovered.join(', ')})` : '',
-            e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : ''].filter(Boolean).join(' · ');
+    const endnoteWarning = endnoteMessage(moved.endnotes);
     const problems = contentProblems(v);
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
     const warnings: Warning[] = [
         ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
+        ...replaceWarnings(opts.replacements, replaced.counts),
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...pairingWarning(v),
@@ -840,8 +849,9 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
 // Fica o livro do InDesign com as suas classes e o seu aspeto; sai só o lixo: fontes embutidas (@font-face, font-family e os
 // ficheiros), style="" e <link type=""> vazios, hífenes discricionários (já ao abrir), <div> contentores (o id referenciado passa ao 1.º filho),
 // âncoras vazias sem id, <li></li> vazios e o nav do spine. Imagens com nomes simplificados; metadados e acessibilidade como no
-// convert. Notas, quebras de página e títulos ficam como o InDesign os fez (isso é a adaptação ao editor: convertBook).
-export type CleanOptions = { joinLineBreaks?: boolean; alts?: Alts } & BookMetadataChange;
+// convert. Notas, quebras de página e títulos ficam como o InDesign os fez (isso é a adaptação ao editor: convertBook) —
+// salvo moveEndnotes, a pedido: move as notas do fim do livro sem adaptar.
+export type CleanOptions = { replacements?: Replacement[]; joinLineBreaks?: boolean; moveEndnotes?: boolean; dropUnlinkedNotes?: boolean; alts?: Alts } & BookMetadataChange;
 export type CleanReport = {
     documents: number; renamedImages: [string, string][]; accessibility: string[]; fonts: number;
     /** O que a limpeza mexeu (contagens): é também o plano que se mostra antes de pedir aprovação. */
@@ -920,7 +930,9 @@ export function cleanPlan(r: CleanReport, opts: CleanOptions = {}): string[] {
         r.emptyNavItems && `retirar ${r.emptyNavItems} entrada(s) vazia(s) do índice de navegação`,
         r.navInSpine && 'tirar o índice de navegação da ordem de leitura (spine)',
         r.renamedImages.length && `simplificar o nome de ${r.renamedImages.length} imagem(ns): ${r.renamedImages.map(([a, b]) => `${a} → ${b}`).join(', ')}`,
+        ...(opts.replacements ?? []).map(([from, to]) => `substituir o texto «${from}» → «${to}»`),
         opts.joinLineBreaks && 'juntar as quebras de linha <br/> do paginador',
+        opts.moveEndnotes && `mover as notas do fim do livro para o fim de cada capítulo${opts.dropUnlinkedNotes ? ' (apagando as sem chamada no texto)' : ''}`,
         opts.alts && Object.keys(opts.alts).length && `escrever ${Object.keys(opts.alts).length} texto(s) alternativo(s) aprovado(s)`,
         ...(['title', 'author', 'publisher', 'isbn'] as const).map((k) => opts[k] && `${{ title: 'título', author: 'autor', publisher: 'editora', isbn: 'ISBN' }[k]} → ${opts[k]}`),
         'metadados de acessibilidade' + (r.accessibility.length ? ` (sem declaração WCAG: ${r.accessibility.join(', ')})` : ''),
@@ -933,15 +945,29 @@ export const previewClean = async (bytes: Uint8Array, opts: CleanOptions = {}) =
 
 /** Optimizar = clean + verify + política: o mesmo critério do optimizeBook (perder conteúdo bloqueia), sem as classes do editor. */
 export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {}) {
-    const { bytes: out, report } = await cleanBook(bytes, opts);
-    const v = await verifyBook(bytes, out);
+    // como no optimizeBook: as notas movem-se antes e a verificação compara com o livro já reordenado
+    const replaced = await replaceText(bytes, opts.replacements ?? []);
+    const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(replaced.bytes, { dropUnlinked: opts.dropUnlinkedNotes }) : { bytes: replaced.bytes, endnotes: null };
+    const { bytes: out, report } = await cleanBook(moved.bytes, opts);
+    const v = await verifyBook(moved.bytes, out);
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
+    const endnoteWarning = endnoteMessage(moved.endnotes);
     const warnings: Warning[] = [
+        ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
+        ...replaceWarnings(opts.replacements, replaced.counts),
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...pairingWarning(v),
     ];
     return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
+}
+
+/** Só mover as notas do fim do livro: nada mais muda (sem limpar nem adaptar). Sem verify: reordenar muda a ordem do texto.
+ *  `moved` = false quando não há notas a mover ou o movimento foi recusado (os bytes saem iguais). */
+export async function moveEndnotesOnly(bytes: Uint8Array, opts: { dropUnlinked?: boolean } = {}) {
+    const { bytes: out, endnotes } = await moveEndnotes(bytes, opts);
+    const warning = endnoteMessage(endnotes);
+    return { bytes: out, endnotes, moved: !!endnotes?.ok, warnings: warning ? [{ kind: 'endnotes' as const, message: warning }] : [] as Warning[] };
 }
 
 // ---------- fix ----------

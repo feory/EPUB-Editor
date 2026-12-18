@@ -75,6 +75,11 @@ test('nota sem chamada no texto fica na lista e é reportada', async () => {
     expect(r.endnotes).toEqual({ ok: true, notes: 4, unlinked: ['c1.xhtml: 2'] });
 });
 
+test('dropUnlinked apaga a nota sem chamada e mantém a numeração das outras', async () => {
+    const r = await moveEndnotes(await book(NOTES, { ...CHAPTERS, 'c1.xhtml': `<p class="TXT">um${sup(1)}</p>` }), { dropUnlinked: true });
+    expect(r.endnotes).toEqual({ ok: true, notes: 4, unlinked: [], dropped: ['c1.xhtml: 2'] });
+});
+
 test('recusa (sem alterar nada) quando perderia ou trocaria conteúdo', async () => {
     const cases = [
         await book(NOTES + head('Bibliografia')),                                       // sobra texto

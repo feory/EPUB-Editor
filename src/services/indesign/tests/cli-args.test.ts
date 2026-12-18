@@ -11,7 +11,7 @@ const VOCAB = new Set(['p-center', 'p-bold']);
 
 test('parseArgs: lê as opções do convert', () => {
     expect(parseArgs(['convert', 'a.epub', '--mover-notas', '--juntar-br', '--forcar', '--estilo=x', '--alvo=p.y=p-center p-bold', '--alvo=p.z=', '--altura-imagens=60', '--alt=a.json', '--titulo=O Livro: a=b', '--autor=Ana', '--editora=Edições 70', '--isbn=978-972-44-2975-5']))
-        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, joinLineBreaks: true, force: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
+        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, dropUnlinkedNotes: false, replacements: [], joinLineBreaks: true, force: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
             targets: [['p.x', OWN_STYLE], ['p.y', 'p-center p-bold'], ['p.z', '']] });
 });
 
@@ -25,8 +25,8 @@ test('parseArgs: opção desconhecida, mal escrita ou fora do convert dá erro',
 });
 
 test('parseArgs: clean aceita só as opções de limpeza; as da adaptação ao editor são erro', () => {
-    expect(parseArgs(['clean', 'a.epub', '--juntar-br', '--titulo=O Livro'])).toMatchObject({ cmd: 'clean', joinLineBreaks: true, title: 'O Livro' });
-    for (const flag of ['--mover-notas', '--alvo=p.x=h3', '--estilo=x', '--altura-imagens=60']) expect(() => parseArgs(['clean', 'a.epub', flag])).toThrow('é do convert');
+    expect(parseArgs(['clean', 'a.epub', '--juntar-br', '--mover-notas', '--titulo=O Livro'])).toMatchObject({ cmd: 'clean', joinLineBreaks: true, moveEndnotes: true, title: 'O Livro' });
+    for (const flag of ['--alvo=p.x=h3', '--estilo=x', '--altura-imagens=60']) expect(() => parseArgs(['clean', 'a.epub', flag])).toThrow('é do convert');
 });
 
 test('parseArgs: images e alt levam um 2.º argumento', () => {
@@ -64,4 +64,12 @@ test('fix não tem opções; apply-alt leva o ficheiro dos textos', () => {
     expect(() => parseArgs(['fix', 'l.epub', '--juntar-br'])).toThrow();
     expect(parseArgs(['apply-alt', 'l.epub', 'a.json']).extra).toBe('a.json');
     expect(() => parseArgs(['apply-alt', 'l.epub'])).toThrow();
+});
+
+test('parseArgs: --substituir=de=para (o "para" pode ter =, o "de" não pode ser vazio) no convert e no clean', () => {
+    expect(parseArgs(['clean', 'a.epub', '--substituir=978-972-44-2997-7=978-972-44-2998-4', '--substituir=a=b=c']).replacements)
+        .toEqual([['978-972-44-2997-7', '978-972-44-2998-4'], ['a', 'b=c']]);
+    expect(parseArgs(['convert', 'a.epub', '--substituir=x=']).replacements).toEqual([['x', '']]);
+    for (const flag of ['--substituir', '--substituir=x', '--substituir==y']) expect(() => parseArgs(['clean', 'a.epub', flag])).toThrow('opção inválida');
+    expect(() => parseArgs(['analyze', 'a.epub', '--substituir=a=b'])).toThrow('não tem opções');
 });

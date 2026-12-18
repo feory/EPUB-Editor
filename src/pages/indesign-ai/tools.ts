@@ -1,7 +1,7 @@
 // As ferramentas do assistente da Importação InDesign: o fluxo do skill .claude/skills/epub-indesign (analyze → convert →
 // validate, + texto alternativo) sobre o .epub carregado no painel, com o MESMO código (src/services/indesign/). O schema que
 // o modelo vê está em shared/ai-contract.js (INDESIGN_TOOL_SPECS); server/ai-contract.test.js garante que os nomes batem.
-import { analyzeBook, cleanAndVerify, optimizeBook, previewClean, removeBrokenLinks, toAppNotes, type Problem, type Warning } from '../../services/indesign/commands';
+import { analyzeBook, cleanAndVerify, moveEndnotesOnly, optimizeBook, previewClean, removeBrokenLinks, toAppNotes, type Problem, type Warning } from '../../services/indesign/commands';
 import { languageOf, listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
 import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
@@ -28,7 +28,7 @@ export interface IndesignSession {
     alts: Alts;
     /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar),
      *  "fix"/"alt" = o anexo só com os erros corrigidos / o texto alternativo (para descarregar). */
-    result?: { kind: 'clean' | 'adapt' | 'fix' | 'alt'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
+    result?: { kind: 'clean' | 'adapt' | 'fix' | 'alt' | 'notes'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
     /** As opções da optimização que o utilizador aprovou no painel (chave de `cleanKey`): só estas correm. */
     cleanApproved?: string;
 }
@@ -140,7 +140,7 @@ const clean: Tool = {
         if (!session) return fail(NO_FILE);
         const meta = metadataOf(input);
         if (typeof meta === 'string') return fail(meta);
-        const opts = { joinLineBreaks: input.join_line_breaks === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta };
+        const opts = { joinLineBreaks: input.join_line_breaks === true, moveEndnotes: input.move_endnotes === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta };
         // nunca optimiza sem o "Aprovar" do utilizador, e só com as opções que ele aprovou
         const key = JSON.stringify(opts);
         if (session.cleanApproved !== key) {
@@ -155,6 +155,18 @@ const clean: Tool = {
             limpeza: { documentos: report.documents, fontesRetiradas: report.fonts, imagensRenomeadas: report.renamedImages, acessibilidade: report.accessibility },
             textosAlternativos: Object.keys(session.alts).length,
         });
+    },
+};
+
+const notes: Tool = {
+    name: 'move_endnotes_indesign',
+    async run(_input, { session }) {
+        if (!session) return fail(NO_FILE);
+        const { bytes, endnotes, moved, warnings } = await moveEndnotesOnly(session.bytes);
+        if (!endnotes) return ok({ resultado: 'não há notas no fim do livro para mover' });
+        if (!endnotes.ok) return ok({ resultado: 'nada movido', motivo: endnotes.reason });
+        session.result = { kind: 'notes', bytes, problems: [], warnings };
+        return ok({ movidas: endnotes.notes, avisos: warnings.map((w) => w.message), nota: moved ? 'só as notas mudaram de sítio; o resto do livro fica como estava' : '' });
     },
 };
 
@@ -190,7 +202,7 @@ const validate: Tool = {
         const target = input.of === 'original' || !session.result ? null : session.result;
         const kinds = type === 'all' ? INDESIGN_VALIDATIONS : [type as typeof INDESIGN_VALIDATIONS[number]];
         const file = new File([(target?.bytes ?? session.bytes) as Uint8Array<ArrayBuffer>], session.file.name, { type: 'application/epub+zip' });
-        const out: Record<string, unknown> = { validado: target ? ({ clean: 'optimizado', adapt: 'adaptado ao editor', fix: 'corrigido', alt: 'com texto alternativo' }[target.kind]) : 'original' };
+        const out: Record<string, unknown> = { validado: target ? ({ clean: 'optimizado', adapt: 'adaptado ao editor', fix: 'corrigido', alt: 'com texto alternativo', notes: 'com as notas movidas' }[target.kind]) : 'original' };
         for (const kind of kinds) {
             signal?.throwIfAborted();
             try {
@@ -242,4 +254,4 @@ const describe: Tool = {
 // A mesma do editor: não lê o contexto do livro, só a pergunta.
 const docs: Tool = { name: searchDocsTool.name, run: async (input) => searchDocsTool.run(input, undefined as never) };
 
-export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, fix, describe, docs];
+export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, notes, fix, describe, docs];

@@ -11,7 +11,7 @@ const XHTML_NS = 'http://www.w3.org/1999/xhtml';
 const EPUB_NS = 'http://www.idpf.org/2007/ops';
 
 export type Endnotes = { ok: false; reason: string }
-    | { ok: true; notes: number; unlinked: string[]; recovered?: string[] }; // recovered: chamadas sem expoente ligadas
+    | { ok: true; notes: number; unlinked: string[]; recovered?: string[]; dropped?: string[] }; // recovered: chamadas sem expoente ligadas; dropped: notas sem chamada apagadas (dropUnlinked)
 type Note = { lead: Element; paragraphs: Element[] };
 
 const fileName = (href: string) => decodeURIComponent(href.split('#')[0].split('/').pop()!);
@@ -96,12 +96,12 @@ function groupsOf(doc: Document, resolve: Resolve): Note[][] | string {
 
 const unwrap = (el: Element) => el.replaceWith(...Array.from(el.childNodes));
 
-const writeDoc = (doc: Document) => `<?xml version="1.0" encoding="utf-8"?>
+export const writeDoc = (doc: Document) => `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 ${serialize(doc.documentElement).replace(/&nbsp;/g, '&#160;')}
 `;
 
-export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Array; endnotes: Endnotes | null }> {
+export async function moveEndnotes(bytes: Uint8Array, opts: { dropUnlinked?: boolean } = {}): Promise<{ bytes: Uint8Array; endnotes: Endnotes | null }> {
     const { zip, opfPath, opfDir, opf, items, documents, resolve } = await openBook(bytes);
     const candidates = documents.filter(({ doc }) => {
         if (doc.querySelector('a._idFootnoteLink, [role="doc-noteref"]')) return false;
@@ -135,7 +135,7 @@ export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
     source.doc.querySelectorAll('[role="doc-pagebreak"]').forEach(unwrap);
 
     const changed = new Set<(typeof documents)[number]['doc']>();
-    const unlinked: string[] = [], recovered: string[] = [];
+    const unlinked: string[] = [], recovered: string[] = [], dropped: string[] = [];
     chapters.forEach((chapter, c) => {
         const doc = chapter.doc;
         const make = (tag: string, attrs: Record<string, string> = {}) => {
@@ -158,6 +158,7 @@ export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
                 flat.replaceWith(call);
                 chapter.calls.set(i + 1, call);
             }
+            if (!call && opts.dropUnlinked) { dropped.push(`${chapter.href}: ${n}`); return; } // a numeração das outras mantém-se
             const number = call ? make('a', { class: '_idFootnoteAnchor', role: 'doc-backlink', href: `#${id}-ref` }) : make('sup');
             number.textContent = n;
             if (call) {
@@ -213,5 +214,5 @@ export async function moveEndnotes(bytes: Uint8Array): Promise<{ bytes: Uint8Arr
         .replace(/\s*<reference\b[^>]*href="([^"]*)"[^>]*\/>/g, (m, href) => fileName(href) === target ? '' : m));
     zip.remove(opfDir + source.href);
 
-    return { bytes: await packEpub(zip), endnotes: { ok: true, notes: groups.reduce((s, g) => s + g.length, 0), unlinked, ...(recovered.length ? { recovered } : {}) } };
+    return { bytes: await packEpub(zip), endnotes: { ok: true, notes: groups.reduce((s, g) => s + g.length, 0), unlinked, ...(recovered.length ? { recovered } : {}), ...(dropped.length ? { dropped } : {}) } };
 }

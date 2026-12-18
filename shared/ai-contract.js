@@ -231,6 +231,7 @@ export const INDESIGN_TOOL_SPECS = {
       type: 'object',
       properties: {
         join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
+        move_endnotes: { type: 'boolean', description: 'Mover as notas do fim do livro para o fim de cada capítulo (sem adaptar ao editor). Só se o utilizador aceitou.' },
         title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
         author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
         publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
@@ -248,6 +249,11 @@ export const INDESIGN_TOOL_SPECS = {
         of: { type: 'string', enum: ['original', 'result'], description: '"original" = o EPUB anexado tal como está; "result" = o último optimizado/adaptado. Opcional.' },
       },
     },
+  },
+  move_endnotes_indesign: {
+    step: 'A mover as notas…',
+    description: 'SÓ move as notas do fim do livro para o fim de cada capítulo, sem limpar nem adaptar ao editor (o resto do EPUB fica igual). Só se o utilizador o pediu. Em dúvida recusa e não altera nada ("motivo"). Guarda o resultado para validar e descarregar. Sem argumentos.',
+    schema: none,
   },
   fix_indesign: {
     step: 'A corrigir o EPUB…',
