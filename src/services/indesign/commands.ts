@@ -87,7 +87,7 @@ const DC = (name: string) => new RegExp(`(<dc:${name}\\b[^>]*>)([\\s\\S]*?)(</dc
 const ISBN_ID = /(<dc:identifier\b[^>]*>)(?!\s*urn:uuid:)([^<]*\d{8}[^<]*|[^<]*\d[\d-]{8,}[^<]*)(<\/dc:identifier>)/i;
 const metadataOf = (opf: string) => {
     const dc = (name: string) => unescapeXml(opf.match(DC(name))?.[2].trim() ?? '');
-    return { title: dc('title'), author: dc('creator'), publisher: dc('publisher'), isbn: opf.match(ISBN_ID)?.[2].trim() ?? '' };
+    return { title: dc('title'), author: dc('creator'), publisher: dc('publisher'), isbn: opf.match(ISBN_ID)?.[2].trim() ?? '', language: dc('language') };
 };
 // ISBN escrito na ficha técnica (sugestão quando o OPF não o traz); `re` apanha o e-ISBN ou o ISBN sem "e-" (edição impressa)
 function isbnInText(documents: { doc: Document }[], re = /e-?ISBN\W*(97[89][\d -]{10,16})/i) {
@@ -110,10 +110,10 @@ function fichaTecnicaText(documents: { doc: Document }[]) {
     return '';
 }
 const PRINT_ISBN = /(?<!e-?)ISBN\W*(97[89][\d -]{10,16})/i;
-type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string };
+type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string; language?: string };
 // metadados pedidos pelo utilizador (o InDesign põe o nome do ficheiro como título e não traz autor, editora nem ISBN);
 // pageBreakSource sai sempre sem o espaço que o InDesign mete em "urn:isbn: 978…"
-function setMetadata(source: string, { title, author, publisher, isbn }: BookMetadataChange) {
+function setMetadata(source: string, { title, author, publisher, isbn, language }: BookMetadataChange) {
     const opf = source.replace(/(property="pageBreakSource"[^>]*>\s*urn:isbn:)\s+/i, '$1');
     const put = (out: string, name: string, value: string) => DC(name).test(out)
         ? out.replace(DC(name), (_, open: string, __, close: string) => open + escapeXml(value) + close)
@@ -121,6 +121,7 @@ function setMetadata(source: string, { title, author, publisher, isbn }: BookMet
     let out = title ? put(opf, 'title', title) : opf;
     if (author) out = put(out, 'creator', author);
     if (publisher) out = put(out, 'publisher', publisher);
+    if (language) out = put(out, 'language', language);
     if (isbn) {
         out = ISBN_ID.test(out) ? out.replace(ISBN_ID, (_, open: string, __, close: string) => open + isbn + close)
             : out.replace('</metadata>', `  <dc:identifier id="isbn-id">${isbn}</dc:identifier>\n  </metadata>`);
@@ -955,7 +956,7 @@ export function cleanPlan(r: CleanReport, opts: CleanOptions = {}): string[] {
         opts.joinLineBreaks && 'juntar as quebras de linha <br/> do paginador',
         opts.moveEndnotes && `mover as notas do fim do livro para o fim de cada capítulo${opts.dropUnlinkedNotes ? ' (apagando as sem chamada no texto)' : ''}`,
         opts.alts && Object.keys(opts.alts).length && `escrever ${Object.keys(opts.alts).length} texto(s) alternativo(s) aprovado(s)`,
-        ...(['title', 'author', 'publisher', 'isbn'] as const).map((k) => opts[k] && `${{ title: 'título', author: 'autor', publisher: 'editora', isbn: 'ISBN' }[k]} → ${opts[k]}`),
+        ...(['title', 'author', 'publisher', 'isbn', 'language'] as const).map((k) => opts[k] && `${{ title: 'título', author: 'autor', publisher: 'editora', isbn: 'ISBN', language: 'língua' }[k]} → ${opts[k]}`),
         'metadados de acessibilidade' + (r.accessibility.length ? ` (sem declaração WCAG: ${r.accessibility.join(', ')})` : ''),
     ];
     return lines.filter((l): l is string => typeof l === 'string');

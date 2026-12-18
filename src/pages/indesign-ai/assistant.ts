@@ -42,6 +42,7 @@ const EMPTY: IndesignAssistantState = { fileName: null, lines: [], alts: null, c
 const stepLabel = (tool: string) => (INDESIGN_TOOL_SPECS as Record<string, { step: string } | undefined>)[tool]?.step ?? 'A trabalhar…';
 /** O que o modelo recebe com o pedido seguinte ao anexo (o utilizador vê só o nome do ficheiro e os botões das ações). */
 export const attachNote = (name: string) => `[Anexo: "${name}" (EPUB). Substitui qualquer anexo anterior.]`;
+export const attachImageNote = (name: string) => `[Anexo: "${name}" (imagem, para trocar no EPUB se o utilizador o pedir).]`;
 
 export function createIndesignAssistant({ chat, api }: {
     chat: (messages: AgentMessage[], signal?: AbortSignal) => Promise<ChatResponse>;
@@ -50,6 +51,7 @@ export function createIndesignAssistant({ chat, api }: {
     let state = EMPTY;
     let session: IndesignSession | null = null;
     let history: AgentMessage[] = [];
+    const attachments: NonNullable<IndesignSession['attachments']> = []; // imagens anexadas (também antes do EPUB)
     let pendingNote: string | null = null; // a nota do anexo vai com o pedido seguinte (anexar não chama o modelo)
     let controller: AbortController | null = null;
     let epoch = 0; // muda com Nova conversa: o que vinha a caminho já não se escreve
@@ -105,6 +107,7 @@ export function createIndesignAssistant({ chat, api }: {
         session = null;
         history = [];
         pendingNote = null;
+        attachments.length = 0;
         set(EMPTY);
     }
 
@@ -120,9 +123,17 @@ export function createIndesignAssistant({ chat, api }: {
         attach(file: File, bytes: Uint8Array) {
             if (state.busy) return false;
             revokeAlts();
-            session = { file, bytes, alts: {} };
-            pendingNote = attachNote(file.name);
+            session = { file, bytes, alts: {}, attachments };
+            pendingNote = [pendingNote, attachNote(file.name)].filter(Boolean).join('\n');
             set({ fileName: file.name, alts: null, converted: null, cleanPlan: null, choices: ATTACH_ACTIONS, lines: [...state.lines, { role: 'user', text: `📎 ${file.name}` }] });
+            return true;
+        },
+        /** Anexa uma imagem (para trocar a capa ou outra imagem do EPUB, a pedido); não chama o modelo. */
+        attachImage(file: File, bytes: Uint8Array) {
+            if (state.busy) return false;
+            attachments.push({ name: file.name, type: file.type, bytes });
+            pendingNote = [pendingNote, attachImageNote(file.name)].filter(Boolean).join('\n');
+            set({ lines: [...state.lines, { role: 'user', text: `📎 ${file.name}` }] });
             return true;
         },
         /** O utilizador aprovou (e editou) os textos alternativos: ficam logo num ficheiro sem mais mudanças (e entram na optimização

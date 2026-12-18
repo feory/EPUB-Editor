@@ -7,15 +7,15 @@ import { applyTargets, isIsbn13 } from '../../../src/services/indesign/targets';
 export { applyTargets };
 
 export const USAGE = 'uso: bun optimize.ts analyze <livro.epub> | validate <livro.epub> | images <livro.epub> <pasta> '
-    + '| alt <livro.epub> <sugestoes.json> | apply-alt <livro.epub> <aprovados.json> | fix <livro.epub> | notes <livro.epub> [--apagar-notas-sem-chamada] | clean <livro.epub> [--juntar-br] [--substituir=<de>=<para>] [--mover-notas] [--apagar-notas-sem-chamada] [--forcar] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…] | convert <livro.epub> '
-    + '[--juntar-br] [--substituir=<de>=<para>] [--forcar] [--mover-notas] [--alvo=<tag.classe>=<alvo>] [--estilo=<classe>] [--altura-imagens=<1-100>] [--alt=<aprovados.json>] [--titulo=<título>] [--autor=<autor>] [--editora=<editora>] [--isbn=<ISBN-13>]';
+    + '| alt <livro.epub> <sugestoes.json> | apply-alt <livro.epub> <aprovados.json> | fix <livro.epub> | notes <livro.epub> [--apagar-notas-sem-chamada] | clean <livro.epub> [--juntar-br] [--substituir=<de>=<para>] [--mover-notas] [--apagar-notas-sem-chamada] [--forcar] [--alt=…] [--titulo=…] [--autor=…] [--editora=…] [--isbn=…] [--lingua=…] | convert <livro.epub> '
+    + '[--juntar-br] [--substituir=<de>=<para>] [--forcar] [--mover-notas] [--alvo=<tag.classe>=<alvo>] [--estilo=<classe>] [--altura-imagens=<1-100>] [--alt=<aprovados.json>] [--titulo=<título>] [--autor=<autor>] [--editora=<editora>] [--isbn=<ISBN-13>] [--lingua=<pt-PT>]';
 
 export function parseArgs([cmd, file, ...flags]: string[]) {
     if (!file || !['analyze', 'convert', 'clean', 'validate', 'images', 'alt', 'apply-alt', 'fix', 'notes'].includes(cmd)) throw new Error(USAGE);
     const args = { cmd, file, joinLineBreaks: false, moveEndnotes: false, dropUnlinkedNotes: false, replacements: [] as [string, string][], force: false, targets: [] as [string, string][],
         imageHeight: undefined as number | undefined, altFile: undefined as string | undefined, extra: undefined as string | undefined,
         title: undefined as string | undefined, author: undefined as string | undefined,
-        publisher: undefined as string | undefined, isbn: undefined as string | undefined };
+        publisher: undefined as string | undefined, isbn: undefined as string | undefined, language: undefined as string | undefined };
     if (cmd === 'images' || cmd === 'alt' || cmd === 'apply-alt') { // 2.º argumento: pasta das imagens / ficheiro das sugestões
         if (flags.length !== 1 || flags[0].startsWith('--')) throw new Error(USAGE);
         return { ...args, extra: flags[0] };
@@ -37,6 +37,7 @@ export function parseArgs([cmd, file, ...flags]: string[]) {
         else if (name === 'titulo' && value?.trim()) args.title = value.trim();
         else if (name === 'autor' && value?.trim()) args.author = value.trim();
         else if (name === 'editora' && value?.trim()) args.publisher = value.trim();
+        else if (name === 'lingua' && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(value ?? '')) args.language = value;
         else if (name === 'isbn' && isIsbn13(value ?? '')) args.isbn = value!.replace(/[\s-]/g, '');
         else if (name === 'altura-imagens' && Number(value) >= 1 && Number(value) <= 100) args.imageHeight = Number(value);
         else throw new Error(`opção inválida: ${flag}\n${USAGE}`);

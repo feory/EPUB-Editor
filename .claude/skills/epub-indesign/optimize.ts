@@ -7,7 +7,7 @@
 //   bun .claude/skills/epub-indesign/optimize.ts analyze <livro.epub>  → mapa sugerido (regras da casa + heurística)
 //   bun .claude/skills/epub-indesign/optimize.ts convert <livro.epub> [opções]  → <dir>/optimizados/<livro>.epub + verificação + validação
 //   bun .claude/skills/epub-indesign/optimize.ts clean <livro.epub> [opções] → <dir>/limpos/<livro>.epub: só limpa (classes e aspeto do InDesign ficam) + verificação + validação
-//     (aceita --juntar-br, --alt=, --titulo=, --autor=, --editora=, --isbn=)
+//     (aceita --juntar-br, --alt=, --titulo=, --autor=, --editora=, --isbn=, --lingua=)
 //   bun .claude/skills/epub-indesign/optimize.ts validate <livro.epub> → notas, EPUBCheck e ACE
 //   bun .claude/skills/epub-indesign/optimize.ts images <livro.epub> <pasta> → capa e imagens do conteúdo + imagens.json (para sugerir o texto)
 //   bun .claude/skills/epub-indesign/optimize.ts alt <livro.epub> <sugestoes.json> → página local de aprovação → <dir>/<livro>.alt.json
@@ -15,7 +15,7 @@
 //   bun .claude/skills/epub-indesign/optimize.ts notes <livro.epub> → <dir>/notas/<livro>.epub: SÓ move as notas do fim do livro (sem limpar nem adaptar) + validação
 //   bun .claude/skills/epub-indesign/optimize.ts fix <livro.epub> → <dir>/corrigidos/<livro>.epub: só retira ligações partidas + validação
 //     --alt=<aprovados.json>: escreve nas imagens o texto alternativo aprovado
-//     --titulo= --autor= --editora= --isbn=<ISBN-13>: substituem (ou acrescentam) os do livro
+//     --titulo= --autor= --editora= --isbn=<ISBN-13> --lingua=<pt-PT>: substituem (ou acrescentam) os do livro
 //     --mover-notas: notas do fim do livro → fim de cada capítulo — SÓ depois de o utilizador aceitar (ver analyze)
 //     --alvo=<tag.classe>=<alvo> (repetível): muda o mapa sugerido só nesta conversão (h3, p-legendas, "" = automático…)
 //     --estilo=<classe> (repetível): p.<classe> fica estilo próprio do livro, com o mesmo nome e propriedades
@@ -77,6 +77,7 @@ async function analyze(epubPath: string) {
     if (metadata.isbnPrintInText && metadata.isbnPrintInText !== (fromName ?? metadata.isbn.replace(/\D/g, ''))) {
         console.log(`  ISBN na Ficha Técnica: ${metadata.isbnPrintInText} (sem "e-": edição impressa, engano)${fromName ? ` · o nome do ficheiro diz ${fromName}: substituir com --substituir e --isbn` : ' — PERGUNTAR o ISBN do EPUB'}`);
     }
+    console.log(`Língua: ${metadata.language || '(sem língua) — PERGUNTAR'}`);
     console.log(`Texto base ${bodySize}em\n`);
     if (alreadyOptimized) console.log('  ℹ EPUB já optimizado (formato da app) — o convert copia-o sem alterações.\n');
     for (const [k, e] of Object.entries(map.classes)) {
@@ -158,13 +159,13 @@ async function fix(epubPath: string) {
     await validate(outPath);
 }
 
-async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, imageHeight, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, imageHeight, altFile, title, author, publisher, isbn, language }: ReturnType<typeof parseArgs>) {
     const { map } = await analyzeFile(epubPath);
     const css = editorExportCss(DEFAULT_CSS);
     try { applyTargets(map, targets, editorVocabulary(css)); } catch (e) { return fail(e); }
     const alts = altFile ? altsFrom(altFile) : undefined;
     if (alts) await unknownImages(epubPath, alts, altFile!);
-    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, imageHeight, alts, title, author, publisher, isbn });
+    const { bytes, report, verify: r, problems, warnings } = await optimizeBook(readFileSync(epubPath), map, css, { joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, imageHeight, alts, title, author, publisher, isbn, language });
     const outPath = optimizedPathFor(epubPath);
     const saved = save(outPath, bytes, problems.length > 0, force);
     if (report.alreadyOptimized) { console.log('  ℹ EPUB já optimizado (formato da app) — copiado sem alterações'); return validate(outPath); }
@@ -190,9 +191,9 @@ async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEnd
 }
 
 // "Optimizar": só limpar (ver cleanBook em commands.ts); a política da verificação é a mesma do convert
-async function clean({ file: epubPath, force, joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, altFile, title, author, publisher, isbn }: ReturnType<typeof parseArgs>) {
+async function clean({ file: epubPath, force, joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, altFile, title, author, publisher, isbn, language }: ReturnType<typeof parseArgs>) {
     const alts = altFile ? altsFrom(altFile) : undefined;
-    const { bytes, report, verify: r, problems, warnings } = await cleanAndVerify(readFileSync(epubPath), { joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, alts, title, author, publisher, isbn });
+    const { bytes, report, verify: r, problems, warnings } = await cleanAndVerify(readFileSync(epubPath), { joinLineBreaks, moveEndnotes, dropUnlinkedNotes, replacements, alts, title, author, publisher, isbn, language });
     const outPath = cleanPathFor(epubPath);
     const saved = save(outPath, bytes, problems.length > 0, force);
     console.log(`  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);

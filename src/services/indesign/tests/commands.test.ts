@@ -408,7 +408,10 @@ test('título e autor: substituídos no OPF e no ncx, com escape; autor em falta
     expect(opf).toContain('<dc:creator>Samuel McDonald</dc:creator>');
     expect(await read(bytes, 'toc.ncx')).toContain('<docTitle><text>Progresso &amp; &lt;Fim&gt; $1</text></docTitle>');
     expect((await analyzeBook(bytes, { baseStyles: {} })).metadata.author).toBe('Samuel McDonald');
-    expect((await analyzeBook(source, { baseStyles: {} })).metadata).toEqual({ title: 'LIVRO_ebook', author: '', publisher: '', isbn: '', isbnInText: '', isbnPrintInText: '', fichaTecnica: '' });
+    expect((await analyzeBook(source, { baseStyles: {} })).metadata).toEqual({ title: 'LIVRO_ebook', author: '', publisher: '', isbn: '', language: '', isbnInText: '', isbnPrintInText: '', fichaTecnica: '' });
+    const withLang = await convertBook(source, MAP, EDITOR_CSS, { language: 'pt-PT' });
+    expect(await read(withLang.bytes, 'content.opf')).toContain('<dc:language>pt-PT</dc:language>');
+    expect((await analyzeBook(withLang.bytes, { baseStyles: {} })).metadata.language).toBe('pt-PT');
     expect(await read((await convert(source)).bytes, 'content.opf')).toContain('<dc:title>LIVRO_ebook</dc:title>');
 });
 

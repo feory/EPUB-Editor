@@ -208,6 +208,7 @@ const INDESIGN_METADATA = {
   author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
   publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
   isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+  language: { type: 'string', description: 'Código da língua do livro (ex. pt-PT) quando falta ou está errada nos metadados (opcional). Só a do texto: o analyze mostra a língua dos metadados.' },
 };
 const INDESIGN_REPLACEMENTS = { replacements: { type: 'array', description: 'Substituir texto do livro por outro (ex. corrigir um ISBN escrito na Ficha Técnica; é diferente de isbn, que só muda o metadado). Só se o utilizador pediu, com o texto exacto a trocar. Só texto dentro de um mesmo parágrafo/formatação, nunca atributos; um "from" que não exista é erro e nada é gravado.', items: { type: 'object', properties: { from: { type: 'string', description: 'Texto actual, tal como está no livro.' }, to: { type: 'string', description: 'Texto novo (pode ser vazio para apagar).' } }, required: ['from', 'to'] } } };
 export const INDESIGN_TOOL_SPECS = {
@@ -246,6 +247,17 @@ export const INDESIGN_TOOL_SPECS = {
     step: 'A ler a capa…',
     description: 'Lê com o modelo de visão o título e o autor escritos na imagem da capa do EPUB anexado. Só quando o título (ou o autor) não se consegue identificar nos metadados, no nome do ficheiro nem na Ficha Técnica. O resultado é uma leitura: confirma com o utilizador antes de o usar. Sem argumentos.',
     schema: { type: 'object', properties: {} },
+  },
+  replace_image: {
+    step: 'A trocar a imagem…',
+    description: 'Troca uma imagem do EPUB anexado (a capa ou outra) pela imagem que o utilizador anexou. Só quando ele o pede E anexou a imagem nova. A imagem nova é re-codificada para o tipo da original (JPEG ou PNG); as referências e o texto alternativo ficam. O resultado é o EPUB com a imagem trocada, para descarregar; as ferramentas seguintes já o usam.',
+    schema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: '"cover" (a capa, por omissão) ou o caminho da imagem (analyze_indesign → imagens.lista).' },
+        file: { type: 'string', description: 'Nome da imagem anexada a usar; por omissão a última.' },
+      },
+    },
   },
   validate_indesign: {
     step: 'A validar o EPUB…',

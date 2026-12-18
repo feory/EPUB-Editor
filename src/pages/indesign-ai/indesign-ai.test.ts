@@ -33,6 +33,7 @@ const api = (over: Partial<IndesignApi> = {}): IndesignApi => ({
     prepareImage: async () => ({ media_type: 'image/png', data: 'QQ==' }),
     describe: async (images) => images.map((i) => ({ id: i.id, alt: `descrição ${i.id}`, decorative: false })),
     readCover: async () => ({ title: 'Os Poemas', author: 'Ana' }),
+    reencode: async () => new Uint8Array([9, 9, 9]),
     validateEpub: async () => ({ valid: true, errors: [], warnings: [] }),
     validateAccessibility: async () => ({ valid: false, errors: [{ message: 'contraste', rule: 'color-contrast' }], warnings: [] }),
     ...over,
@@ -141,6 +142,20 @@ test('clean_indesign: texto a substituir que não existe falha na proposta, sem 
     expect(offered).toBe(false);
 });
 
+test('replace_image: troca a capa pela imagem anexada (re-codificada se o tipo difere) e o resultado já a leva', async () => {
+    const session = await sessionOf();
+    expect((await run('replace_image', {}, ctxOf(session))).is_error).toBe(true); // sem imagem anexada
+    session.attachments = [{ name: 'nova.png', type: 'image/png', bytes: new Uint8Array([1, 2, 3]) }];
+    const r = await run('replace_image', {}, ctxOf(session));
+    expect(r.json.trocada).toBe('image/fig.png');
+    expect(await (await JSZip.loadAsync(session.result!.bytes)).file('OEBPS/image/fig.png')!.async('uint8array')).toEqual(new Uint8Array([1, 2, 3]));
+    expect(session.bytes).toBe(session.result!.bytes);
+    session.attachments = [{ name: 'nova.webp', type: 'image/webp', bytes: new Uint8Array([7]) }];
+    await run('replace_image', { target: 'image/fig.png' }, ctxOf(session));
+    expect(await (await JSZip.loadAsync(session.result!.bytes)).file('OEBPS/image/fig.png')!.async('uint8array')).toEqual(new Uint8Array([9, 9, 9]));
+    expect((await run('replace_image', { target: 'image/outra.png' }, ctxOf(session))).is_error).toBe(true);
+});
+
 test('read_cover: devolve título e autor lidos da 1.ª imagem; formato ilegível não chama o modelo', async () => {
     const { json } = await run('read_cover', {}, ctxOf(await sessionOf()));
     expect(json).toMatchObject({ title: 'Os Poemas', author: 'Ana' });
@@ -157,7 +172,7 @@ test('describe_images: imagem que o browser não lê fica sem sugestão, com o m
 });
 
 test('sem anexo: as ferramentas do EPUB recusam-se e pedem o anexo; search_docs responde pelos guias', async () => {
-    for (const name of ['analyze_indesign', 'clean_indesign', 'convert_indesign', 'validate_indesign', 'describe_images', 'read_cover']) {
+    for (const name of ['analyze_indesign', 'clean_indesign', 'convert_indesign', 'validate_indesign', 'describe_images', 'read_cover', 'replace_image']) {
         const r = await tool(name).run({}, { session: null, api: api(), offerAlts: () => {}, offerClean: () => {} });
         expect(r).toMatchObject({ is_error: true, content: expect.stringContaining('anexe') });
     }

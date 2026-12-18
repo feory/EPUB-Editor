@@ -59,8 +59,9 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
     useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [state.lines, state.alts, state.converted, state.cleanPlan, state.choices, state.busy, state.error]);
 
     const load = async (file: File | undefined) => {
-        if (!file || !/\.epub$/i.test(file.name)) return;
-        ai.attach(file, new Uint8Array(await file.arrayBuffer()));
+        if (!file) return;
+        if (/\.epub$/i.test(file.name)) ai.attach(file, new Uint8Array(await file.arrayBuffer()));
+        else if (file.type.startsWith('image/')) ai.attachImage(file, new Uint8Array(await file.arrayBuffer()));
     };
     const submit = () => { const sent = text; if (sent.trim()) { void ai.send(sent).then((ok) => { if (!ok) setText((now) => now || sent); }); setText(''); } };
     const importNow = () => { const file = ai.convertedFile(); if (file) onImport(file); };
@@ -85,7 +86,7 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
                     <button onClick={onClose} aria-label="Fechar" className={ICON}><X size={16} /></button>
                 </div>
             </div>
-            <input type="file" accept=".epub" hidden ref={fileRef} onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
+            <input type="file" accept=".epub,image/*" hidden ref={fileRef} onChange={(e) => { void load(e.target.files?.[0]); e.target.value = ''; }} />
 
             <div ref={listRef} className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3 text-sm">
                 {state.lines.length === 0 && <p className="text-text-muted">O que posso ajudar?</p>}
@@ -147,7 +148,7 @@ export const IndesignAssistantPanel: React.FC<{ importing: boolean; onImport: (f
                 <textarea aria-label="Mensagem para o Bruno" value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder={state.fileName ? 'O que queres fazer com o EPUB?' : 'Pergunta ao Bruno…'}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }}
                     className="flex-1 max-h-36 resize-none rounded-lg border border-border px-3 py-2 text-sm outline-none focus:border-slate-400" />
-                <button onClick={() => fileRef.current?.click()} disabled={state.busy} title="Anexar EPUB" aria-label="Anexar EPUB"
+                <button onClick={() => fileRef.current?.click()} disabled={state.busy} title="Anexar EPUB ou imagem" aria-label="Anexar EPUB ou imagem"
                     className="shrink-0 w-11 flex items-center justify-center rounded-lg border border-border bg-white hover:bg-slate-50 text-slate-600 disabled:opacity-50"><Paperclip size={15} /></button>
                 <button onClick={submit} disabled={state.busy || !text.trim()} aria-label="Enviar" className="shrink-0 w-11 flex items-center justify-center rounded-lg bg-slate-700 hover:bg-slate-800 text-white disabled:opacity-50"><Send size={15} /></button>
             </div>

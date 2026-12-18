@@ -5,7 +5,8 @@ import { analyzeBook, cleanAndVerify, moveEndnotesOnly, optimizeBook, previewCle
 import { languageOf, listImages, type Alts, type BookImage } from '../../services/indesign/alt-texts';
 import { editorExportCss, editorVocabulary } from '../../services/indesign/editor';
 import { replaceText } from '../../services/indesign/replace';
-import { applyTargets, isIsbn13 } from '../../services/indesign/targets';
+import { replaceImage } from '../../services/indesign/replace-image';
+import { applyTargets, isbnReport, isIsbn13 } from '../../services/indesign/targets';
 import baseStyles from '../../services/indesign/estilos-base.json';
 import { missingAlt } from '../../utils/accessibility';
 import { extractEpub } from '../../services/import/epub-importer';
@@ -27,6 +28,8 @@ export interface IndesignSession {
     images?: BookImage[];
     /** Textos alternativos aprovados pelo utilizador (entram na conversão seguinte). */
     alts: Alts;
+    /** Imagens que o utilizador anexou para trocar no livro (a última é a mais recente). */
+    attachments?: { name: string; type: string; bytes: Uint8Array }[];
     /** O último resultado: "clean" = optimizado (só limpo, para descarregar), "adapt" = adaptado ao editor (para importar),
      *  "fix"/"alt" = o anexo só com os erros corrigidos / o texto alternativo (para descarregar). */
     result?: { kind: 'clean' | 'adapt' | 'fix' | 'alt' | 'notes'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
@@ -46,6 +49,8 @@ export interface IndesignApi {
     describe(images: { id: string; chapter: string; before: string; after: string; media_type: string; data: string }[], language: string, signal?: AbortSignal): Promise<({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[]>;
     /** Título e autor escritos na capa (modelo de visão); '' = não lidos. */
     readCover(image: { media_type: string; data: string }, signal?: AbortSignal): Promise<{ title: string; author: string }>;
+    /** Re-codifica a imagem noutro tipo (JPEG/PNG); null se o browser não a sabe ler. */
+    reencode(image: { bytes: Uint8Array; type: string }, to: string): Promise<Uint8Array | null>;
     validateEpub(file: File, signal?: AbortSignal): Promise<ValidationResult>;
     validateAccessibility(file: File, signal?: AbortSignal): Promise<ValidationResult>;
 }
@@ -78,12 +83,14 @@ async function imagesOf(session: IndesignSession) {
 const withoutAlt = (images: BookImage[]) =>
     images.filter((i) => !i.decorative && missingAlt(i.alt, i.path.split('/').pop()!.replace(/\.[^.]*$/, '')));
 
-/** title/author/publisher/isbn do modelo → metadados a escrever, ou o erro (ISBN inválido). */
+/** title/author/publisher/isbn/language do modelo → metadados a escrever, ou o erro (ISBN inválido). */
 function metadataOf(input: Record<string, unknown>) {
     const text = (key: string) => (typeof input[key] === 'string' && (input[key] as string).trim() ? (input[key] as string).trim() : undefined);
     const isbn = text('isbn');
     if (isbn && !isIsbn13(isbn)) return `isbn inválido: ${isbn} (ISBN-13 com o dígito de controlo certo)`;
-    return { title: text('title'), author: text('author'), publisher: text('publisher'), isbn: isbn?.replace(/[\s-]/g, '') };
+    const language = text('language');
+    if (language && !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(language)) return `language inválida: ${language} (código como pt-PT)`;
+    return { title: text('title'), author: text('author'), publisher: text('publisher'), isbn: isbn?.replace(/[\s-]/g, ''), language };
 }
 
 // replacements: [{ from, to }] → pares do `replaceText`; texto inválido devolve a mensagem de erro
@@ -104,11 +111,14 @@ const analyze: Tool = {
         return ok({
             optimizacaoPrevista: await previewClean(session.bytes),
             ficheiro: session.file.name,
-            metadata, alreadyOptimized, corpoDeLetra: `${bodySize}em`,
+            metadata, isbns: isbnReport(session.file.name, metadata), alreadyOptimized, corpoDeLetra: `${bodySize}em`,
             mapa: map.classes,
             quebrasDeLinha: { total: lineBreaks.reduce((n, l) => n + l.count, 0), porTipo: lineBreaks.map(({ label, count, before, after }) => ({ tipo: label, count, antes: before, depois: after })) },
             notas: endnotes ?? 'o livro não tem notas no fim do livro (nada a mover)',
-            imagens: { total: images.length, semTextoAlternativo: noAlt.map((i) => i.path) },
+            imagens: {
+                total: images.length, semTextoAlternativo: noAlt.map((i) => i.path), capa: images[0]?.path,
+                lista: images.slice(0, 200).map((i) => ({ path: i.path, capitulo: i.chapter, depois: i.after.slice(0, 60) })),
+            },
         });
     },
 };
@@ -276,6 +286,32 @@ const describe: Tool = {
     },
 };
 
+const SWAPPABLE = ['image/jpeg', 'image/png'];
+const swap: Tool = {
+    name: 'replace_image',
+    async run(input, { session, api }) {
+        if (!session) return fail(NO_FILE);
+        const list = session.attachments ?? [];
+        const attached = typeof input.file === 'string' ? list.find((a) => a.name === input.file) : list.at(-1);
+        if (!attached) return fail('nenhuma imagem anexada: pede ao utilizador que anexe a imagem nova (botão 📎)');
+        const images = await imagesOf(session);
+        const target = typeof input.target === 'string' ? input.target : 'cover';
+        const image = target === 'cover' ? images[0] : images.find((i) => i.path === target);
+        if (!image) return fail(target === 'cover' ? 'o livro não tem imagem de capa' : `imagem não encontrada: ${target} (os caminhos estão em analyze_indesign → imagens.lista)`);
+        let bytes = attached.bytes;
+        if (attached.type !== image.type) { // o ficheiro do livro mantém o tipo: a imagem nova é re-codificada
+            if (!SWAPPABLE.includes(image.type)) return fail(`a imagem a trocar é ${image.type || 'de tipo desconhecido'}: só se trocam JPEG e PNG`);
+            const converted = await api.reencode(attached, image.type);
+            if (!converted) return fail('o browser não consegue ler a imagem anexada');
+            bytes = converted;
+        }
+        session.bytes = await replaceImage(session.bytes, image.path, bytes); // as ferramentas seguintes já partem do livro com a imagem nova
+        session.images = undefined;
+        session.result = { kind: 'fix', bytes: session.bytes, problems: [], warnings: [] };
+        return ok({ trocada: image.path, por: attached.name, nota: 'O EPUB com a imagem trocada está no painel. Se já optimizaste ou adaptaste, volta a chamar essa ferramenta para a imagem entrar.' });
+    },
+};
+
 const readCover: Tool = {
     name: 'read_cover',
     async run(_input, { session, api, signal }) {
@@ -291,4 +327,4 @@ const readCover: Tool = {
 // A mesma do editor: não lê o contexto do livro, só a pergunta.
 const docs: Tool = { name: searchDocsTool.name, run: async (input) => searchDocsTool.run(input, undefined as never) };
 
-export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, notes, fix, describe, readCover, docs];
+export const INDESIGN_TOOLS: readonly Tool[] = [analyze, clean, convert, validate, notes, fix, describe, readCover, swap, docs];

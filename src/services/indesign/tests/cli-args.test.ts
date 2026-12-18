@@ -1,4 +1,5 @@
 // Opções da CLI do skill (.claude/skills/epub-indesign): erro antes de ler ou gravar, nunca ignorar.
+import { isbnReport } from '../targets';
 import { test, expect } from 'bun:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ const VOCAB = new Set(['p-center', 'p-bold']);
 
 test('parseArgs: lê as opções do convert', () => {
     expect(parseArgs(['convert', 'a.epub', '--mover-notas', '--juntar-br', '--forcar', '--estilo=x', '--alvo=p.y=p-center p-bold', '--alvo=p.z=', '--altura-imagens=60', '--alt=a.json', '--titulo=O Livro: a=b', '--autor=Ana', '--editora=Edições 70', '--isbn=978-972-44-2975-5']))
-        .toEqual({ cmd: 'convert', file: 'a.epub', moveEndnotes: true, dropUnlinkedNotes: false, replacements: [], joinLineBreaks: true, force: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
+        .toEqual({ cmd: 'convert', file: 'a.epub', language: undefined, moveEndnotes: true, dropUnlinkedNotes: false, replacements: [], joinLineBreaks: true, force: true, imageHeight: 60, altFile: 'a.json', extra: undefined, title: 'O Livro: a=b', author: 'Ana', publisher: 'Edições 70', isbn: '9789724429755',
             targets: [['p.x', OWN_STYLE], ['p.y', 'p-center p-bold'], ['p.z', '']] });
 });
 
@@ -72,4 +73,12 @@ test('parseArgs: --substituir=de=para (o "para" pode ter =, o "de" não pode ser
     expect(parseArgs(['convert', 'a.epub', '--substituir=x=']).replacements).toEqual([['x', '']]);
     for (const flag of ['--substituir', '--substituir=x', '--substituir==y']) expect(() => parseArgs(['clean', 'a.epub', flag])).toThrow('opção inválida');
     expect(() => parseArgs(['analyze', 'a.epub', '--substituir=a=b'])).toThrow('não tem opções');
+});
+
+test('isbnReport: o do nome do ficheiro é a referência; impresso, inválido e diferente aparecem', () => {
+    const ok = isbnReport('9789724429557.epub', { isbn: '', isbnInText: '9789724429557', isbnPrintInText: '' });
+    expect(ok).toMatchObject({ referencia: '9789724429557', divergem: [], invalidos: [] });
+    const bad = isbnReport('9789724429557.epub', { isbn: '978-972-44-2999-9', isbnInText: '', isbnPrintInText: '9789724429977' });
+    expect(bad.divergem).toEqual(['metadado', 'fichaImpresso']);
+    expect(bad.invalidos).toContain('metadado');
 });
