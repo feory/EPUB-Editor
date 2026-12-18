@@ -72,6 +72,11 @@ async function analyze(epubPath: string) {
     console.log(`Título: ${metadata.title || '(sem título)'} · Autor: ${metadata.author || '(sem autor)'}${suspect ? ' — PERGUNTAR' : ''}`);
     console.log(`Editora: ${metadata.publisher || '(sem editora)'} · ISBN: ${metadata.isbn || '(sem ISBN)'}${metadata.publisher && metadata.isbn ? '' : ' — PERGUNTAR'}`
         + (!metadata.isbn && metadata.isbnInText ? ` (e-ISBN na ficha: ${metadata.isbnInText})` : ''));
+    // sem e-ISBN na ficha, o ISBN que lá está costuma ser o da edição impressa: não é o do EPUB
+    if (!metadata.isbn && !metadata.isbnInText && metadata.isbnPrintInText) {
+        const fromName = basename(epubPath).match(/^(\d{13})\.epub$/i)?.[1];
+        console.log(`  ISBN na Ficha Técnica: ${metadata.isbnPrintInText} (sem "e-", provavelmente da edição impressa)${fromName && fromName !== metadata.isbnPrintInText ? ` · o nome do ficheiro diz ${fromName}` : ''} — PERGUNTAR qual usar`);
+    }
     console.log(`Texto base ${bodySize}em\n`);
     if (alreadyOptimized) console.log('  ℹ EPUB já optimizado (formato da app) — o convert copia-o sem alterações.\n');
     for (const [k, e] of Object.entries(map.classes)) {
@@ -87,7 +92,7 @@ async function analyze(epubPath: string) {
         console.log(endnotes.ok
             ? `\n  Notas no fim do livro: ${endnotes.notes} — PERGUNTAR antes de mover para os capítulos`
               + (endnotes.recovered ? `\n          chamada sem expoente que passa a chamada: ${endnotes.recovered.join(', ')}` : '')
-              + (endnotes.unlinked.length ? `\n          sem chamada no texto: ${endnotes.unlinked.join(', ')}` : '')
+              + (endnotes.unlinked.length ? `\n          sem chamada no texto: ${endnotes.unlinked.join(', ')}\n          ⚠ a validação de notas dá ✗ por elas, movam-se ou não (vêm do original): corrigir no InDesign ou --apagar-notas-sem-chamada (apaga-as)` : '')
             : `\n  ⚠ Notas no fim do livro que não é possível mover: ${endnotes.reason}`);
     }
     const images = await listImages(readFileSync(epubPath), book);
@@ -122,6 +127,8 @@ async function alt(epubPath: string, suggestionsPath: string) {
     }, existsSync(outPath) ? altsFrom(outPath) : {});
     console.log(`Aprove o texto alternativo em ${url}\nA aguardar «Guardar aprovadas»…`);
     if (process.platform === 'darwin') Bun.spawn(['open', url]);
+    // processo morto de fora (terminal fechado, kill): dizê-lo em vez de sair calado com o ficheiro por gravar
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, () => { console.error(`✗ interrompido (${signal}): nada foi gravado`); process.exit(1); });
     let alts: Alts;
     try { alts = await done; } catch (e) { return fail(e); }
     console.log(`✓ ${outPath} (${Object.keys(alts).length} de ${list.length} imagens aprovadas)`);
@@ -174,7 +181,7 @@ async function convert({ file: epubPath, force, targets, joinLineBreaks, moveEnd
     for (const d of r!.diffs) {
         console.log(`  ${String(d.count).padStart(5)}  ${d.original.padEnd(34)} ${d.prop.padEnd(7)} ${d.want.padStart(7)} → ${d.got.padEnd(7)} (${d.optimized})  «${d.example}»`);
     }
-    console.log(`  texto ${r!.text.length} caracteres · imagens ${r!.images[1]} · quebras de página ${r!.pages[1]} · notas ${r!.notes[1]}`);
+    console.log(`  texto ${r!.text.length} caracteres · imagens no texto (sem a capa) ${r!.images[1]} · quebras de página ${r!.pages[1]} · notas ${r!.notes[1]}`);
     for (const p of problems) console.log(`  ✗ ${p.message}`);
     if (problems.length) process.exitCode = 1; // conteúdo perdido nunca acaba como sucesso
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);
@@ -190,7 +197,7 @@ async function clean({ file: epubPath, force, joinLineBreaks, moveEndnotes, drop
     const saved = save(outPath, bytes, problems.length > 0, force);
     console.log(`  ${report.documents} documentos, ${report.fonts} fontes embutidas retiradas`);
     for (const [from, to] of report.renamedImages) console.log(`  imagem renomeada: ${from} → ${to}`);
-    console.log(`  texto ${r.text.length} caracteres · imagens ${r.images[1]} · quebras de página ${r.pages[1]} · notas ${r.notes[1]}`);
+    console.log(`  texto ${r.text.length} caracteres · imagens no texto (sem a capa) ${r.images[1]} · quebras de página ${r.pages[1]} · notas ${r.notes[1]}`);
     for (const p of problems) console.log(`  ✗ ${p.message}`);
     if (problems.length) process.exitCode = 1;
     for (const w of warnings) console.log(`  ⚠ ${w.message}`);

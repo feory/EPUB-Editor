@@ -89,14 +89,15 @@ const metadataOf = (opf: string) => {
     const dc = (name: string) => unescapeXml(opf.match(DC(name))?.[2].trim() ?? '');
     return { title: dc('title'), author: dc('creator'), publisher: dc('publisher'), isbn: opf.match(ISBN_ID)?.[2].trim() ?? '' };
 };
-// e-ISBN escrito na ficha técnica (sugestão quando o OPF não o traz)
-function isbnInText(documents: { doc: Document }[]) {
+// ISBN escrito na ficha técnica (sugestão quando o OPF não o traz); `re` apanha o e-ISBN ou o ISBN sem "e-" (edição impressa)
+function isbnInText(documents: { doc: Document }[], re = /e-?ISBN\W*(97[89][\d -]{10,16})/i) {
     for (const { doc } of documents) {
-        const found = doc.querySelector('body')!.textContent!.match(/e-?ISBN\W*(97[89][\d -]{10,16})/i)?.[1].replace(/\D/g, '');
+        const found = doc.querySelector('body')!.textContent!.match(re)?.[1].replace(/\D/g, '');
         if (found?.length === 13) return found;
     }
     return '';
 }
+const PRINT_ISBN = /(?<!e-?)ISBN\W*(97[89][\d -]{10,16})/i;
 type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string };
 // metadados pedidos pelo utilizador (o InDesign põe o nome do ficheiro como título e não traz autor, editora nem ISBN);
 // pageBreakSource sai sempre sem o espaço que o InDesign mete em "urn:isbn: 978…"
@@ -164,7 +165,7 @@ export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<
     }
     const lineBreaks = [...breaks.values()].sort((p, q) => q.count - p.count);
     const { endnotes } = await moveEndnotes(bytes); // ensaio: o resultado só se aplica no optimizeBook, a pedido
-    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents) } };
+    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents), isbnPrintInText: isbnInText(documents, PRINT_ISBN) } };
 }
 
 // ---------- convert ----------

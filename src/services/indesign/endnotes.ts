@@ -152,13 +152,13 @@ export async function moveEndnotes(bytes: Uint8Array, opts: { dropUnlinked?: boo
             let call = chapter.calls.get(i + 1);
             const flat = call ? null : flatCall(doc, chapter.calls, i + 1, resolve);
             if (flat) { // passa a <sup>: sem as classes que a deixavam ao nível do texto
-                recovered.push(`${chapter.href}: ${n} («…${textBefore(flat).slice(-30)}${n}»)`);
+                recovered.push(`${chapter.href}, nota ${n} («…${textBefore(flat).slice(-30)}${n}»)`);
                 call = make('sup');
                 call.append(...Array.from(flat.childNodes));
                 flat.replaceWith(call);
                 chapter.calls.set(i + 1, call);
             }
-            if (!call && opts.dropUnlinked) { dropped.push(`${chapter.href}: ${n}`); return; } // a numeração das outras mantém-se
+            if (!call && opts.dropUnlinked) { dropped.push(`${chapter.href}, nota ${n}`); return; } // a numeração das outras mantém-se
             const number = call ? make('a', { class: '_idFootnoteAnchor', role: 'doc-backlink', href: `#${id}-ref` }) : make('sup');
             number.textContent = n;
             if (call) {
@@ -166,7 +166,7 @@ export async function moveEndnotes(bytes: Uint8Array, opts: { dropUnlinked?: boo
                 a.setAttributeNS(EPUB_NS, 'epub:type', 'noteref');
                 a.append(...Array.from(call.childNodes));
                 call.appendChild(a);
-            } else unlinked.push(`${chapter.href}: ${n}`);
+            } else unlinked.push(`${chapter.href}, nota ${n}`);
             // "<nº>\ttexto" → nº (ligação de volta) + espaço + texto
             const after = lead.nextSibling;
             if (after?.nodeType === 3) after.textContent = after.textContent!.replace(/^\s+/, '');
