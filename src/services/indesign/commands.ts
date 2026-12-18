@@ -97,6 +97,18 @@ function isbnInText(documents: { doc: Document }[], re = /e-?ISBN\W*(97[89][\d -
     }
     return '';
 }
+// texto da ficha técnica (1.º documento com ©/ISBN/Depósito legal/Título original), em linhas, para o assistente ler
+// e propor título, autor, editora e ISBN em falta; '' se não houver. shortcut: corta aos 1500 caracteres, alargar se faltar algo.
+function fichaTecnicaText(documents: { doc: Document }[]) {
+    for (const { doc } of documents) {
+        const body = doc.querySelector('body')!;
+        if (!/©|ISBN|Dep[óo]sito legal|T[íi]tulo original/i.test(body.textContent ?? '')) continue;
+        const lines = Array.from(body.querySelectorAll('p, h1, h2, h3, li, div')).filter((e) => !e.querySelector('p, h1, h2, h3, li, div'))
+            .map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+        return lines.join('\n').slice(0, 1500);
+    }
+    return '';
+}
 const PRINT_ISBN = /(?<!e-?)ISBN\W*(97[89][\d -]{10,16})/i;
 type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string };
 // metadados pedidos pelo utilizador (o InDesign põe o nome do ficheiro como título e não traz autor, editora nem ISBN);
@@ -165,7 +177,7 @@ export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<
     }
     const lineBreaks = [...breaks.values()].sort((p, q) => q.count - p.count);
     const { endnotes } = await moveEndnotes(bytes); // ensaio: o resultado só se aplica no optimizeBook, a pedido
-    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents), isbnPrintInText: isbnInText(documents, PRINT_ISBN) } };
+    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents), isbnPrintInText: isbnInText(documents, PRINT_ISBN), fichaTecnica: fichaTecnicaText(documents) } };
 }
 
 // ---------- convert ----------

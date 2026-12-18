@@ -31,6 +31,8 @@ export interface IndesignSession {
     result?: { kind: 'clean' | 'adapt' | 'fix' | 'alt' | 'notes'; bytes: Uint8Array; problems: Problem[]; warnings: Warning[] };
     /** As opções da optimização que o utilizador aprovou no painel (chave de `cleanKey`): só estas correm. */
     cleanApproved?: string;
+    /** describe_images foi chamado para uma optimização/adaptação: aprovar os textos não gera um EPUB só com eles. */
+    forConversion?: boolean;
 }
 
 /** A optimização proposta, à espera do "Aprovar" do utilizador no painel. */
@@ -81,6 +83,14 @@ function metadataOf(input: Record<string, unknown>) {
     return { title: text('title'), author: text('author'), publisher: text('publisher'), isbn: isbn?.replace(/[\s-]/g, '') };
 }
 
+// replacements: [{ from, to }] → pares do `replaceText`; texto inválido devolve a mensagem de erro
+function replacementsOf(input: Record<string, unknown>): [string, string][] | string {
+    if (input.replacements === undefined) return [];
+    const list = input.replacements;
+    if (!Array.isArray(list) || !list.every((r) => r && typeof r.from === 'string' && r.from && typeof r.to === 'string')) return 'replacements: esperava [{ "from": "texto actual", "to": "texto novo" }]';
+    return list.map((r) => [r.from, r.to]);
+}
+
 const analyze: Tool = {
     name: 'analyze_indesign',
     async run(_input, { session }) {
@@ -113,14 +123,19 @@ const convert: Tool = {
 
         const meta = metadataOf(input);
         if (typeof meta === 'string') return fail(meta);
+        const replacements = replacementsOf(input);
+        if (typeof replacements === 'string') return fail(replacements);
         const height = input.image_height;
         if (height !== undefined && !(Number.isInteger(height) && (height as number) >= 1 && (height as number) <= 100)) return fail('image_height: inteiro de 1 a 100');
 
-        const { bytes, report, problems, warnings } = await optimizeBook(session.bytes, chosen, editorCss(), {
-            joinLineBreaks: input.join_line_breaks === true, moveEndnotes: input.move_endnotes === true,
+        const done = await optimizeBook(session.bytes, chosen, editorCss(), {
+            replacements,
+            joinLineBreaks: input.join_line_breaks === true, moveEndnotes: input.move_endnotes === true || input.drop_unlinked_notes === true, dropUnlinkedNotes: input.drop_unlinked_notes === true,
             imageHeight: height as number | undefined, alts: Object.keys(session.alts).length ? session.alts : undefined,
             ...meta,
-        });
+        }).catch((e: Error) => e);
+        if (done instanceof Error) return fail(done.message);
+        const { bytes, report, problems, warnings } = done;
         session.result = { kind: 'adapt', bytes, problems, warnings };
         return ok({
             problemas: problems.map((p) => p.message), avisos: warnings.map((w) => w.message),
@@ -140,7 +155,9 @@ const clean: Tool = {
         if (!session) return fail(NO_FILE);
         const meta = metadataOf(input);
         if (typeof meta === 'string') return fail(meta);
-        const opts = { joinLineBreaks: input.join_line_breaks === true, moveEndnotes: input.move_endnotes === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta };
+        const replacements = replacementsOf(input);
+        if (typeof replacements === 'string') return fail(replacements);
+        const opts = { replacements, joinLineBreaks: input.join_line_breaks === true, moveEndnotes: input.move_endnotes === true || input.drop_unlinked_notes === true, dropUnlinkedNotes: input.drop_unlinked_notes === true, alts: Object.keys(session.alts).length ? session.alts : undefined, ...meta };
         // nunca optimiza sem o "Aprovar" do utilizador, e só com as opções que ele aprovou
         const key = JSON.stringify(opts);
         if (session.cleanApproved !== key) {
@@ -148,7 +165,9 @@ const clean: Tool = {
             offerClean({ key, plan });
             return ok({ pendente: 'nada foi alterado: o plano está no painel à espera do "Aprovar" do utilizador; volta a chamar clean_indesign com os mesmos argumentos depois de ele aprovar', plano: plan });
         }
-        const { bytes, report, problems, warnings } = await cleanAndVerify(session.bytes, opts);
+        const done = await cleanAndVerify(session.bytes, opts).catch((e: Error) => e);
+        if (done instanceof Error) return fail(done.message);
+        const { bytes, report, problems, warnings } = done;
         session.result = { kind: 'clean', bytes, problems, warnings };
         return ok({
             problemas: problems.map((p) => p.message), avisos: warnings.map((w) => w.message),
@@ -160,9 +179,9 @@ const clean: Tool = {
 
 const notes: Tool = {
     name: 'move_endnotes_indesign',
-    async run(_input, { session }) {
+    async run(input, { session }) {
         if (!session) return fail(NO_FILE);
-        const { bytes, endnotes, moved, warnings } = await moveEndnotesOnly(session.bytes);
+        const { bytes, endnotes, moved, warnings } = await moveEndnotesOnly(session.bytes, { dropUnlinked: input.drop_unlinked_notes === true });
         if (!endnotes) return ok({ resultado: 'não há notas no fim do livro para mover' });
         if (!endnotes.ok) return ok({ resultado: 'nada movido', motivo: endnotes.reason });
         session.result = { kind: 'notes', bytes, problems: [], warnings };
@@ -223,8 +242,9 @@ const BATCH = 10; // o servidor aceita até 10 imagens por pedido
 
 const describe: Tool = {
     name: 'describe_images',
-    async run(_input, { session, api, signal, offerAlts }) {
+    async run(input, { session, api, signal, offerAlts }) {
         if (!session) return fail(NO_FILE);
+        session.forConversion = input.for_conversion === true;
         const pending = withoutAlt(await imagesOf(session));
         if (!pending.length) return ok({ resultado: 'todas as imagens já têm texto alternativo' });
         const language = await languageOf(session.bytes);

@@ -199,6 +199,21 @@ test('conversa: com o anexo, a conversão fica disponível para importar; aprova
     expect(ai.convertedFile()).toBeNull();
 });
 
+test('texto alternativo para optimizar/adaptar (for_conversion): aprovar não oferece um EPUB só com os textos', async () => {
+    const replies: ChatResponse[] = [
+        { content: [{ type: 'tool_use', id: 't1', name: 'describe_images', input: { for_conversion: true } }], stop_reason: 'tool_use' },
+        { content: [{ type: 'text', text: 'Revê.' }], stop_reason: 'end_turn' },
+        { content: [{ type: 'text', text: 'Continuo.' }], stop_reason: 'end_turn' },
+    ];
+    const ai = createIndesignAssistant({ api: api(), chat: async () => replies.shift()! });
+    const bytes = await makeEpub();
+    ai.attach(new File([bytes], 'livro.epub'), bytes);
+    await ai.send('Optimiza.');
+    await ai.approveAlts([{ ...ai.state().alts![0], alt: 'Editado' }]);
+    expect(ai.state().converted).toBeNull();
+    expect(ai.convertedFile()).toBeNull();
+});
+
 test('conversa: a optimização fica no painel até o utilizador aprovar; o "Aprovar" leva-a a correr', async () => {
     const replies: ChatResponse[] = [
         { content: [{ type: 'tool_use', id: 'c1', name: 'clean_indesign', input: {} }], stop_reason: 'tool_use' },
@@ -271,6 +286,28 @@ test('só texto alternativo: com tudo cumprido, declara dcterms:conformsTo', asy
     await ai.approveAlts([{ path: 'image/fig.png', url: '', chapter: '', alt: 'Um quadrado', decorative: false }]);
     const out = await JSZip.loadAsync(new Uint8Array(await ai.convertedFile()!.arrayBuffer()));
     expect(await out.file('OEBPS/content.opf')!.async('text')).toContain('<meta property="dcterms:conformsTo">EPUB Accessibility 1.1 - WCAG 2.0 Level AA</meta>');
+});
+
+test('drop_unlinked_notes: está no contrato das três ferramentas e entra no plano do clean (implica mover as notas)', async () => {
+    for (const name of ['convert_indesign', 'clean_indesign', 'move_endnotes_indesign'] as const) {
+        expect(Object.keys(INDESIGN_TOOL_SPECS[name].schema.properties)).toContain('drop_unlinked_notes');
+    }
+    const { json } = await run('clean_indesign', { drop_unlinked_notes: true }, ctxOf(await sessionOf()));
+    expect(JSON.stringify(json.plano)).toContain('apagando as sem chamada');
+});
+
+test('replacements: troca o texto pedido na conversão, valida o formato e recusa texto que não existe', async () => {
+    const session = await sessionOf();
+    const bad = await run('convert_indesign', { replacements: [{ from: '', to: 'x' }] }, ctxOf(session));
+    expect(bad.is_error).toBe(true);
+    const missing = await run('convert_indesign', { replacements: [{ from: 'texto que não existe', to: 'x' }] }, ctxOf(session));
+    expect(missing.is_error).toBe(true);
+    expect(missing.content).toContain('texto que não existe');
+    expect(session.result).toBeUndefined(); // nada guardado
+    const ok = await run('convert_indesign', { replacements: [{ from: 'um texto.', to: 'um texto corrigido.' }] }, ctxOf(session));
+    expect(ok.is_error).toBeFalsy();
+    const out = await JSZip.loadAsync(session.result!.bytes);
+    expect(await out.file('OEBPS/c1.xhtml')!.async('text')).toContain('um texto corrigido.');
 });
 
 test('validate_indesign: conta as notas de um EPUB do InDesign por converter', async () => {

@@ -134,8 +134,9 @@ export function createIndesignAssistant({ chat, api }: {
             set({ alts: null, busy: true });
             const own = session;
             try {
-                // já optimizado/adaptado: não se troca esse resultado; o assistente volta a gerá-lo com os textos
-                if (approved.length && (!own.result || own.result.kind === 'fix' || own.result.kind === 'alt')) {
+                // só com o pedido de texto alternativo sozinho há EPUB só com os textos (forConversion: o resultado vem da optimização/adaptação).
+                // Já optimizado/adaptado: não se troca esse resultado; o assistente volta a gerá-lo com os textos
+                if (approved.length && !own.forConversion && (!own.result || own.result.kind === 'fix' || own.result.kind === 'alt')) {
                     own.result = { kind: 'alt', bytes: await declareConformance(await writeAlts(own.bytes, own.alts)), problems: [], warnings: [] };
                     if (own !== session) return;
                     set({ converted: { kind: 'alt', problems: [], warnings: [] } });
