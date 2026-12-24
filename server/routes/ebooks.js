@@ -100,7 +100,7 @@ function rewriteIsbnInHistory(ebookDir, oldIsbn, newIsbn) {
 }
 
 // A última exportação EPUB é gravada como "<isbn>.epub" (ver saveEpub em epub.js) — o NOME do
-// ficheiro fica preso ao ISBN antigo mesmo depois de mover a pasta toda. Versões do histórico
+// ficheiro fica preso ao ISBN antigo mesmo depois de mover a pasta toda. Cópias de exportações antigas
 // (`ebook_<timestamp>.epub`) não têm isbn no nome — não precisam de fix.
 function renameLatestEpubFile(ebookDir, oldIsbn, newIsbn) {
   const epubDir = join(ebookDir, 'Epub');
