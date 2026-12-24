@@ -48,3 +48,10 @@ test('replaceImageUrlsInContent: imagem decorativa sai com alt vazio e role="pre
     expect(out).not.toContain('Imagem a');
     expect(out).not.toContain('data-decorative');
 });
+
+test('replaceImageUrlsInContent: um apóstrofo no alt ou no style não corta o valor', () => {
+    const images = new Map([['a', new Blob(['x'], { type: 'image/jpeg' })]]);
+    const out = replaceImageUrlsInContent(`<img src="x" class="img-left" width="50" style="font-family: 'Lora'; height: 9px" alt="Retrato d'el-rei D. Carlos" data-image-id="a">`, images);
+    expect(out).toBe(`<img src="Images/a.jpg" class="img-left" width="50" style="font-family: 'Lora'; height: 9px" alt="Retrato d'el-rei D. Carlos" />`);
+    expect(replaceImageUrlsInContent(`<img src='x' alt='O "Tejo"' data-image-id='a'>`, images)).toContain('alt="O &quot;Tejo&quot;"');
+});

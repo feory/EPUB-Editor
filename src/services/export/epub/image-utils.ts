@@ -37,6 +37,10 @@ const PLACEHOLDER_IMAGE_P = /<p\b[^>]*>\s*<img\b[^>]*\bsrc=["']placeholder["'][^
 
 export const stripPlaceholderImages = (content: string): string => content.replace(PLACEHOLDER_IMAGE_P, '');
 
+// Valor de um atributo da tag, até à MESMA aspa que o abriu: um apóstrofo dentro de alt="Retrato d'el-rei" faz parte do texto.
+const attrOf = (tag: string, name: string): string | undefined =>
+    tag.match(new RegExp(`\\s${name}=(["'])([\\s\\S]*?)\\1`, 'i'))?.[2].replace(/"/g, '&quot;'); // volta a sair entre aspas duplas
+
 export const replaceImageUrlsInContent = (content: string, images: Map<string, Blob>): string => {
     if (images.size === 0) return content;
     // Pre-compute filenames once; then two passes total (not 2 new RegExp per image)
@@ -46,19 +50,16 @@ export const replaceImageUrlsInContent = (content: string, images: Map<string, B
     let processed = content.replace(/<img[^>]*?data-image-id=["']([^"']+)["'][^>]*?>/gi, (tag, id) => {
         const filename = filenames.get(id);
         if (!filename) return tag;
-        const clsMatch = tag.match(/class=["']([^"']*)["']/i);
-        const aligns = (clsMatch?.[1] || '').split(/\s+/).filter((c) => /^img-(left|right|center|inline)$/.test(c));
+        const aligns = (attrOf(tag, 'class') || '').split(/\s+/).filter((c) => /^img-(left|right|center|inline)$/.test(c));
         const classAttr = aligns.length ? ` class="${aligns.join(' ')}"` : '';
         // Tamanho definido pelo resize do TinyMCE (setSizeProp: width como atributo HTML,
         // height como style inline) — preservar, senão o resize não sobrevive ao preview/export.
-        const styleMatch = tag.match(/\sstyle=["']([^"']*)["']/i);
-        const widthMatch = tag.match(/\swidth=["']([^"']*)["']/i);
-        const heightMatch = tag.match(/\sheight=["']([^"']*)["']/i);
-        const sizeAttrs = (widthMatch ? ` width="${widthMatch[1]}"` : '')
-            + (heightMatch ? ` height="${heightMatch[1]}"` : '')
-            + (styleMatch ? ` style="${styleMatch[1]}"` : '');
+        const sizeAttrs = ['width', 'height', 'style'].map((name) => {
+            const value = attrOf(tag, name);
+            return value === undefined ? '' : ` ${name}="${value}"`;
+        }).join('');
         // alt escrito pelo utilizador; placeholder (utils/image-alt) → "Imagem {id}".
-        const altText = tag.match(/\salt=["']([^"']*)["']/i)?.[1].trim();
+        const altText = attrOf(tag, 'alt')?.trim();
         if (new RegExp(`\\s${DECORATIVE_ATTR}=["']true["']`, 'i').test(tag)) return `<img src="${filename}"${classAttr}${sizeAttrs} alt="" role="presentation" />`;
         const alt = isPlaceholderAlt(altText) ? `Imagem ${id}` : altText;
         return `<img src="${filename}"${classAttr}${sizeAttrs} alt="${alt}" />`;
