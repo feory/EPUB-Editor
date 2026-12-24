@@ -31,29 +31,24 @@ export function useEbookImport({ isbn, onImport, showNotification }: UseEbookImp
     const queryClient = useQueryClient();
     const [importStep, setImportStep] = useState<string | null>(null); // etapa em curso, mostrada no véu
     const { setCustomCss } = useStyles();
-    const ports = () => ({ isbn: isbn!, uploadImages: (fd: FormData) => ebooksApi.uploadImages(isbn!, fd) });
 
-    // Importar dentro de um projeto = recomeçar do zero: imagens, comentários e CSS antigos saem. Corre DEPOIS
-    // da extração (um ficheiro inválido não apaga nada). Só se apagam as imagens que NÃO voltam a ser enviadas:
-    // apagar e re-subir o mesmo id deixava uma janela de 404 em que o editor pedia o URL, e o browser guardava
-    // a falha — as imagens novas ficavam partidas até recarregar a página.
-    const clearOldProject = async (keepImageIds: Set<string>) => {
-        const [images, comments] = await Promise.all([ebooksApi.listImages(isbn!), ebooksApi.getComments(isbn!)]);
-        await Promise.allSettled([
-            ...images.data.images.filter(i => !keepImageIds.has(i.id)).map(i => ebooksApi.deleteImage(isbn!, i.id)),
-            // o servidor só deixa apagar os próprios comentários (admin: todos); as respostas saem com a raiz
-            ...comments.data.comments.filter(c => c.parent_id === null).map(c => ebooksApi.deleteComment(isbn!, c.id)),
-        ]);
-        queryClient.invalidateQueries({ queryKey: ['ebook-comments', isbn] });
-    };
-
+    // Importar dentro de um projeto = recomeçar do zero: imagens, comentários e CSS antigos saem. A lista do que havia tira-se
+    // ANTES, mas só se apaga no FIM, com tudo já enviado: um ficheiro inválido ou um envio recusado (413) não estraga o livro.
+    // Só se apagam as imagens que NÃO voltaram a ser enviadas: apagar e re-subir o mesmo id deixava uma janela de 404 em que o
+    // editor pedia o URL, e o browser guardava a falha — as imagens novas ficavam partidas até recarregar a página.
     const importFromScratch = async (file: File, decisions: ImportDecisions) => {
         setImportStep('A ler e converter o ficheiro…');
         const extracted = await extractFile(file, decisions);
-        setImportStep('A limpar o projeto anterior…');
-        await clearOldProject(new Set(extracted.images.keys()));
+        const [oldImages, oldComments] = await Promise.all([ebooksApi.listImages(isbn!), ebooksApi.getComments(isbn!)]);
         setImportStep('A enviar as imagens e a limpar o texto…');
-        const result = await finalizeImport(extracted, decisions, ports());
+        const sent = new Set(extracted.images.keys());
+        const result = await finalizeImport(extracted, decisions, {
+            isbn: isbn!,
+            uploadImages: async (fd) => {
+                const { data } = await ebooksApi.uploadImages(isbn!, fd);
+                for (const { id } of data.saved) sent.add(id); // o nome com que o servidor guardou
+            },
+        });
         // Mesmo id = mesmo src: o editor reaproveitava da memória as imagens do import anterior (e só recarregar
         // mostrava as novas). `?v=` força o pedido — o mesmo cache-bust do editor ao cortar/substituir imagens.
         result.html = bustImageSrcs(result.html);
@@ -61,6 +56,13 @@ export function useEbookImport({ isbn, onImport, showNotification }: UseEbookImp
         const css = withCustomStyles(DEFAULT_CSS, decisions.styleMapping);
         await ebooksApi.saveStyle(isbn!, css);
         setCustomCss(css);
+        setImportStep('A limpar o projeto anterior…');
+        await Promise.allSettled([
+            ...oldImages.data.images.filter(i => !sent.has(i.id)).map(i => ebooksApi.deleteImage(isbn!, i.id)),
+            // o servidor só deixa apagar os próprios comentários (admin: todos); as respostas saem com a raiz
+            ...oldComments.data.comments.filter(c => c.parent_id === null).map(c => ebooksApi.deleteComment(isbn!, c.id)),
+        ]);
+        queryClient.invalidateQueries({ queryKey: ['ebook-comments', isbn] });
         return result;
     };
 

@@ -286,7 +286,7 @@ export const ebooksApi = {
         }),
 
     uploadImages: (isbn: string, formData: FormData) => 
-        apiClient.post(`/ebooks/${isbn}/images/batch`, formData, {
+        apiClient.post<{ saved: { id: string; filename: string }[] }>(`/ebooks/${isbn}/images/batch`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
         }),
 
