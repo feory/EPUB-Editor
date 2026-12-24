@@ -514,7 +514,7 @@ function CleanupCard() {
         <div className="bg-surface border border-border rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-slate-700 cursor-help"
-                    title="Remove definitivamente rascunhos e versões da IA fora do prazo (guarda sempre o mais recente de cada livro e as versões marcadas) e todas as versões do EPUB, seja qual for a idade (fica sempre o EPUB atual).">
+                    title="Remove definitivamente rascunhos, versões da IA e exports antigos (guarda sempre o mais recente de cada livro e as versões marcadas).">
                     Limpeza automática de histórico
                 </h2>
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
