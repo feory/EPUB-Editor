@@ -35,11 +35,11 @@ export function trashRetentionDays() { return settingNumber('trash_retention_day
 // Apaga, dentro de `dir`, os ficheiros que passam `filter` e têm mais de `limit` (mtime) —
 // preservando SEMPRE o mais recente e os de `keep` (nomes de ficheiro). Devolve { count, bytes } apagados.
 // O mais recente é o de maior NOME (data ISO), como a app o escolhe ao abrir: a mtime muda com o rename do ISBN.
-// Um `.tmp` (gravação interrompida) nunca conta como mais recente.
-export async function purgeOldExceptNewest(dir, filter, limit, keep = new Set()) {
+// Um `.tmp` (gravação interrompida) nunca conta como mais recente. `dropNewest`: nem o mais recente fica (há outro ficheiro atual).
+export async function purgeOldExceptNewest(dir, filter, limit, keep = new Set(), dropNewest = false) {
   if (!existsSync(dir)) return { count: 0, bytes: 0 };
   const files = (await readdir(dir)).filter(filter);
-  const newest = files.filter(f => !f.endsWith('.tmp')).sort().pop();
+  const newest = dropNewest ? null : files.filter(f => !f.endsWith('.tmp')).sort().pop();
   let count = 0, bytes = 0;
   for (const f of files) {
     if (f === newest || keep.has(f)) continue; // o mais recente e as versões marcadas ficam
@@ -69,10 +69,11 @@ export async function runHistoryCleanup(retentionDays) {
     }
     dropMissingLabels(isbn);
     dropMissingFiles(isbn);
-    // Versões antigas do EPUB exportado (Epub/ebook_<timestamp>.epub) — nunca o `<isbn>.epub`
-    // (ponteiro para a versão atual, sem prefixo ebook_, fica sempre fora deste filtro).
+    // Versões do EPUB exportado (Epub/ebook_<data>.epub): saem todas, seja qual for a idade — fica sempre o `<isbn>.epub`,
+    // que é a exportação atual. Se ele faltar, fica a versão mais recente.
+    const epubDir = join(DATA_DIR, isbn, 'Epub');
     const epubs = await purgeOldExceptNewest(
-      join(DATA_DIR, isbn, 'Epub'), f => f.startsWith('ebook_') && f.endsWith('.epub'), limit);
+      epubDir, f => f.startsWith('ebook_') && f.endsWith('.epub'), Infinity, new Set(), existsSync(join(epubDir, `${isbn}.epub`)));
     count += epubs.count; totalBytes += epubs.bytes;
   }
   return { count, sizeSavedMB: (totalBytes / 1024 / 1024).toFixed(2) };

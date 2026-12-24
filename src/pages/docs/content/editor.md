@@ -194,7 +194,7 @@ Para os leitores poderem saltar «para a página 57» como no livro em papel. A 
 ## 10. Comentários, histórico e comparação
 
 - **Comentários** (**Ajustes → Comentários**): seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
-- **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados.
+- **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados; a limpeza automática deixa só o atual.
 - **Comparação**: compara o livro atual com um **ficheiro** que carregues ou com uma **versão do histórico**. Mostra o que foi acrescentado, removido ou modificado, e assinala quando só a formatação mudou. Clicar numa diferença leva ao parágrafo.
 - **PDF de Impressão**: se importaste a partir de um PDF, podes consultá-lo ao lado do texto e saltar para a página correspondente.
 - **Estatísticas**: palavras, caracteres, capítulos e outros números do livro.
