@@ -88,3 +88,24 @@ test('renderPsr: estilo de carácter mapeado substitui a formatação (itálico 
     const [seg] = renderPsr(rc, psr, { n: 0, star: 0, defs: [] });
     expect(seg.text).toBe('<span class="c-termo">lex</span> e ONU<strong> fim</strong>');
 });
+
+test('extractIdml: fig1.eps e fig1.jpg ficam as duas na galeria e cada figura ancorada mostra a sua', async () => {
+    await import('../../indesign/happy-dom');
+    const JSZip = (await import('jszip')).default;
+    const { extractIdml } = await import('./importer');
+    const rect = (file: string) => `<CharacterStyleRange><Rectangle><Image><Link LinkResourceURI="file:/x/Links/${file}"/></Image></Rectangle></CharacterStyleRange>`;
+    const idml = new JSZip();
+    idml.file('designmap.xml', '<Document><idPkg:Spread src="Spreads/Spread_1.xml"/></Document>');
+    idml.file('Spreads/Spread_1.xml', '<idPkg:Spread xmlns:idPkg="x"><Spread><TextFrame Self="f1" ParentStory="s1"/></Spread></idPkg:Spread>');
+    idml.file('Resources/Styles.xml', '<idPkg:Styles xmlns:idPkg="x"/>');
+    idml.file('Resources/Graphic.xml', '<idPkg:Graphic xmlns:idPkg="x"/>');
+    idml.file('Stories/Story_s1.xml', `<idPkg:Story xmlns:idPkg="x"><Story><ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/CAPÍTULOS_TÍTULOS"><CharacterStyleRange><Content>Um</Content><Br/></CharacterStyleRange></ParagraphStyleRange><ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/TXT"><CharacterStyleRange><Content>Antes</Content><Br/></CharacterStyleRange>${rect('fig1.eps')}${rect('fig1.jpg')}<CharacterStyleRange><Content>Depois</Content></CharacterStyleRange></ParagraphStyleRange></Story></idPkg:Story>`);
+    const zip = new JSZip();
+    zip.file('Livro/livro.idml', await idml.generateAsync({ type: 'arraybuffer' }));
+    zip.file('Livro/Links/fig1.eps', 'EPS');
+    zip.file('Livro/Links/fig1.jpg', 'JPG');
+    const { html, images } = await extractIdml(new File([await zip.generateAsync({ type: 'arraybuffer' })], 'livro.zip'));
+    expect(images.size).toBe(2);
+    const shown = await Promise.all([...html.matchAll(/data-image-id="([^"]+)"/g)].map(m => images.get(m[1])!.text()));
+    expect(shown).toEqual(['EPS', 'JPG']);
+});

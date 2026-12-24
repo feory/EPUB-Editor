@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import type { ExtractedDocument } from './document-importer';
 import { toNCName } from '../export/epub/image-utils';
+import { sanitizeImageFilename } from '../../utils/format';
 import { chapterTitleOf } from '../../utils/chapter-title';
 import { EDITOR_CLASSES } from '../../utils/editor-classes';
 import { CHAPTER_ANCHOR_CLASS, IDX_LINK_CLASS, epubTargetId } from '../../utils/indice-marker';
@@ -171,7 +172,7 @@ const MAX_IMAGE_BYTES = 2_000_000; // = limite do servidor (server/routes/images
 // `skipIds` = imagens a NÃO colocar na galeria (capa — é separada). Imagens > 2MB são saltadas
 // (o upload em lote do useEbookImport daria 413). Devolve true se retirou a capa.
 async function reverseImages(
-    body: HTMLElement, zip: JSZip, docDir: string, images: Map<string, Blob>, skipIds: Set<string>,
+    body: HTMLElement, zip: JSZip, docDir: string, images: Map<string, Blob>, skipIds: Set<string>, ids: Map<string, string>,
 ): Promise<boolean> {
     let removedCover = false;
     for (const img of Array.from(body.querySelectorAll('img'))) {
@@ -180,9 +181,19 @@ async function reverseImages(
         if (!m) continue;
         const [, rawId, ext] = m;
         if (skipIds.has(rawId)) { img.remove(); removedCover = true; continue; } // capa → fora da galeria
-        const id = toNCName(rawId); // id vira atributo XML "id" (NCName) no OPF (ex.: "001.png")
+        // Um id por FICHEIRO: imagens com o mesmo nome noutra pasta ou extensão levam sufixo (senão a 2.ª mostrava a 1.ª).
+        const path = resolvePath(docDir, img.getAttribute('src')!);
+        let id = ids.get(path);
+        if (!id) {
+            // NCName (vira atributo "id" no OPF, ex.: "001.png") e na forma com que o servidor grava ("foto__1_" → "foto_1_")
+            const base = sanitizeImageFilename(`${toNCName(rawId)}.png`).imageId;
+            const taken = new Set([...ids.values()].map(v => v.toLowerCase()));
+            id = base;
+            for (let n = 2; taken.has(id.toLowerCase()); n++) id = `${base}-${n}`;
+            ids.set(path, id);
+        }
         if (!images.has(id)) {
-            const entry = zip.file(resolvePath(docDir, img.getAttribute('src')!));
+            const entry = zip.file(path);
             if (entry) {
                 const buf = await entry.async('arraybuffer');
                 if (buf.byteLength > MAX_IMAGE_BYTES) { img.remove(); continue; } // > limite → saltar
@@ -455,6 +466,7 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
 
     // 3. Processar cada documento do spine por ordem
     const images = new Map<string, Blob>();
+    const imageIds = new Map<string, string>(); // caminho no zip → id na galeria
     const bodies: string[] = [];
     for (const href of spineHrefs) {
         const xhtml = await zip.file(resolvePath(opfDir, href))?.async('text');
@@ -473,7 +485,7 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
         }
         reversePagebreaks(body);
         reverseUnderline(body);
-        const hadCover = await reverseImages(body, zip, docDir, images, skipIds);
+        const hadCover = await reverseImages(body, zip, docDir, images, skipIds, imageIds);
 
         let content = body.innerHTML.trim();
         if (!content) continue;

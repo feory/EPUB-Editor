@@ -23,3 +23,23 @@ export function sanitizeImageFilename(name: string): { filename: string; imageId
   const imageId = filename.replace(/\.(png|jpg|jpeg|gif|webp)$/i, '');
   return { filename, imageId };
 }
+
+/**
+ * Ids da galeria para as imagens de um pacote IDML, por nome de ficheiro na Links/. O id é o nome sem extensão: `fig1.eps` e
+ * `fig1.jpg` davam o mesmo e uma apagava a outra. A primeira fica com `fig1`; as seguintes levam a extensão (`fig1_jpg`).
+ * shortcut: dois ficheiros com o nome TODO igual (pastas Links/ diferentes) continuam a contar como um; o IDML só os liga pelo nome.
+ */
+export function imageIdsFor(names: string[]): (name: string) => string {
+  const key = (name: string) => sanitizeImageFilename(name).filename;
+  const ids = new Map<string, string>();
+  const taken = new Set<string>(); // minúsculas: há discos que não distinguem Fig1 de fig1
+  for (const name of names) {
+    if (ids.has(key(name))) continue;
+    const base = sanitizeImageFilename(toRasterName(name)).imageId;
+    let id = base;
+    for (let n = 1; taken.has(id.toLowerCase()); n++) id = sanitizeImageFilename(`${base}_${name.split('.').pop()!.toLowerCase()}${n > 1 ? n : ''}.png`).imageId;
+    taken.add(id.toLowerCase());
+    ids.set(key(name), id);
+  }
+  return (name) => ids.get(key(name)) ?? sanitizeImageFilename(toRasterName(name)).imageId;
+}

@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { sanitizeImageFilename } from '../../../utils/format';
+import { imageIdsFor } from '../../../utils/format';
 import { chapterMarkerHtml } from '../../../utils/chapters';
 import { insertPageBreaks } from '../../page-list/alignment';
 import { placeTitleBlocks, placePartBlocks } from './openings';
@@ -7,7 +7,7 @@ import { verifyBlankSpacing } from '../../page-list/blank-spacing';
 import { createPrintPdf } from '../../page-list/print-pdf';
 import { pdfToJpeg, getPdfPageCount } from '../../page-list/pdf-pages';
 import { anchorsFromPages } from '../../page-list/pdf-text';
-import { buildFigures, floatingFigureLabel, placeFigures, toRasterName, type Figure } from './figures';
+import { buildFigures, floatingFigureLabel, placeFigures, type Figure } from './figures';
 import type { ExtractedDocument, DocxStyleInfo, DocxStyleTarget, DocxStyleMapping } from '../document-importer';
 import { readIdmlStyles, readParaLooks, paraLookToCss, type ParaLook, type IdmlStyles, type CharStyle } from './styles';
 import { unboxWhite, BOXED_H1_OPEN } from './boxed';
@@ -56,18 +56,18 @@ async function loadIdmlPackage(file: File): Promise<{ idmlZips: JSZip[]; links: 
             // figura em PDF (vetorial) → renderizar para JPEG (1ª página) e carregar na galeria
             try {
                 const blob = await pdfToJpeg(await entry.async('arraybuffer'));
-                links.push({ name: base.replace(/\.pdf$/i, '.jpg'), blob });
+                links.push({ name: base, blob });
             } catch (err) { console.error('Falha a converter figura PDF', base, err); }
         } else if (/\.eps$/i.test(base)) {
             // figura em EPS (Illustrator vetorial) → enviar CRU; o servidor rasteriza com
             // Ghostscript (cor, alta-res). Nome normalizado p/ .png → id da galeria limpo ("001");
             // o tipo postscript sinaliza ao upload para o mandar como .eps.
-            links.push({ name: base.replace(/\.eps$/i, '.png'), blob: await entry.async('blob').then(b => b.slice(0, b.size, 'application/postscript')) });
+            links.push({ name: base, blob: await entry.async('blob').then(b => b.slice(0, b.size, 'application/postscript')) });
         } else if (/\.psd$/i.test(base)) {
             // figura em PSD (Photoshop) → enviar CRU; o servidor rasteriza com ImageMagick
             // (mesmo padrão do EPS/Ghostscript). Nome normalizado p/ .png; o tipo assinala ao
             // upload para mandar como .psd.
-            links.push({ name: base.replace(/\.psd$/i, '.png'), blob: await entry.async('blob').then(b => b.slice(0, b.size, 'image/vnd.adobe.photoshop')) });
+            links.push({ name: base, blob: await entry.async('blob').then(b => b.slice(0, b.size, 'image/vnd.adobe.photoshop')) });
         }
     }
 
@@ -460,6 +460,7 @@ async function readingOrder(zip: JSZip): Promise<{ ordered: string[]; frameCount
 
 export async function extractIdml(file: File, options: { styleMapping?: DocxStyleMapping; pdf?: ArrayBuffer; detectParagraphSpacing?: boolean } = {}): Promise<ExtractedDocument> {
     const { idmlZips, links, pdf: zipPdf } = await loadIdmlPackage(file);
+    const imageIdOf = imageIdsFor(links.map(l => l.name));
     const pdf = options.pdf ?? zipPdf;
     const mapping = options.styleMapping ?? {};
     const detectSpacing = options.detectParagraphSpacing ?? false;
@@ -476,10 +477,10 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
     const floatingFigures: Figure[] = [];
     for (const idmlZip of idmlZips) {
         // estilos deste pacote (negrito/itálico/versaletes, recuos, cores de células) + opção de espaçamento
-        const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing, mapping };
+        const rc: RenderContext = { styles: await readIdmlStyles(idmlZip), detectSpacing, mapping, imageIdOf };
         const { ordered, frameCount, frontImageNames, boxed } = await readingOrder(idmlZip);
         // só interessa antes da 1ª Ficha Técnica encontrada (normalmente tudo no 1º .idml).
-        if (!fichaDone) frontImageIds.push(...frontImageNames.map(name => sanitizeImageFilename(toRasterName(name)).imageId));
+        if (!fichaDone) frontImageIds.push(...frontImageNames.map(imageIdOf));
         for (const storyId of ordered) {
             const xml = await idmlZip.file(`Stories/Story_${storyId}.xml`)?.async('string');
             if (!xml) continue;
@@ -565,7 +566,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
 
     // Imagens da Links/ → só galeria (nome original preservado); não referenciadas no HTML.
     const images = new Map<string, Blob>();
-    for (const { name, blob } of links) images.set(sanitizeImageFilename(name).imageId, blob);
+    for (const { name, blob } of links) images.set(imageIdOf(name), blob);
 
     let html = parts.join('\n');
     // Bullets literais "•" → lista <ul><li> real.
@@ -603,7 +604,7 @@ export async function extractIdml(file: File, options: { styleMapping?: DocxStyl
     }
     // Figuras: imagem/tabela + legenda no ponto da referência no corpo (todos os IDMLs).
     const figs: Figure[] = [...floatingFigures];
-    for (const idmlZip of idmlZips) figs.push(...await buildFigures(idmlZip, detectSpacing));
+    for (const idmlZip of idmlZips) figs.push(...await buildFigures(idmlZip, detectSpacing, imageIdOf));
     const figRes = await placeFigures(html, figs, [...images.keys()], print);
     html = figRes.html;
 
