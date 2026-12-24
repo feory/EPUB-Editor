@@ -14,8 +14,10 @@ const FOOTNOTE_P_RE = /^<p\b[^>]*\bclass="[^"]*\bfootnote\b[^"]*"/;
 
 /** `offset` está dentro do parágrafo de uma nota? Vê o parágrafo ABERTO nesse ponto: uma nota já fechada mesmo antes não conta. */
 function insideNote(html: string, offset: number): boolean {
-  const open = Math.max(html.lastIndexOf('<p ', offset), html.lastIndexOf('<p>', offset));
-  return open > html.lastIndexOf('</p>', offset) && FOOTNOTE_P_RE.test(html.slice(open, offset));
+  // Só o texto desde o último </p>: um lastIndexOf('<p>') no livro inteiro ia até ao início (quase todos os <p> têm classe).
+  const tail = html.slice(html.lastIndexOf('</p>', offset) + 1, offset);
+  const open = Math.max(tail.lastIndexOf('<p '), tail.lastIndexOf('<p>'));
+  return open >= 0 && FOOTNOTE_P_RE.test(tail.slice(open));
 }
 
 export function linkFootnotes(html: string, idPrefix: string = ''): string {
