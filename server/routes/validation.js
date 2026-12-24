@@ -4,7 +4,8 @@ import { corsHeaders, jsonResponse } from '../response.js';
 import { DATA_DIR, EPUBCHECK_JAR, TEMP_DIR } from '../config.js';
 
 // Um EPUBCheck/Ace pendurado prendia o pedido para sempre; morto a meio, o output vinha vazio e o livro saía "válido".
-const TOOL_TIMEOUT_MS = 5 * 60_000;
+// Abaixo dos 255 s de idleTimeout do servidor (index.js) e a contar com a espera pela vez: acima disso o browser só via a ligação cair.
+const TOOL_TIMEOUT_MS = 4 * 60_000;
 // Cada validação é um Java ou um Ace com Electron (centenas de MB): no máximo 2 ao mesmo tempo, as outras esperam a vez.
 export function createLimit(max) {
   let running = 0;
@@ -19,12 +20,15 @@ export function createLimit(max) {
 const limit = createLimit(2);
 
 /** Corre a ferramenta (na sua vez) e devolve o processo terminado e o que escreveu. */
-const runTool = (cmd) => limit(async () => {
-  const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", timeout: TOOL_TIMEOUT_MS });
-  const [stdout, stderr] = await Promise.all([Bun.readableStreamToText(proc.stdout), Bun.readableStreamToText(proc.stderr)]);
-  await proc.exited;
-  return { proc, stdout, stderr };
-});
+export const runTool = (cmd, timeoutMs = TOOL_TIMEOUT_MS) => {
+  const deadline = Date.now() + timeoutMs;
+  return limit(async () => {
+    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", timeout: Math.max(1, deadline - Date.now()) });
+    const [stdout, stderr] = await Promise.all([Bun.readableStreamToText(proc.stdout), Bun.readableStreamToText(proc.stderr)]);
+    await proc.exited;
+    return { proc, stdout, stderr };
+  });
+};
 
 const timedOut = (proc, tool) => proc.signalCode && new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
 

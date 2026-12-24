@@ -50,6 +50,14 @@ async function replaceImage(imagesDir, thumbnailsDir, id, filename, data) {
   await rename(join(imagesDir, tmp), join(imagesDir, filename));
 }
 
+// Um ficheiro defeituoso pode pendurar o Ghostscript/ImageMagick: ao fim do limite o processo é morto e conta como conversão falhada.
+export async function convertImage(cmd, timeout = 60_000) {
+  const proc = Bun.spawn(cmd, { stdout: 'ignore', stderr: 'ignore', timeout, killSignal: 'SIGKILL' });
+  await proc.exited;
+  if (proc.signalCode) console.warn(`[images] ${cmd[0]} interrompido (limite de ${timeout / 1000} s)`);
+  return proc.exitCode === 0;
+}
+
 // Rasteriza um EPS (Illustrator vetorial) para PNG a 300dpi com Ghostscript (cor, nítido).
 // Fallback: o preview raster embutido no DOS-EPS (cinza, baixa-res) via sharp, se o gs faltar.
 // Antialiasing (-dTextAlphaBits/-dGraphicsAlphaBits=4): sem ele o gs desenha texto e traços vetoriais sem suavizar.
@@ -60,11 +68,9 @@ async function epsToPng(buffer) {
   const epsPath = `${base}.eps`, pngPath = `${base}.png`;
   await Bun.write(epsPath, buffer);
   try {
-    const proc = Bun.spawn(
-      ['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-r300', `-sOutputFile=${pngPath}`, epsPath],
-      { stdout: 'ignore', stderr: 'ignore' });
-    await proc.exited;
-    if (proc.exitCode === 0 && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
+    const ok = await convertImage(
+      ['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-r300', `-sOutputFile=${pngPath}`, epsPath]);
+    if (ok && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
   } catch { /* gs ausente */ }
   finally { safeUnlink(epsPath); safeUnlink(pngPath); }
   // Fallback sem gs: preview TIFF embutido (DOS-EPS, magic C5D0D3C6; offset/len em 20/24, LE). Baixa resolução (~320 px): avisa, para não degradar em silêncio.
@@ -90,9 +96,8 @@ async function psdToPng(buffer) {
   try {
     for (const cmd of ['magick', 'convert']) {
       try {
-        const proc = Bun.spawn([cmd, `psd:${psdPath}[0]`, pngPath], { stdout: 'ignore', stderr: 'ignore' });
-        await proc.exited;
-        if (proc.exitCode === 0 && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
+        const ok = await convertImage([cmd, `psd:${psdPath}[0]`, pngPath]);
+        if (ok && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
       } catch { /* binário ausente — tenta o próximo */ }
     }
   } finally { safeUnlink(psdPath); safeUnlink(pngPath); }

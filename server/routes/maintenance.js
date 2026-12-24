@@ -286,15 +286,22 @@ export async function languageToolStatus() {
   return new Response(JSON.stringify({ available }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
-export async function languageTool(req) {
+export async function languageTool(req, timeoutMs = 120_000) {
   const ltBase = (process.env.LANGUAGETOOL_URL || "https://api.languagetool.org").replace(/\/$/, "");
   const body = await req.text();
-  const ltResp = await fetch(`${ltBase}/v2/check`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  const data = await ltResp.text();
+  let ltResp, data;
+  try {
+    ltResp = await fetch(`${ltBase}/v2/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    data = await ltResp.text();
+  } catch (err) {
+    if (err.name !== 'TimeoutError') throw err;
+    return Response.json({ error: 'LanguageTool timeout' }, { status: 504, headers: corsHeaders });
+  }
   return new Response(data, {
     status: ltResp.status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
