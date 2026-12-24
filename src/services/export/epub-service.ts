@@ -10,7 +10,7 @@ import { countImages } from '../../utils/accessibility';
 import { generateNavXhtml, generateContentOpf, generateTocNcx, type CoverAssets } from './epub/assets';
 import { convertPageBreaks } from '../page-list/marker';
 import { buildIdToSectionMap, convertIndexLinks } from './epub/index-links';
-import { prepareTextForXml } from './epub/html-utils';
+import { prepareTextForXml, escapeXml } from './epub/html-utils';
 
 export type { BookMetadata } from './epub/types';
 import type { BookMetadata } from './epub/types';
@@ -169,6 +169,7 @@ const exportCss = (css: string): string => {
 export const generateEpubBlob = async (htmlContent: string, metadata: BookMetadata, customCss?: string): Promise<Blob> => {
     const zip = new JSZip();
     const uniqueId = crypto.randomUUID();
+    const lang = escapeXml(metadata.language || 'pt');
 
     zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
 
@@ -210,7 +211,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
         oebps.file('cover.jpg', metadata.cover);
         oebps.file('cover.xhtml', `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt" xml:lang="pt">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${lang}" xml:lang="${lang}">
 <head>
   <title>Capa</title>
   <style>
@@ -247,7 +248,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
 
         oebps.file(`section${i + 1}.xhtml`, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt" xml:lang="pt">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${lang}" xml:lang="${lang}">
 <head>
   <title>${prepareTextForXml(section.title)}</title>
   <meta charset="utf-8" />
@@ -261,7 +262,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
 </html>`);
     });
 
-    oebps.file('nav.xhtml', generateNavXhtml(sections, pageEntries));
+    oebps.file('nav.xhtml', generateNavXhtml(sections, pageEntries, lang));
     const toc = sections.some(s => s.parentIdx === -1 && !s.hiddenFromToc);
     oebps.file('content.opf', generateContentOpf(sections, metadata, uniqueId, imageManifestItems, '', cover, pageEntries.length > 0,
         { images, noAlt, toc, language: true })); // sem língua nos metadados, o export declara "pt"
