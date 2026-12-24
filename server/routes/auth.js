@@ -2,7 +2,7 @@ import { SignJWT } from 'jose';
 import { createHash, randomBytes } from 'crypto';
 import { db, stmt } from '../database.js';
 import { corsHeaders } from '../response.js';
-import { loginRateLimit } from '../middleware/rateLimit.js';
+import { loginRateLimit, loginSucceeded } from '../middleware/rateLimit.js';
 import { SECRET, requireAuth, requireAdmin } from '../middleware/auth.js';
 import { logActivity, actorFromUser } from '../log-activity.js';
 import { displayName } from '../display-name.js';
@@ -67,9 +67,6 @@ async function authSuccessResponse(user) {
 }
 
 export async function login(req) {
-  const limited = loginRateLimit(req, corsHeaders);
-  if (limited) return limited;
-
   let body;
   try { body = await req.json(); } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400, headers: corsHeaders });
@@ -82,6 +79,9 @@ export async function login(req) {
     return new Response(JSON.stringify({ error: 'Invalid input' }), { status: 400, headers: corsHeaders });
   }
 
+  const limited = loginRateLimit(req, corsHeaders, email);
+  if (limited) return limited;
+
   const user = stmt.getUserByEmail.get(email);
   if (!user || !(await Bun.password.verify(password, user.password))) {
     logActivity({ userId: null, userEmail: email }, 'login_failed',
@@ -89,6 +89,7 @@ export async function login(req) {
     return new Response(JSON.stringify({ error: 'Invalid credentials' }), { status: 401, headers: corsHeaders });
   }
 
+  loginSucceeded(req, email);
   logActivity({ userId: user.id, userEmail: user.email }, 'login_success', { req });
   return authSuccessResponse(user);
 }
@@ -96,8 +97,6 @@ export async function login(req) {
 // POST /api/auth/password { currentPassword, newPassword } — o próprio utilizador muda a sua palavra-passe.
 // Termina as outras sessões (refresh tokens) e devolve uma sessão nova para esta.
 export async function changePassword(req, user) {
-  const limited = loginRateLimit(req, corsHeaders); // a atual pode ser adivinhada: mesmo limite do login
-  if (limited) return limited;
   const fail = (error, status = 400) => new Response(JSON.stringify({ error }), { status, headers: corsHeaders });
 
   let body;
@@ -108,6 +107,9 @@ export async function changePassword(req, user) {
   if (newPassword.length > MAX_PASSWORD || currentPassword.length > MAX_PASSWORD) return fail('Password too long');
   if (newPassword === currentPassword) return fail('New password must differ from the current one');
 
+  const limited = loginRateLimit(req, corsHeaders, user.email); // a atual pode ser adivinhada: mesmo limite do login
+  if (limited) return limited;
+
   const id = Number(user.sub);
   const row = stmt.getPasswordHashById.get(id);
   // 403 e não 401: o cliente trata 401 como sessão expirada (refresh/logout).
@@ -116,6 +118,7 @@ export async function changePassword(req, user) {
     return fail('Current password is wrong', 403);
   }
 
+  loginSucceeded(req, user.email);
   stmt.setPassword.run(await Bun.password.hash(newPassword), id);
   stmt.deleteUserTokens.run(id);
   logActivity(actorFromUser(user), 'password_change', { req });
