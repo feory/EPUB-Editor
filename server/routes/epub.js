@@ -7,7 +7,7 @@ import { DATA_DIR } from '../config.js';
 const MAX_EPUB_SIZE = 30_000_000;
 const MAX_COVER_SIZE = 3_000_000;
 
-// .tmp + rename: um servidor parado a meio não deixa o CSS, a capa ou o EPUB cortados. Nome único: dois saves em simultâneo não se pisam.
+// .tmp + rename: um servidor parado a meio não deixa o CSS ou a capa cortados. Nome único: dois saves em simultâneo não se pisam.
 async function writeAtomic(path, data) {
   const tmp = `${path}.${crypto.randomUUID()}.tmp`;
   await Bun.write(tmp, data);
@@ -23,8 +23,13 @@ export async function saveEpub(req, isbn) {
   const epubDir = join(DATA_DIR, isbn, 'Epub');
   if (!existsSync(epubDir)) mkdirSync(epubDir, { recursive: true });
 
-  // Um só ficheiro por livro: cada exportação substitui a anterior.
-  await writeAtomic(join(epubDir, `${isbn}.epub`), epubFile);
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const versionedPath = join(epubDir, `ebook_${timestamp}.epub`);
+  const latestPath = join(epubDir, `${isbn}.epub`);
+  const tmpPath = join(epubDir, `${isbn}.epub.tmp`);
+  await Bun.write(versionedPath, epubFile);
+  await Bun.write(tmpPath, epubFile);
+  renameSync(tmpPath, latestPath);
 
   return Response.json({ message: 'EPUB saved', filename: `${isbn}.epub` }, { headers: corsHeaders });
 }
@@ -36,12 +41,12 @@ export function getEpub(isbn) {
 export async function getEpubHistory(isbn) {
   const epubDir = join(DATA_DIR, isbn, 'Epub');
   if (!existsSync(epubDir)) return Response.json({ epubs: [] }, { headers: corsHeaders });
-  // `ebook_<data>.epub`: cópias que cada exportação deixava antes de passar a haver um só ficheiro (a limpeza do histórico apaga-as).
-  const names = (await readdir(epubDir)).filter(f => f.endsWith('.epub'));
-  const files = (await Promise.all(names.map(async f => {
-    const st = await stat(join(epubDir, f));
-    return { filename: f, timestamp: st.mtime.toISOString(), size: st.size };
-  }))).sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  const names = (await readdir(epubDir)).filter(f => f.endsWith('.epub') && f.startsWith('ebook_'));
+  const files = (await Promise.all(names.map(async f => ({
+    filename: f,
+    timestamp: f.replace('ebook_', '').replace('.epub', ''),
+    size: (await stat(join(epubDir, f))).size,
+  })))).sort((a, b) => b.filename.localeCompare(a.filename));
   return Response.json({ epubs: files }, { headers: corsHeaders });
 }
 
