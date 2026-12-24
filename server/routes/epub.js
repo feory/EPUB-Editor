@@ -41,12 +41,14 @@ export function getEpub(isbn) {
 export async function getEpubHistory(isbn) {
   const epubDir = join(DATA_DIR, isbn, 'Epub');
   if (!existsSync(epubDir)) return Response.json({ epubs: [] }, { headers: corsHeaders });
-  const names = (await readdir(epubDir)).filter(f => f.endsWith('.epub') && f.startsWith('ebook_'));
-  const files = (await Promise.all(names.map(async f => ({
-    filename: f,
-    timestamp: f.replace('ebook_', '').replace('.epub', ''),
-    size: (await stat(join(epubDir, f))).size,
-  })))).sort((a, b) => b.filename.localeCompare(a.filename));
+  const all = await readdir(epubDir);
+  const versions = all.filter(f => f.endsWith('.epub') && f.startsWith('ebook_'));
+  // Fora do prazo a limpeza apaga as versões todas: resta o `<isbn>.epub`, que com versões seria repetido (é igual à mais recente).
+  const names = versions.length ? versions : all.filter(f => f === `${isbn}.epub`);
+  const files = (await Promise.all(names.map(async f => {
+    const st = await stat(join(epubDir, f));
+    return { filename: f, timestamp: versions.length ? f.replace('ebook_', '').replace('.epub', '') : st.mtime.toISOString(), size: st.size };
+  }))).sort((a, b) => b.filename.localeCompare(a.filename));
   return Response.json({ epubs: files }, { headers: corsHeaders });
 }
 
