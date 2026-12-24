@@ -49,14 +49,16 @@ export function compressHtml(html: string): string {
  *
  * @param compressed - Base64 encoded compressed data
  * @returns Original HTML string
+ * @throws se os dados estiverem corrompidos: devolvê-los como texto punha base64 no editor, que depois se gravava por cima do livro
  */
 export function decompressHtml(compressed: string): string {
-    try {
-        // Check if data is actually compressed
-        if (compressed.startsWith('UNCOMPRESSED:')) {
-            return compressed.slice('UNCOMPRESSED:'.length);
-        }
+    // Check if data is actually compressed
+    if (compressed.startsWith('UNCOMPRESSED:')) {
+        return compressed.slice('UNCOMPRESSED:'.length);
+    }
+    if (compressed.includes('<')) return compressed; // HTML antigo, por comprimir ("<" não existe em base64)
 
+    try {
         // Convert base64 to Uint8Array
         const binaryString = atob(compressed);
         const bytes = new Uint8Array(binaryString.length);
@@ -73,7 +75,6 @@ export function decompressHtml(compressed: string): string {
         return html;
     } catch (error) {
         console.error('[Decompression] Erro ao descomprimir:', error);
-        // Fallback: try to return as-is (might be legacy uncompressed data)
-        return compressed;
+        throw new Error('Versão corrompida: não se conseguiu descomprimir.', { cause: error });
     }
 }
