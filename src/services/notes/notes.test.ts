@@ -60,3 +60,19 @@ test('linkFootnotes: um expoente (10<sup>12</sup>) antes da referência não lhe
   expect(out).toContain('10<sup>12</sup> watts');                                      // o expoente fica como está
   expect(out).toMatch(/facto\.<sup id="fnref-1"><a epub:type="noteref" role="doc-noteref" href="#fn-1">12<\/a><\/sup>/);
 });
+
+test('linkFootnotes: a chamada logo a seguir a uma nota curta também fica ligada', () => {
+    const out = linkFootnotes('<p>A<sup>1</sup></p><p class="footnote"><sup>1</sup> Ibid.</p><p>B<sup>2</sup></p><p class="footnote"><sup>2</sup> Idem.</p>');
+    expect(refs(out)).toBe(2);
+    expect(out.match(/doc-backlink/g)).toHaveLength(2);
+});
+
+test('linkFootnotes: um nº elevado dentro de uma nota comprida não rouba a ligação à chamada do texto', () => {
+    const out = linkFootnotes(`<p class="footnote"><sup>1</sup> ${'texto '.repeat(60)}ver<sup>2</sup></p><p>A<sup>1</sup> B<sup>2</sup></p><p class="footnote"><sup>2</sup> Dois</p>`);
+    expect(out).toContain('ver<sup>2</sup>');
+    expect(out).toMatch(/B<sup id="[^"]+"><a epub:type="noteref"/);
+});
+
+test('linkFootnotes: "$" no texto da nota sai como foi escrito', () => {
+    expect(linkFootnotes("<p>A<sup>1</sup></p><p class=\"footnote\"><sup>1</sup> $$ e $& e $' fim</p>")).toContain("$$ e $& e $' fim</p></aside>");
+});

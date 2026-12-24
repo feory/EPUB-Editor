@@ -9,9 +9,14 @@
 
 import { isExponent } from './read-notes';
 
-// Aceita classe combinada (ex. "p-small footnote"), não só class="footnote" exato — hoisted
-// (em vez de literal dentro do replace()) porque corre por cada <sup>marker</sup> do corpo.
-const FOOTNOTE_CLASS_RE = /class="[^"]*\bfootnote\b[^"]*"/;
+// Aceita classe combinada (ex. "p-small footnote"), não só class="footnote" exato.
+const FOOTNOTE_P_RE = /^<p\b[^>]*\bclass="[^"]*\bfootnote\b[^"]*"/;
+
+/** `offset` está dentro do parágrafo de uma nota? Vê o parágrafo ABERTO nesse ponto: uma nota já fechada mesmo antes não conta. */
+function insideNote(html: string, offset: number): boolean {
+  const open = Math.max(html.lastIndexOf('<p ', offset), html.lastIndexOf('<p>', offset));
+  return open > html.lastIndexOf('</p>', offset) && FOOTNOTE_P_RE.test(html.slice(open, offset));
+}
 
 export function linkFootnotes(html: string, idPrefix: string = ''): string {
   let result = html;
@@ -46,8 +51,7 @@ export function linkFootnotes(html: string, idPrefix: string = ''): string {
 
     result = result.replace(refPattern, (match, offset) => {
       if (fnIndex >= fns.length) return match;
-      const context = result.substring(Math.max(0, offset - 200), offset);
-      if (FOOTNOTE_CLASS_RE.test(context) || isExponent(context.slice(-120), marker)) return match; // dentro de uma nota, ou um expoente (10<sup>12</sup>)
+      if (insideNote(result, offset) || isExponent(result.slice(Math.max(0, offset - 120), offset), marker)) return match; // dentro de uma nota, ou um expoente (10<sup>12</sup>)
       const fn = fns[fnIndex++];
       fn.refFound = true;
       return `<sup id="${fn.refId}"><a epub:type="noteref" role="doc-noteref" href="#${fn.fnId}">${marker}</a></sup>`;
@@ -64,7 +68,7 @@ export function linkFootnotes(html: string, idPrefix: string = ''): string {
       : `<sup>${fn.marker}</sup> `;
     const asideContent = `<p>${backlinkHtml}${contentWithoutMarker}</p>`;
     const replacement = `<aside id="${fn.fnId}" epub:type="footnote" role="doc-footnote" class="footnote">${asideContent}</aside>`;
-    result = result.replace(fn.fullMatch, replacement);
+    result = result.replace(fn.fullMatch, () => replacement); // função: um "$&" no texto da nota é texto, não um padrão
   });
 
   return result;
