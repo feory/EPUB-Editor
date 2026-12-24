@@ -28,6 +28,15 @@ const MIME_BY_EXT: Record<string, string> = {
     gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml',
 };
 
+// O tipo vem do conteúdo: há EPUBs com JPEG chamados ".png" (EPUBCheck: OPF-029/PKG-022). Assinatura desconhecida → a extensão.
+function imageType(data: ArrayBuffer, ext: string): string | undefined {
+    const head = String.fromCharCode(...new Uint8Array(data.slice(0, 4)));
+    if (head.startsWith('\xff\xd8\xff')) return 'image/jpeg';
+    if (head === '\x89PNG') return 'image/png';
+    if (head === 'GIF8') return 'image/gif';
+    return MIME_BY_EXT[ext.toLowerCase()];
+}
+
 const escapeHtml = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -194,7 +203,7 @@ async function reverseImages(
             const entry = zip.file(path);
             if (entry) {
                 const buf = await entry.async('arraybuffer');
-                images.set(id, new Blob([buf], { type: MIME_BY_EXT[ext.toLowerCase()] || 'image/png' }));
+                images.set(id, new Blob([buf], { type: imageType(buf, ext) || 'image/png' }));
             }
         }
         img.setAttribute('data-image-id', id);
@@ -212,6 +221,7 @@ const NEW_CLASSES = EDITOR_CLASSES;
 const LEGACY_CLASS_MAP: Record<string, string> = {
     'indent-nonspace': 'p-indent', 'nonindent-nonspace': 'p-non-indent', 'noindent': 'p-non-indent',
     'space-top': 'p-top', 'centered': 'p-center', 'title': 'p-center p-bold',
+    'boxtop': 'box', 'box': 'box', 'boxbottom': 'box', 'graybox': 'box box--destaque',
 };
 
 // Parseia o stylesheet do EPUB: classes com font-size < 1em (ex. p.p1{font-size:0.8em}) → "pequeno".
@@ -229,10 +239,36 @@ function parseSmallClasses(css: string): Set<string> {
 // Destino automático de uma classe legacy: nova→a própria, mapeada→destino, pequena→p-small,
 // resto→'__drop__'. Base do `suggested` do scan e do fallback do `adaptLegacyClasses`.
 function autoTarget(token: string, small: Set<string>): string {
-    if (NEW_CLASSES.has(token)) return token;
+    if (NEW_CLASSES.has(token) && !LEGACY_CLASS_MAP[token]) return token;
     if (LEGACY_CLASS_MAP[token]) return LEGACY_CLASS_MAP[token];
     if (small.has(token)) return 'p-small';
     return '__drop__';
+}
+
+// Caixas antigas: a moldura vem em cada <p> (boxtop, box…, boxbottom) → um só <div class="box"> à volta dos <p> seguidos.
+// Corre ANTES do adaptLegacyClasses (precisa das classes de origem); fora do <p> (títulos) a classe só sai.
+function groupLegacyBoxes(body: HTMLElement, small: Set<string>, mapping?: Record<string, string>) {
+    let box: HTMLElement | null = null;
+    for (const el of Array.from(body.querySelectorAll('p[class], h1[class], h2[class], h3[class]'))) {
+        const targets = new Map(Array.from(el.classList)
+            .map((t): [string, string] => [t, mapping?.[t] ?? autoTarget(t, small)])
+            .filter(([, target]) => /^box( |$)/.test(target)));
+        if (!targets.size) continue;
+        el.classList.remove(...targets.keys());
+        if (el.tagName !== 'P') continue;
+        if (!(el.textContent || '').trim() && !el.querySelector('img')) {
+            el.remove();
+        } else {
+            if (!box || el.previousElementSibling !== box) {
+                box = body.ownerDocument.createElement('div');
+                box.className = 'box';
+                el.before(box);
+            }
+            for (const target of targets.values()) box.classList.add(...target.split(' '));
+            box.appendChild(el);
+        }
+        if (targets.has('boxbottom')) box = null;
+    }
 }
 
 // Reescreve as classes de todos os elementos. `mapping` (classe legacy → alvo escolhido pelo
@@ -242,6 +278,7 @@ function adaptLegacyClasses(body: HTMLElement, small: Set<string>, mapping?: Rec
     for (const el of Array.from(body.querySelectorAll('[class]'))) {
         const tokens = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
         if (tokens.includes('footnote')) { el.className = 'footnote'; continue; }
+        if (el.matches('div.box')) continue; // criada pelo groupLegacyBoxes
         const out = new Set<string>();
         for (const t of tokens) {
             const target = mapping && t in mapping ? mapping[t] : autoTarget(t, small);
@@ -264,6 +301,7 @@ function applyHeadingMapping(body: HTMLElement, mapping?: Record<string, string>
         if (target === '__drop__') { h.remove(); continue; }
         const el = body.ownerDocument.createElement(/^h[1-3]$/.test(target) ? target : 'p');
         if (!/^h[1-3]$/.test(target)) el.className = target;
+        else for (const { name, value } of Array.from(h.attributes)) el.setAttribute(name, value); // só muda o nível: o alinhamento fica
         el.innerHTML = h.innerHTML;
         h.replaceWith(el);
     }
@@ -271,10 +309,15 @@ function applyHeadingMapping(body: HTMLElement, mapping?: Record<string, string>
 
 // Remove <p> vazios (separadores) e funde corridas de <h1> consecutivos (número + título)
 // num só <h1 class="chapter-break">nº<br>título</h1> (padrão de capítulo da nova plataforma).
+// Nos <h2>/<h3> só se junta o par número + título ("1.", "Capítulo II", "Parte I"): dois seguidos podem ser dois títulos.
+const CHAPTER_NUMBER = /^(?:(?:cap[íi]tulo|parte|t[íi]tulo)\s+)?(?:\d+|[IVXLC]+)\s*[.\-–—ºª]*$/i;
 function mergeChapterHeadings(body: HTMLElement) {
     for (const p of Array.from(body.querySelectorAll('p'))) {
         if (!(p.textContent || '').trim() && !p.querySelector('img')) p.remove();
     }
+    // O "-" sozinho que a plataforma antiga punha a separar o texto das notas.
+    for (const p of Array.from(body.querySelectorAll('p')))
+        if ((p.textContent || '').trim() === '-' && p.nextElementSibling?.matches('p.footnote')) p.remove();
     const h1s = Array.from(body.querySelectorAll('h1'));
     let i = 0;
     while (i < h1s.length) {
@@ -291,6 +334,38 @@ function mergeChapterHeadings(body: HTMLElement) {
         }
         i += run.length;
     }
+    const isNumber = (h: Element) => CHAPTER_NUMBER.test((h.textContent || '').trim());
+    for (const h of Array.from(body.querySelectorAll('h2, h3'))) {
+        const next = h.nextElementSibling;
+        if (next?.tagName !== h.tagName || !isNumber(h) || isNumber(next) || !(next.textContent || '').trim()) continue;
+        h.innerHTML = `${h.innerHTML.trim()}<br>${next.innerHTML.trim()}`;
+        next.remove();
+    }
+}
+
+// Lido como HTML, <a id="x"/> (XHTML) fica aberto e estende-se pelos parágrafos seguintes: a nota a seguir ficava com a âncora do capítulo.
+const closeEmptyTags = (xhtml: string) =>
+    xhtml.replace(/<(a|p|h[1-6]|span|div|em|strong|i|b|sup|sub|td|title)\b((?:[^<>"']|"[^"]*"|'[^']*')*)\/>/gi, '<$1$2></$1>');
+
+// Links do Índice nos EPUBs antigos: apontam para "ficheiro.html" ou "ficheiro.html#id", e o mesmo id repete-se entre ficheiros.
+// Passam a "#lnk-<nº do ficheiro>-<id>" (id vazio = início do ficheiro), únicos no livro, para o adaptInternalLinks. As notas não se tocam.
+const LEGACY_LINK = 'lnk-';
+function qualifyLegacyLinks(body: HTMLElement, path: string, docDir: string, docIndex: Map<string, number>) {
+    const isNote = (id: string) => /^(foot)?note/i.test(id);
+    const own = docIndex.get(path);
+    for (const el of Array.from(body.querySelectorAll('[id]'))) if (!isNote(el.id)) el.id = `${LEGACY_LINK}${own}-${el.id}`;
+    for (const a of Array.from(body.querySelectorAll('a[href]'))) {
+        const href = a.getAttribute('href')!;
+        const [file, id = ''] = href.split('#');
+        const target = file ? docIndex.get(resolvePath(docDir, file)) : own;
+        if (/^\w+:/.test(href) || isNote(id) || target === undefined) continue;
+        a.setAttribute('href', `#${LEGACY_LINK}${target}-${id}`);
+    }
+    const first = Array.from(body.querySelectorAll('h1, h2, h3, p')).find(el => (el.textContent || '').trim() || el.querySelector('img'));
+    if (!first) return;
+    const start = body.ownerDocument.createElement('span');
+    start.id = `${LEGACY_LINK}${own}-`;
+    first.prepend(start);
 }
 
 // Notas antigas (marcador * + ids note/footnote por par) → convenção nova (sequencial):
@@ -301,10 +376,10 @@ function adaptLegacyFootnotes(html: string): string {
     let n = 0;
     for (const def of Array.from(doc.querySelectorAll('p.footnote'))) {
         n++;
-        const anchor = def.querySelector('a[id]');
+        const anchor = def.querySelector(`a[id]:not([id^="${LEGACY_LINK}"])`); // um destino do Índice (legenda com classe footnote) não é a nota
         const fnId = anchor?.getAttribute('id'); // footnoteX
         if (fnId) {
-            const ref = doc.querySelector(`a[href="#${fnId}"]`);
+            const ref = doc.querySelector(`a[href$="#${fnId}"]`);
             if (ref) ref.outerHTML = `<sup><a href="#footnote-${n}" class="footnote-ref">${n}</a></sup>`;
         }
         if (anchor) anchor.remove();
@@ -403,10 +478,10 @@ export async function scanEpubClasses(file: File): Promise<{ legacy: boolean; cl
 // todo o <a>, por isso a entrada vira span.idx-link (data-target) e o destino ganha p.chapter-anchor com o id;
 // só no export voltam a ser <a> (ver export/epub/index-links.ts). Depois de um título (o marcador de
 // capítulo é inserido ANTES dele, a âncora ficaria no capítulo anterior); nos restantes, antes do bloco.
-export function adaptInternalLinks(html: string): string {
+export function adaptInternalLinks(html: string, links = 'a[href]'): string {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const ids = new Map<string, string>(); // id original → data-target
-    for (const a of Array.from(doc.querySelectorAll('a[href]'))) {
+    for (const a of Array.from(doc.querySelectorAll(links))) {
         const id = a.getAttribute('href')!.split('#')[1];
         if (!id || /^\w+:/.test(a.getAttribute('href')!)) continue;
         const target = doc.getElementById(id);
@@ -454,7 +529,7 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
         const cm = coverPath.match(/([^/]+)\.([A-Za-z0-9]+)$/);
         if (cm) skipIds.add(cm[1]);
         const data = await zip.file(coverPath)?.async('arraybuffer');
-        if (data && cm) cover = new Blob([data], { type: MIME_BY_EXT[cm[2].toLowerCase()] || 'image/jpeg' });
+        if (data && cm) cover = new Blob([data], { type: imageType(data, cm[2]) || 'image/jpeg' });
     }
 
     // EPUB de plataforma ANTIGA? (não usa OEBPS/*.xhtml). Se sim, adaptar classes/estrutura/notas.
@@ -465,18 +540,21 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
     const images = new Map<string, Blob>();
     const imageIds = new Map<string, string>(); // caminho no zip → id na galeria
     const bodies: string[] = [];
+    const docIndex = new Map(spineHrefs.map((href, i): [string, number] => [resolvePath(opfDir, href), i]));
     for (const href of spineHrefs) {
         const xhtml = await zip.file(resolvePath(opfDir, href))?.async('text');
         if (!xhtml) continue;
         const docDir = href.includes('/') ? opfDir + href.slice(0, href.lastIndexOf('/') + 1) : opfDir;
-        const doc = new DOMParser().parseFromString(xhtml, 'text/html');
+        const doc = new DOMParser().parseFromString(isLegacy ? closeEmptyTags(xhtml) : xhtml, 'text/html');
         const body = doc.body;
 
         unwrapSections(body);
         if (isLegacy) {
+            groupLegacyBoxes(body, small, mapping);
             adaptLegacyClasses(body, small, mapping);
+            mergeChapterHeadings(body); // antes do mapeamento: dois <h2> promovidos a <h1> são dois títulos, não se fundem
             applyHeadingMapping(body, mapping);
-            mergeChapterHeadings(body);
+            qualifyLegacyLinks(body, resolvePath(opfDir, href), docDir, docIndex);
         } else {
             reverseFootnotes(body);
         }
@@ -499,7 +577,8 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
     }
 
     let html = bodies.join('\n');
-    if (isLegacy) html = adaptLegacyFootnotes(html); // renumera notas (* + ids → sequencial)
+    if (isLegacy) html = adaptInternalLinks(adaptLegacyFootnotes(html), `a[href^="#${LEGACY_LINK}"]`) // renumera notas (* + ids → sequencial)
+        .replace(new RegExp(`<span id="${LEGACY_LINK}\\d+-"></span>| id="${LEGACY_LINK}[^"]*"`, 'g'), ''); // os ids provisórios já não servem
     else html = adaptInternalLinks(html);
 
     const fallbackIsbn = file.name.replace(/\.epub$/i, '');

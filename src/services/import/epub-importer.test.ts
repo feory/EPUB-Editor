@@ -89,7 +89,7 @@ test('export: só declara conformidade com alt escrito em todas as imagens (ou d
     }
 });
 
-async function epubWithImages(files: Record<string, string>, body: string) {
+async function epubWithImages(files: Record<string, string | Uint8Array>, body: string) {
     const zip = new JSZip();
     zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>');
     zip.file('content.opf', '<package xmlns="http://www.idpf.org/2007/opf"><metadata/><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>');
@@ -116,4 +116,9 @@ test('extractEpub: uma imagem acima de 2 MB já não desaparece do livro', async
     const { images, html } = await extractEpub(await epubWithImages({ 'grande.png': 'x'.repeat(2_000_001) }, '<p><img src="grande.png"/></p>'));
     expect(images.get('grande')!.size).toBe(2_000_001);
     expect(html).toContain('data-image-id="grande"');
+});
+
+test('extractEpub: um JPEG chamado ".png" entra como JPEG (a extensão errada chumbava no EPUBCheck)', async () => {
+    const { images } = await extractEpub(await epubWithImages({ 'figura1.png': JPEG, 'b.png': 'B' }, '<p><img src="figura1.png"/><img src="b.png"/></p>'));
+    expect([...images.values()].map(b => b.type)).toEqual(['image/jpeg', 'image/png']);
 });
