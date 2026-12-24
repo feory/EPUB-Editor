@@ -40,3 +40,9 @@ test('cleanHtmlForXhtml descodifica entidades HTML fora do mapa (não as escapa 
     const out = cleanHtmlForXhtml('<p>Ni&ntilde;o, Herm&egrave;s, 40&deg;, &Scaron;imle&scaron;a, c&oelig;ur, AT&amp;T, &lt;b&gt;, &foo;</p>');
     expect(out).toBe('<p>Niño, Hermès, 40°, Šimleša, cœur, AT&amp;T, &lt;b&gt;, &amp;foo;</p>');
 });
+
+test('linkUrls: uma entidade no fim do endereço sai inteira do link (não fica "&amp" sem ";")', () => {
+    expect(linkUrls('<p>(http://x.pt/?newsId=453&amp; fileName=a.pdf)</p>')).toBe('<p>(<a href="http://x.pt/?newsId=453">http://x.pt/?newsId=453</a>&amp; fileName=a.pdf)</p>');
+    expect(linkUrls('<p>&lt;http://x.pt/a.pdf&gt;. Fim</p>')).toBe('<p>&lt;<a href="http://x.pt/a.pdf">http://x.pt/a.pdf</a>&gt;. Fim</p>');
+    expect(linkUrls('<p>http://x.pt/?a=1&amp;b=2;</p>')).toBe('<p><a href="http://x.pt/?a=1&amp;b=2">http://x.pt/?a=1&amp;b=2</a>;</p>');
+});

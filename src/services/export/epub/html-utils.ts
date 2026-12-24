@@ -118,11 +118,13 @@ export const linkUrls = (html: string): string => {
             return part;
         }
         if (inLink > 0) return part;
-        return part.replace(/(?:https?:\/\/|(?<![\w@./-])www\.(?=[\w-]+\.[\w-]))(?:(?!&nbsp;)[^\s<>"])+/g, (raw) => {
+        return part.replace(/(?:https?:\/\/|(?<![\w@./-])www\.(?=[\w-]+\.[\w-]))(?:(?!&(?:nbsp|lt|gt|quot);)[^\s<>"])+/g, (raw) => {
             let url = raw;
             for (;;) {
                 const last = url.slice(-1);
-                if (/[.,;:!?»]/.test(last) || (last === ')' && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
+                const entity = url.match(/&#?\w+;$/)?.[0]; // "…?id=453&amp;" — tirar só o ";" partia a entidade (EPUB ilegível)
+                if (entity) url = url.slice(0, -entity.length);
+                else if (/[.,;:!?»]/.test(last) || (last === ')' && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
                 else break;
             }
             return `<a href="${/^www\./i.test(url) ? `https://${url}` : url}">${url}</a>${raw.slice(url.length)}`;
