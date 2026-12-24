@@ -111,3 +111,9 @@ test('extractEpub: o id é o nome com que o servidor grava a imagem ("foto (1).j
     const { images } = await extractEpub(await epubWithImages({ 'foto (1).jpg': 'A' }, '<p><img src="foto%20(1).jpg"/></p>'));
     expect([...images.keys()]).toEqual(['foto_1_']);
 });
+
+test('extractEpub: uma imagem acima de 2 MB já não desaparece do livro', async () => {
+    const { images, html } = await extractEpub(await epubWithImages({ 'grande.png': 'x'.repeat(2_000_001) }, '<p><img src="grande.png"/></p>'));
+    expect(images.get('grande')!.size).toBe(2_000_001);
+    expect(html).toContain('data-image-id="grande"');
+});

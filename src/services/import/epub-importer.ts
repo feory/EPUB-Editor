@@ -166,11 +166,9 @@ function reverseUnderline(body: HTMLElement) {
     });
 }
 
-const MAX_IMAGE_BYTES = 2_000_000; // = limite do servidor (server/routes/images.js); maior → saltar
-
 // <img src="Images/{id}.ext"> → <img data-image-id="{id}" src="placeholder">; recolhe o blob.
-// `skipIds` = imagens a NÃO colocar na galeria (capa — é separada). Imagens > 2MB são saltadas
-// (o upload em lote do useEbookImport daria 413). Devolve true se retirou a capa.
+// `skipIds` = imagens a NÃO colocar na galeria (capa — é separada). As maiores que o limite do
+// servidor são reduzidas no envio (extracted-images.ts). Devolve true se retirou a capa.
 async function reverseImages(
     body: HTMLElement, zip: JSZip, docDir: string, images: Map<string, Blob>, skipIds: Set<string>, ids: Map<string, string>,
 ): Promise<boolean> {
@@ -196,7 +194,6 @@ async function reverseImages(
             const entry = zip.file(path);
             if (entry) {
                 const buf = await entry.async('arraybuffer');
-                if (buf.byteLength > MAX_IMAGE_BYTES) { img.remove(); continue; } // > limite → saltar
                 images.set(id, new Blob([buf], { type: MIME_BY_EXT[ext.toLowerCase()] || 'image/png' }));
             }
         }

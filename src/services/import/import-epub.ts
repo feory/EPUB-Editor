@@ -1,5 +1,6 @@
 import type { ebooksApi } from '../../api/ebooks-api';
 import { extractFile, finalizeImport } from './import-file';
+import { jpegUnder } from '../../utils/jpeg-under';
 import { compressHtmlAsync } from '../../utils/compression';
 import { createCustomStyle, customStyleClasses, readCustomStyle } from '../../utils/book-css';
 import { DEFAULT_CSS } from '../../context/StyleContext';
@@ -10,18 +11,7 @@ export type ImportEpubApi = Pick<typeof ebooksApi, 'create' | 'uploadCover' | 'u
 // (PNG, ou JPEG grande — ex. capas de 5 MB do InDesign) é reduzido para JPEG no browser.
 const MAX_COVER_BYTES = 2_900_000;
 async function coverForUpload(blob: Blob): Promise<Blob> {
-    if (blob.type === 'image/jpeg' && blob.size <= MAX_COVER_BYTES) return blob;
-    const bitmap = await createImageBitmap(blob);
-    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.9, 0.8, 0.7]) {
-        const jpeg = await new Promise<Blob | null>(res => canvas.toBlob(res, 'image/jpeg', quality));
-        if (jpeg && jpeg.size <= MAX_COVER_BYTES) return jpeg;
-    }
-    throw new Error('capa demasiado grande');
+    return blob.type === 'image/jpeg' && blob.size <= MAX_COVER_BYTES ? blob : jpegUnder(blob, MAX_COVER_BYTES, 1800);
 }
 
 // Importa um EPUB como ebook novo: cria o registo, capa, imagens, conteúdo e metadados. Devolve o ISBN.
