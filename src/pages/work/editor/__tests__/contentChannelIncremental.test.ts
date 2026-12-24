@@ -1,6 +1,6 @@
 /**
  * Report incremental do canal de conteúdo: só os blocos de topo que mudaram são re-serializados;
- * estrutura alterada ou dúvida sobre o alinhamento caem no getContent() completo. Corpo real
+ * corpo todo novo ou dúvida caem no getContent() completo. Corpo real
  * (happy-dom) e editor falso cujo getContent() separa os blocos com '\n', como o TinyMCE.
  */
 import { test, expect, beforeEach } from 'bun:test';
@@ -65,34 +65,81 @@ test('dois reports seguidos acumulam: o 2.º só toca no bloco novo', async () =
     expect(f.calls.serialize).toBe(2);
 });
 
-test('estrutura alterada (bloco acrescentado/removido) usa o getContent completo e volta ao incremental depois', async () => {
+test('bloco acrescentado, movido ou removido: só o que entrou é serializado', async () => {
     const f = setup();
     const { reports } = attach(f);
     const base = f.calls.getContent;
     const p = win.document.createElement('p'); p.textContent = 'd';
     f.body.appendChild(p as unknown as Node);
     f.fire('input'); await wait(30);
-    expect(f.calls.getContent).toBe(base + 1);
     expect(reports[0]).toBe('<p>a</p>\n<p>b</p>\n<p>c</p>\n<p>d</p>');
-    f.body.children[0].textContent = 'A'; f.fire('input'); await wait(30);
-    expect(f.calls.getContent).toBe(base + 1); // incremental outra vez
-    expect(reports[1]).toBe(f.full());
-    f.body.removeChild(f.body.children[3] as unknown as Node);
+    f.body.insertBefore(f.body.children[3], f.body.children[0]);
     f.fire('input'); await wait(30);
-    expect(f.calls.getContent).toBe(base + 2);
+    expect(reports[1]).toBe('<p>d</p>\n<p>a</p>\n<p>b</p>\n<p>c</p>');
+    f.body.removeChild(f.body.children[1]);
+    f.fire('input'); await wait(30);
     expect(reports[2]).toBe(f.full());
+    expect(f.calls.getContent).toBe(base);
+    expect(f.calls.serialize).toBe(2);
 });
 
-test('bloco com quebra de linha no texto: o alinhamento falha e usa sempre o completo (resultado certo)', async () => {
+test('bloco alterado enquanto esteve fora do corpo: conta o texto novo', async () => {
     const f = setup();
-    f.body.innerHTML = '<pre>l1\nl2</pre><p>b</p>';
+    const { reports } = attach(f);
+    const el = f.body.children[1];
+    f.body.removeChild(el); await wait(5);
+    el.textContent = 'fora'; await wait(5);
+    f.body.appendChild(el);
+    f.fire('input'); await wait(30);
+    expect(reports[0]).toBe('<p>a</p>\n<p>c</p>\n<p>fora</p>');
+});
+
+test('corpo todo novo (undo) usa o completo uma vez e volta ao incremental', async () => {
+    const f = setup();
+    const { reports } = attach(f);
+    const base = f.calls.getContent;
+    f.body.innerHTML = '<p>x</p><p>y</p><p>z</p>';
+    f.fire('SetContent'); f.fire('Undo');
+    expect(f.calls.getContent).toBe(base + 1);
+    f.body.children[0].textContent = 'X'; f.fire('input'); await wait(30);
+    expect(f.calls.getContent).toBe(base + 1);
+    expect(reports).toEqual(['<p>x</p>\n<p>y</p>\n<p>z</p>', '<p>X</p>\n<p>y</p>\n<p>z</p>']);
+});
+
+test('caixa, lista ou tabela em várias linhas não desliga o incremental', async () => {
+    const f = setup();
+    f.body.innerHTML = '<p>a</p><div class="box">\n<p>1</p>\n<p>2</p>\n</div><p>b</p><ul>\n<li>x</li>\n</ul>';
     const reports: string[] = [];
     const ch = attachContentChannel(f.editor, { onReport: (h) => reports.push(h), deferMs: 10 });
-    ch.load('<pre>l1\nl2</pre>\n<p>b</p>', { undo: 'reset' });
-    const base = f.calls.getContent;
-    f.body.children[1].textContent = 'bb'; f.fire('input'); await wait(30);
-    expect(f.calls.getContent).toBe(base + 1);
+    ch.load(f.full(), { undo: 'reset' });
+    const base = { ...f.calls };
+    f.body.children[2].textContent = 'bb'; f.fire('input'); await wait(30);
     expect(reports[0]).toBe(f.full());
+    f.body.querySelector('.box p')!.textContent = 'dentro'; f.fire('input'); await wait(30);
+    expect(reports[1]).toBe(f.full());
+    expect(f.calls).toEqual({ getContent: base.getContent, serialize: base.serialize + 2 });
+});
+
+test('elemento do TinyMCE no corpo, bloco que sai vazio ou bloco único: usa o completo', async () => {
+    const f = setup((el) => (el.className === 'vazio' ? '' : el.outerHTML));
+    const { reports } = attach(f);
+    const add = (attr: string, value: string) => {
+        const el = win.document.createElement('div') as unknown as HTMLElement;
+        el.setAttribute(attr, value); f.body.appendChild(el);
+        return el;
+    };
+    for (const el of [add('data-mce-bogus', 'all'), null]) {
+        const extra = el ?? add('class', 'vazio');
+        const base = f.calls.getContent;
+        f.body.children[0].textContent += '!'; f.fire('input'); await wait(30);
+        expect(f.calls.getContent).toBe(base + 1);
+        extra.remove();
+    }
+    f.body.innerHTML = '<p></p>';
+    const base = f.calls.getContent;
+    f.fire('input'); await wait(30);
+    expect(f.calls.getContent).toBe(base + 1);
+    expect(reports.at(-1)).toBe('<p></p>');
 });
 
 test('verify: se o incremental divergir do completo, regista e usa o completo', async () => {

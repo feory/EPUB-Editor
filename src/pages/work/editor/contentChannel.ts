@@ -12,12 +12,12 @@ import type { TinyMCEEditor } from './types';
  * volta a ser carregado — quem chama pode chamar load a cada mudança sem medo de ciclos.
  *
  * Saída — o livro serializado só quando a escrita pára (DEFER_MS) nos eventos frequentes;
- * imediato nos raros. `editor.getContent()` custa ~70–100ms no Documento Completo (1,6 MB), por
- * isso, entre dois reports, um MutationObserver regista que blocos de topo mudaram e só esses são
- * re-serializados (`serializer.serialize`); o resto reaproveita o texto do report anterior. O
- * TinyMCE separa os blocos de topo com '\n', por isso `blocks.join('\n')` === `getContent()`
- * (verificado num livro de 2548 blocos). Qualquer alteração de estrutura (blocos acrescentados,
- * removidos, movidos, undo, setContent) ou dúvida sobre o alinhamento cai no `getContent()`. `flush()`
+ * imediato nos raros. `editor.getContent()` custa ~240ms no Documento Completo (1,3 MB), por isso o
+ * canal guarda o HTML de cada bloco de topo e um MutationObserver esquece o dos que mudaram: num
+ * report só esses (e os novos) são re-serializados (`serializer.serialize`). O TinyMCE separa os blocos
+ * de topo com '\n', por isso juntá-los assim === `getContent()` (verificado num livro de 2807 blocos).
+ * Guarda-se por ELEMENTO e não por linha: uma caixa, lista ou tabela sai em várias linhas. Corpo todo
+ * novo (undo, setContent), elementos do próprio TinyMCE no corpo ou dúvida caem no `getContent()`. `flush()`
  * reporta já o que estiver pendente: quem LÊ o conteúdo para gravar/trocar de capítulo chama-o
  * antes. `shouldReport` (realce do diff ativo) suspende os reports — o que muda nesse tempo só
  * é reportado na edição seguinte (como o isDiffHighlightingRef de sempre).
@@ -54,55 +54,72 @@ export function attachContentChannel(editor: TinyMCEEditor, { onReport, shouldRe
     // --- Serialização incremental (ver cabeçalho) ---
     const rootEl: HTMLElement | null = editor.getBody();
     const canTrack = typeof MutationObserver !== 'undefined' && rootEl?.nodeType === 1;
-    let blocks: string[] | null = null;      // HTML de cada bloco de topo no último report completo
-    let dirty = new Set<Element>();          // blocos de topo mexidos desde então
-    let structural = true;                   // a estrutura de topo mudou → só o getContent serve
-    const topBlockOf = (node: Node | null): Element | null => {
-        while (node && node.parentNode !== rootEl) node = node.parentNode;
-        return node?.nodeType === 1 ? (node as Element) : null;
-    };
+    let cache = new WeakMap<Element, string>(); // HTML de cada bloco de topo; mexido desde então = sem entrada
     const note = (records: MutationRecord[]) => {
         for (const r of records) {
-            if (r.target === rootEl) { if (r.type === 'childList') structural = true; continue; }
-            const top = topBlockOf(r.target);
-            if (top) dirty.add(top); else structural = true; // mexeu num bloco que já saiu do corpo
+            // Bloco que entrou (ou voltou a entrar): fora do corpo ninguém viu o que lhe fizeram.
+            if (r.target === rootEl) { r.addedNodes.forEach((n) => cache.delete(n as Element)); continue; }
+            let top: Node | null = r.target;
+            while (top && top.parentNode !== rootEl) top = top.parentNode;
+            if (top) cache.delete(top as Element);
         }
     };
     const observer = canTrack
         ? new MutationObserver(note)
         : null;
     observer?.observe(rootEl as HTMLElement, { childList: true, subtree: true, characterData: true, attributes: true });
-    const aligned = () => !!rootEl && rootEl.childNodes.length === rootEl.children.length;
-    // Serializa o livro todo e guarda os blocos (só se o split por '\n' bate com os filhos do corpo).
+    const serializeBlock = (el: Element): string => editor.serializer.serialize(el, { format: 'html', getInner: false });
+    // Os blocos do corpo, ou null quando juntá-los não dá o getContent(): texto solto, elementos do TinyMCE
+    // (bogus: pegas de tabela, cursor falso) e o bloco único (vazio, o getContent() devolve '').
+    const contentBlocks = (): Element[] | null => {
+        if (!rootEl || rootEl.childNodes.length !== rootEl.children.length || rootEl.children.length < 2) return null;
+        const kids = Array.from(rootEl.children);
+        return kids.some((el) => el.hasAttribute('data-mce-bogus')) ? null : kids;
+    };
+    // Reparte o HTML completo pelos blocos. Parágrafo/título = uma linha; os outros serializam-se para saber
+    // quantas linhas ocupam. Se algo não bater, não se guarda nada (o próximo report volta ao completo).
+    const fillCache = (html: string) => {
+        cache = new WeakMap();
+        const kids = contentBlocks();
+        if (!kids) return;
+        const lines = html.split('\n');
+        const next = new WeakMap<Element, string>();
+        let at = 0;
+        for (const el of kids) {
+            const tag = el.nodeName.toLowerCase();
+            const line = lines[at] ?? '';
+            if (/^(p|h[1-6])$/.test(tag) && line.startsWith(`<${tag}`) && line.endsWith(`</${tag}>`)) {
+                next.set(el, line);
+                at++;
+                continue;
+            }
+            const block = serializeBlock(el);
+            const count = block.split('\n').length;
+            if (lines.slice(at, at + count).join('\n') !== block) return;
+            next.set(el, block);
+            at += count;
+        }
+        if (at === lines.length) cache = next;
+    };
     const serializeAll = (): string => {
         const html: string = editor.getContent();
-        if (observer && rootEl) {
-            observer.takeRecords();
-            const parts = html.split('\n');
-            blocks = aligned() && parts.length === rootEl.children.length ? parts : null;
-            structural = blocks === null;
-            dirty = new Set();
-        }
+        if (observer) { observer.takeRecords(); fillCache(html); }
         return html;
     };
     const serialize = (): string => {
-        if (!observer || !rootEl) return editor.getContent();
+        if (!observer) return editor.getContent();
         note(observer.takeRecords());
-        if (structural || !blocks || !aligned() || blocks.length !== rootEl.children.length) return serializeAll();
-        const kids = Array.from(rootEl.children);
-        const next = blocks.slice();
-        for (const el of dirty) {
-            const i = kids.indexOf(el);
-            if (i < 0) return serializeAll();
-            next[i] = editor.serializer.serialize(el, { format: 'html', getInner: false });
-        }
-        const html = next.join('\n');
+        const kids = contentBlocks();
+        // Bloco a bloco custa o dobro do completo: só compensa com a maioria já guardada.
+        if (!kids || kids.filter((el) => !cache.has(el)).length > kids.length / 2) return serializeAll();
+        for (const el of kids) if (!cache.has(el)) cache.set(el, serializeBlock(el));
+        const parts = kids.map((el) => cache.get(el)!);
+        if (parts.includes('')) return serializeAll(); // o completo não deixa linha para um bloco que sai vazio
+        const html = parts.join('\n');
         if (verify) {
             const full: string = editor.getContent();
             if (full !== html) { console.error('[contentChannel] report incremental diverge do completo'); return serializeAll(); }
         }
-        blocks = next;
-        dirty = new Set();
         return html;
     };
 
