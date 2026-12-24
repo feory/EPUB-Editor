@@ -32,9 +32,12 @@ async function signAccessToken(user) {
     .sign(SECRET);
 }
 
-function makeRefreshCookie(token, maxAge) {
+// Path=/api/auth: o logout também tem de receber o cookie, senão a sessão ficava válida no servidor depois de sair.
+// O cookie antigo (Path=/api/auth/refresh) expira-se sempre: o browser enviava os dois, com esse, já gasto, à frente.
+function sessionHeaders(token, maxAge) {
   const secure = COOKIE_SECURE ? '; Secure' : '';
-  return `refresh_token=${encodeURIComponent(token)}; HttpOnly${secure}; SameSite=Strict; Path=/api/auth/refresh; Max-Age=${maxAge}`;
+  const cookie = (value, path, age) => ['Set-Cookie', `refresh_token=${encodeURIComponent(value)}; HttpOnly${secure}; SameSite=Strict; Path=${path}; Max-Age=${age}`];
+  return [...Object.entries(corsHeaders), cookie(token, '/api/auth', maxAge), cookie('', '/api/auth/refresh', 0)];
 }
 
 function issueRefreshToken(userId) {
@@ -58,11 +61,7 @@ async function authSuccessResponse(user) {
     JSON.stringify({ accessToken, user: publicUser(user) }),
     {
       status: 200,
-      headers: {
-        ...corsHeaders,
-        'Content-Type': 'application/json',
-        'Set-Cookie': makeRefreshCookie(rawRefresh, REFRESH_TOKEN_TTL_SECONDS),
-      },
+      headers: [...sessionHeaders(rawRefresh, REFRESH_TOKEN_TTL_SECONDS), ['Content-Type', 'application/json']],
     }
   );
 }
@@ -158,10 +157,7 @@ export async function logout(req) {
   }
   return new Response(null, {
     status: 204,
-    headers: {
-      ...corsHeaders,
-      'Set-Cookie': makeRefreshCookie('', 0),
-    },
+    headers: sessionHeaders('', 0),
   });
 }
 
