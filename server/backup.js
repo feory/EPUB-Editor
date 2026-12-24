@@ -33,25 +33,41 @@ async function backupDatabase() {
   }
 }
 
+async function syncData() {
+  const proc = Bun.spawn(
+    ['rclone', 'sync', DATA_DIR, b2RcloneRemote('data'), '--fast-list', '-v', '--stats-one-line'],
+    { stdout: 'ignore', stderr: 'pipe' }, // stdout nunca é lido — 'pipe' sem dreno enche o buffer do SO e trava o processo se o rclone alguma vez escrever lá
+  );
+  const [exitCode, stderr] = await Promise.all([proc.exited, Bun.readableStreamToText(proc.stderr)]);
+  if (exitCode !== 0) throw new Error(`rclone sync falhou (${exitCode}): ${stderr}`);
+  // --stats-one-line escreve 1 linha de resumo (Transferred/Checks/Deleted/...) em cada tick +
+  // no fim — a última linha não-vazia do stderr é sempre essa.
+  return stderr.trim().split('\n').filter(Boolean).pop() ?? 'sem resumo';
+}
+
+let running = false; // um processo só: o botão manual e o cron nunca correm dois mirrors ao mesmo tempo
+
 export async function performBackup(source = 'manual') {
   if (!b2Configured()) throw new Error('B2 não configurado (B2_KEY_ID/B2_APPLICATION_KEY/B2_BUCKET_NAME em falta no .env).');
-  const runId = stmt.startBackupRun.run(source).lastInsertRowid;
+  if (running) throw new Error('Já há um backup em curso.');
+  running = true;
   try {
-    const proc = Bun.spawn(
-      ['rclone', 'sync', DATA_DIR, b2RcloneRemote('data'), '--fast-list', '-v', '--stats-one-line'],
-      { stdout: 'ignore', stderr: 'pipe' }, // stdout nunca é lido — 'pipe' sem dreno enche o buffer do SO e trava o processo se o rclone alguma vez escrever lá
-    );
-    const [exitCode, stderr] = await Promise.all([proc.exited, Bun.readableStreamToText(proc.stderr)]);
-    if (exitCode !== 0) throw new Error(`rclone sync falhou (${exitCode}): ${stderr}`);
-    await backupDatabase();
-    // --stats-one-line escreve 1 linha de resumo (Transferred/Checks/Deleted/...) em cada tick +
-    // no fim — a última linha não-vazia do stderr é sempre essa.
-    const summary = stderr.trim().split('\n').filter(Boolean).pop() ?? 'sem resumo';
+    const runId = stmt.startBackupRun.run(source).lastInsertRowid;
+    // A BD primeiro (pequena e a mais difícil de refazer) e cada cópia por si: um ficheiro de data/ que mude a meio do sync
+    // não pode deixar a BD sem backup, nem o contrário.
+    const errors = [];
+    const attempt = (copy) => copy().catch((err) => { errors.push(err.message); });
+    await attempt(backupDatabase);
+    const summary = await attempt(syncData);
+    if (errors.length) {
+      const message = errors.join('\n');
+      stmt.finishBackupRun.run('error', message, runId);
+      throw new Error(message);
+    }
     stmt.finishBackupRun.run('success', summary, runId);
     return { summary };
-  } catch (err) {
-    stmt.finishBackupRun.run('error', err.message, runId);
-    throw err;
+  } finally {
+    running = false;
   }
 }
 
