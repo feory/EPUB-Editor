@@ -225,7 +225,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     const versionDiff = useVersionDiff(isbn);
 
     // --- Grammar ---
-    const grammar = useEbookGrammar({ isbn });
+    const grammar = useEbookGrammar({ isbn, showNotification });
 
     // Grava conteúdo NOVO do livro inteiro no reducer + mantém o capítulo ativo (LOAD_CONTENT
     // põe activeChapterIndex a -1; restaurar a entrada onde estava) + autosave. Partilhado pelas

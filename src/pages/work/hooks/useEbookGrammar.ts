@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ebooksApi } from '../../../api/ebooks-api';
+import type { NotificationType } from '../../../context/NotificationContext';
 
 // Forma "slim" produzida por processBatch (editorDom.ts, verificação LanguageTool) e por
 // spell.worker.ts (ortografia local, ainda não instanciado) — mesmo shape para os dois.
@@ -19,7 +20,7 @@ export interface GrammarMatch {
     word?: string;
 }
 
-export function useEbookGrammar({ isbn }: { isbn: string | undefined }) {
+export function useEbookGrammar({ isbn, showNotification }: { isbn: string | undefined; showNotification: (type: NotificationType, message: string, duration?: number) => void }) {
     const [grammarIssues, setGrammarIssues] = useState<GrammarMatch[]>([]);
     const [grammarCache, setGrammarCache] = useState<Record<string, GrammarMatch[]>>({});
     const queryClient = useQueryClient();
@@ -51,8 +52,10 @@ export function useEbookGrammar({ isbn }: { isbn: string | undefined }) {
     const saveGrammarMutation = useMutation({
         mutationFn: ({ matches, cache, keep }: { matches: GrammarMatch[]; cache?: Record<string, GrammarMatch[]>; keep?: string[] }) =>
             ebooksApi.saveGrammar(isbn!, matches, cache ?? {}, keep),
-        onSuccess: (_, { matches, cache }) => {
-            if (cache) setGrammarCache(prev => ({ ...prev, ...cache }));
+        // Já, e não só depois de gravar: se o servidor recusar, a verificação seguinte não repete os pedidos todos.
+        onMutate: ({ cache }) => { if (cache) setGrammarCache(prev => ({ ...prev, ...cache })); },
+        onError: () => showNotification('error', 'Não foi possível guardar o resultado do corretor. Ao recarregar a página, perde-se.', 10000),
+        onSuccess: (_, { matches }) => {
             // Keep RQ cache in sync so stale data on next visit is correct, not old empty value
             queryClient.setQueryData(['ebook-grammar', isbn], matches);
         },
