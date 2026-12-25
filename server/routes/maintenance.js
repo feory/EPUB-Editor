@@ -115,7 +115,7 @@ async function isbnUsage(isbn) {
     dirSizeBytes(join(dir, 'ace-reports')),
   ]);
   let misc = 0;
-  for (const f of ['print.pdf', 'cover.jpg', 'style.css']) {
+  for (const f of ['print.pdf', 'cover.jpg', 'cover-thumb.jpg', 'style.css']) {
     const p = join(dir, f);
     if (existsSync(p)) misc += (await stat(p)).size;
   }

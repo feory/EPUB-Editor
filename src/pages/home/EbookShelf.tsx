@@ -34,7 +34,7 @@ export const EbookShelf: React.FC<EbookShelfProps> = ({
                         <div className={`w-full h-full bg-slate-100 rounded-lg overflow-hidden border border-border shadow-sm group-hover:shadow-md transition-shadow flex items-center justify-center ${isInProgress && onNavigate ? 'cursor-pointer' : ''}`}
                             onClick={() => isInProgress && onNavigate?.(ebook.ebook_isbn)}>
                             <img
-                                src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}`}
+                                src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}&thumbnail=true`}
                                 alt=""
                                 loading="lazy"
                                 className="w-full h-full object-contain"

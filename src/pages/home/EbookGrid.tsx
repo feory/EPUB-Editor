@@ -47,7 +47,7 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                             onClick={() => isInProgress && onNavigate?.(ebook.ebook_isbn)}
                         >
                             <img
-                                src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}`}
+                                src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}&thumbnail=true`}
                                 alt=""
                                 loading="lazy"
                                 className="w-full h-full object-contain"
