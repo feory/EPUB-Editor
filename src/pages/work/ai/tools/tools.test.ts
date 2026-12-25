@@ -1,4 +1,5 @@
 import { reviewStyles } from '../../../../services/page-list/style-audit';
+import { cardAsText } from '../cards';
 import { revertChangeTool } from './revertChange';
 // Cada ferramenta testada pela sua interface (`run`), sem o ciclo do agente nem modelo falso.
 import { test, expect } from 'bun:test';
@@ -360,4 +361,16 @@ test('run_validation, find_text e build_report entregam o cartão que o painel d
     const r = setup([chapter('Um', '<p>a</p>')]);
     await buildReportTool.run({}, r.ctx);
     expect(r.card()?.kind).toBe('counts');
+});
+
+test('cartão de estilos: o negrito/itálico dentro do texto vem com a página, o texto e o que falta, mesmo sem outras diferenças', async () => {
+    const emphasis = [{ page: 7, text: 'Os Maias', kind: 'itálico' as const, missingIn: 'livro' as const }, { page: 48, text: 'nota do autor', kind: 'negrito' as const, missingIn: 'pdf' as const }];
+    const a = setup([chapter('Um', '<p>Outro texto qualquer do livro</p>')], { pdfStyles: async () => pdfRecuado, fidelityAudit: async () => ({ checked: 9, emphasis, missingImages: [] }) });
+    await checkStylesTool.run({}, a.ctx);
+    const card = a.card()!;
+    expect(card).toEqual({ kind: 'styles', groups: [], emphasis: [
+        { page: 7, text: 'Os Maias', what: 'falta itálico no livro' },
+        { page: 48, text: 'nota do autor', what: 'negrito a mais no livro' },
+    ] });
+    expect(cardAsText(card)).toContain('p. 7 «Os Maias»: falta itálico no livro');
 });

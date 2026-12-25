@@ -77,7 +77,7 @@ const StyleChoice: React.FC<{ groups: StyleGroup[]; isbn: string; render: (text:
                 </li>
             ))}
             {hidden > 0 && <li className="text-slate-500">{hidden} {hidden === 1 ? 'caso ignorado' : 'casos ignorados'}. <button onClick={() => keep(new Set([...ignored].filter((k) => !here.has(k))))} className={LINK_BTN}>Repor</button></li>}
-            <li><button onClick={() => onFix(chosen.map((g) => g.why), total)} disabled={disabled || !total} className="px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50">Corrigir {total} {total === 1 ? 'selecionado' : 'selecionados'}</button></li>
+            {groups.length > 0 && <li><button onClick={() => onFix(chosen.map((g) => g.why), total)} disabled={disabled || !total} className="px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50">Corrigir {total} {total === 1 ? 'selecionado' : 'selecionados'}</button></li>}
         </>
     );
 };
@@ -115,6 +115,19 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
             </li>
         ))}
         {card.kind === 'styles' && <StyleChoice groups={card.groups} isbn={isbn} render={render} onFix={onFixStyles} disabled={disabled} />}
+        {card.kind === 'styles' && card.emphasis && (
+            <li>
+                <span className="font-semibold">Negrito/itálico dentro do texto</span><span className="text-slate-600"> ({card.emphasis.length}), a corrigir à mão</span>
+                <ul className="mt-1 flex flex-col gap-1 max-h-60 overflow-y-auto">
+                    {card.emphasis.map((e, i) => (
+                        <li key={i} className="flex items-baseline gap-1 text-slate-600">
+                            <span className="shrink-0">{render(`[[pdf:${e.page}]]`)}</span>
+                            <span className="min-w-0">«{e.text}» <span className="text-slate-500">({e.what})</span></span>
+                        </li>
+                    ))}
+                </ul>
+            </li>
+        )}
         {card.kind === 'counts' && card.rows.map((r) => (
             <li key={r.label} className="flex gap-2">{r.n ? BAD : OK}<span><span className="font-semibold">{r.label}</span><span className="text-slate-600"> — {r.n ? `${r.n} ${r.n === 1 ? 'falha' : 'falhas'}` : 'sem falhas'}</span></span></li>
         ))}

@@ -25,12 +25,15 @@ export const checkStylesTool: AiTool = {
             const g = groups.get(d.why) ?? groups.set(d.why, { why: d.why, add: d.add, remove: d.remove, cases: [] }).get(d.why)!;
             g.cases.push({ key: diffKey(d), page: d.page, text: d.text });
         }
-        if (diffs.length) card({ kind: 'styles', groups: [...groups.values()] });
+        if (diffs.length || enfase.length) card({
+            kind: 'styles', groups: [...groups.values()],
+            ...(enfase.length && { emphasis: enfase.map((e) => ({ page: e.page, text: e.text, what: e.missingIn === 'livro' ? `falta ${e.kind} no livro` : `${e.kind} a mais no livro` })) }),
+        });
         return { content: JSON.stringify({
             resumo: { paragrafosVistos: seen, encontradosNoPdf: checked, comDiferencas: diffs.length },
             diferencas: grupos,
             enfaseNoTexto: { total: enfase.length, exemplos: enfase.slice(0, MAX_EMPHASIS).map((e) => ({ pagina: e.page, texto: e.text.slice(0, 60), falta: `${e.kind} no ${e.missingIn === 'livro' ? 'livro' : 'PDF'}` })) },
-            nota: '"enfaseNoTexto" é o negrito/itálico dentro do texto, em qualquer bloco (caixas, listas, tabelas, notas…): não há operação que o corrija, é à mão. As "diferencas" só reveem os parágrafos soltos que o PDF confirma. Corrige com preview_rules + operations [{ "type": "fix_styles" }].',
+            nota: '"enfaseNoTexto" é o negrito/itálico dentro do texto, em qualquer bloco (caixas, listas, tabelas, notas…): não há operação que o corrija, é à mão. O cartão já mostra cada caso (página, texto e o que falta): não listes páginas nem textos. As "diferencas" só reveem os parágrafos soltos que o PDF confirma. Corrige com preview_rules + operations [{ "type": "fix_styles" }].',
         }) };
     },
 };
