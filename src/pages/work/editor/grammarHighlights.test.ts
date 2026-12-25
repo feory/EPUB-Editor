@@ -58,3 +58,48 @@ test('filtro só esconde; mudar de capítulo ou de lista redesenha; hide limpa',
     grammar.hide();
     expect(marks()).toEqual([]);
 });
+
+/** Problema como o LanguageTool o devolve: `offset` no parágrafo e um contexto cortado à volta. */
+const at = (paragraphIndex: number, text: string, offset: number, length: number): GrammarMatch => {
+    const from = Math.max(0, offset - 40), to = Math.min(text.length, offset + length + 40);
+    const lead = from > 0 ? '...' : '';
+    return { message: 'x', paragraphIndex, offset, length, context: { text: `${lead}${text.slice(from, to)}${to < text.length ? '...' : ''}`, offset: lead.length + offset - from, length } };
+};
+const page = (html: string) => {
+    const s = setup();
+    s.body.innerHTML = html;
+    const marked = () => Array.from(s.body.querySelectorAll('.grammar-error-highlight'), (m) => { m.setAttribute('data-x', ''); const out = s.body.innerHTML.split('data-x=""')[0].replace(/<[^>]*>|<[^>]*$/g, '').length; m.removeAttribute('data-x'); return `${out}:${m.textContent}`; });
+    return { ...s, marked };
+};
+
+test('palavra repetida: marca e corrige a ocorrência com o erro, não a primeira', () => {
+    const text = 'A casa era a casa a que ele voltava, e a outra casa a venda.';
+    const { body, grammar, marked } = page(`<p>${text}</p>`);
+    grammar.show([at(0, text, text.lastIndexOf('casa'), 4), at(0, text, text.lastIndexOf(' a ') + 1, 1)], 'all', 0);
+    expect(marked()).toEqual([`${text.lastIndexOf('casa')}:casa`, `${text.lastIndexOf(' a ') + 1}:a`]);
+    expect(grammar.apply(1, 'à')).toBe(true);
+    expect(grammar.apply(0, 'moradia')).toBe(true);
+    expect(body.textContent).toBe('A casa era a casa a que ele voltava, e a outra moradia à venda.');
+});
+
+test('palavra partida por itálico: marca as duas partes e corrige-a inteira', () => {
+    const { body, grammar, marks } = page('<p>Ele dor<em>mio</em> muito.</p>');
+    grammar.show([at(0, 'Ele dormio muito.', 4, 6)], 'all', 0);
+    expect(marks()).toEqual(['0:dor', '0:mio']);
+    expect(grammar.apply(0, 'dormiu')).toBe(true);
+    expect(body.textContent).toBe('Ele dormiu muito.');
+    expect(marks()).toEqual([]);
+});
+
+test('texto editado antes do erro: segue a palavra; noutro capítulo (outro texto no mesmo parágrafo) não marca nem aplica', () => {
+    const text = 'O gato viu o rato e depois o gato fugio para casa.';
+    const issue = at(0, text, text.lastIndexOf('gato'), 4);
+    const edited = page(`<p>Ontem à noite, ${text}</p>`);
+    edited.grammar.show([issue], 'all', 0);
+    expect(edited.marked()).toEqual([`${'Ontem à noite, '.length + text.lastIndexOf('gato')}:gato`]);
+    const other = page('<p>Era uma vez um gato que não gostava de leite nem de peixe.</p>');
+    other.grammar.show([issue], 'all', 1);
+    expect(other.marks()).toEqual([]);
+    expect(other.grammar.apply(0, 'cão')).toBe(false);
+    expect(other.edits).toEqual([]);
+});

@@ -482,7 +482,10 @@ export function WorkPage() {
 
   const handleApplySuggestion = (index: number, suggestion: string) => {
     if (editorRef.current) {
-      editorRef.current.grammar.apply(index, suggestion);
+      if (!editorRef.current.grammar.apply(index, suggestion)) {
+        showNotification('info', 'Sugestão não aplicada: esta palavra não está marcada no capítulo aberto. Volta a verificar o capítulo.');
+        return;
+      }
       work.handleResolveIssue(index);
       showNotification('success', 'Sugestão aplicada!', 2000);
     }
