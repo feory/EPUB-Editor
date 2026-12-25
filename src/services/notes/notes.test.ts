@@ -76,3 +76,20 @@ test('linkFootnotes: um nº elevado dentro de uma nota comprida não rouba a lig
 test('linkFootnotes: "$" no texto da nota sai como foi escrito', () => {
     expect(linkFootnotes("<p>A<sup>1</sup></p><p class=\"footnote\"><sup>1</sup> $$ e $& e $' fim</p>")).toContain("$$ e $& e $' fim</p></aside>");
 });
+
+test('linkFootnotes: 6000 notas ligam-se numa só passagem (uma por nota bloqueava a página)', () => {
+    const n = 6000, filler = 'texto corrido de um parágrafo '.repeat(10);
+    const html = Array.from({ length: n }, (_, i) => `<p>${filler}<sup>${i + 1}</sup></p>`).join('') + Array.from({ length: n }, (_, i) => `<p class="footnote"><sup>${i + 1}</sup> Nota ${i + 1}</p>`).join('');
+    const start = performance.now();
+    const out = linkFootnotes(html);
+    expect(performance.now() - start).toBeLessThan(500); // antes: vários segundos
+    expect(refs(out)).toBe(n);
+    expect(out).toContain('href="#fn-6000">6000</a>');
+    expect(out).toContain('<a href="#fnref-6000" role="doc-backlink">6000</a></sup> Nota 6000</p></aside>');
+});
+
+test('linkFootnotes: números repetidos ligam-se por ordem; a nota sem chamada fica sem retorno', () => {
+    const out = linkFootnotes('<p>A<sup>1</sup> B<sup>*</sup></p><p class="footnote"><sup>1</sup> x</p><p>C<sup>1</sup></p><p class="footnote"><sup>1</sup> x</p><p class="footnote"><sup>1</sup> x</p><p class="footnote"><sup>*</sup> y</p>');
+    expect([...out.matchAll(/href="#(fn[\w-]*)"/g)].map(m => m[1])).toEqual(['fn-1', 'fn-4', 'fnref-1', 'fn-2', 'fnref-2', 'fnref-4']);
+    expect(out).toContain('id="fn-3" epub:type="footnote" role="doc-footnote" class="footnote"><p><sup>1</sup> x</p>');
+});

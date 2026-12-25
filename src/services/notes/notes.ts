@@ -21,16 +21,12 @@ function insideNote(html: string, offset: number): boolean {
 }
 
 export function linkFootnotes(html: string, idPrefix: string = ''): string {
-  let result = html;
-
   // id antes OU depois da classe (o TinyMCE normaliza a ordem, os importadores não).
   const footnoteDefPattern = /<p(?: id="[^"]*")? class="[^"]*\bfootnote\b[^"]*"(?: id="[^"]*")?>(\s*(?:<a[^>]*>)?\s*\(?\s*<sup>(\d+|\*+)<\/sup>\)?(?:<\/a>)?.*?)\s*<\/p>/gs;
-  footnoteDefPattern.lastIndex = 0;
-  const matches = Array.from(result.matchAll(footnoteDefPattern));
-  if (matches.length === 0) return result;
+  const matches = Array.from(html.matchAll(footnoteDefPattern));
+  if (matches.length === 0) return html;
 
   const footnoteDefs = matches.map((match, idx) => ({
-    fullMatch: match[0],
     innerContent: match[1],
     marker: match[2],
     fnId: `fn-${idPrefix}${idx + 1}`,
@@ -45,23 +41,20 @@ export function linkFootnotes(html: string, idPrefix: string = ''): string {
     byMarker.get(fn.marker)!.push(fn);
   });
 
-  // Replace body refs sequentially: Nth bare <sup>marker</sup> → Nth def with that marker
-  byMarker.forEach((fns, marker) => {
-    const escapedMarker = marker.replace(/\*/g, '\\*');
-    const refPattern = new RegExp(`<sup>${escapedMarker}<\\/sup>(?!</a>)`, 'g');
-    let fnIndex = 0;
-
-    result = result.replace(refPattern, (match, offset) => {
-      if (fnIndex >= fns.length) return match;
-      if (insideNote(result, offset) || isExponent(result.slice(Math.max(0, offset - 120), offset), marker)) return match; // dentro de uma nota, ou um expoente (10<sup>12</sup>)
-      const fn = fns[fnIndex++];
-      fn.refFound = true;
-      return `<sup id="${fn.refId}"><a epub:type="noteref" role="doc-noteref" href="#${fn.fnId}">${marker}</a></sup>`;
-    });
+  // Nth bare <sup>marker</sup> → Nth def with that marker. Uma só passagem: uma por nota bloqueava a página em livros com centenas.
+  const linked = html.replace(/<sup>(\d+|\*+)<\/sup>(?!<\/a>)/g, (match, marker: string, offset: number) => {
+    const fn = byMarker.get(marker)?.[0];
+    if (!fn) return match;
+    if (insideNote(html, offset) || isExponent(html.slice(Math.max(0, offset - 120), offset), marker)) return match; // dentro de uma nota, ou um expoente (10<sup>12</sup>)
+    byMarker.get(marker)!.shift();
+    fn.refFound = true;
+    return `<sup id="${fn.refId}"><a epub:type="noteref" role="doc-noteref" href="#${fn.fnId}">${marker}</a></sup>`;
   });
 
-  // Convert <p class="footnote"> → <aside>; backlink only when body ref was matched
-  footnoteDefs.forEach(fn => {
+  // Convert <p class="footnote"> → <aside>; backlink only when body ref was matched. As definições não mudaram acima: vêm pela mesma ordem.
+  let next = 0;
+  return linked.replace(footnoteDefPattern, () => {
+    const fn = footnoteDefs[next++];
     const contentWithoutMarker = fn.innerContent
       .replace(/^\s*(?:<a[^>]*>)?\s*\(?\s*<sup>(?:\d+|\*+)<\/sup>\)?\s*(?:<\/a>)?\s*/, '')
       .trim();
@@ -69,9 +62,6 @@ export function linkFootnotes(html: string, idPrefix: string = ''): string {
       ? `<sup><a href="#${fn.refId}" role="doc-backlink">${fn.marker}</a></sup> `
       : `<sup>${fn.marker}</sup> `;
     const asideContent = `<p>${backlinkHtml}${contentWithoutMarker}</p>`;
-    const replacement = `<aside id="${fn.fnId}" epub:type="footnote" role="doc-footnote" class="footnote">${asideContent}</aside>`;
-    result = result.replace(fn.fullMatch, () => replacement); // função: um "$&" no texto da nota é texto, não um padrão
+    return `<aside id="${fn.fnId}" epub:type="footnote" role="doc-footnote" class="footnote">${asideContent}</aside>`;
   });
-
-  return result;
 }
