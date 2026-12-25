@@ -1,5 +1,5 @@
 // O que a paridade de texto (text-audit) não vê, porque compara linha a linha sem espaços nem pontuação: títulos escritos de outra forma,
-// parágrafos do PDF colados num só. Só lê.
+// parágrafos do PDF colados num só e pontuação diferente. Só lê.
 import { bookBlocks, contentsText, isContentsPage, segments } from './fidelity-audit';
 import type { PdfPageText } from './pdf-pages';
 import { rowsOfPage } from './pdf-rows';
@@ -20,6 +20,8 @@ export interface TextDetails {
     reworded: { page: number; text: string; pdf: string }[];
     /** Onde o PDF começa um parágrafo e o livro continua o anterior. `text` = o livro à volta do sítio, com «|» onde devia partir. */
     joined: { page: number; text: string }[];
+    /** Onde a pontuação do livro e do PDF não é a mesma: o mesmo trecho dos dois lados. */
+    punctuation: { page: number; text: string; pdf: string }[];
 }
 
 /** Quantas letras mudam entre `a` e `b`; mais do que `max` devolve max + 1. */
@@ -156,9 +158,28 @@ function findJoined(lines: Line[][], pages: PdfPageText[], book: Body): TextDeta
     return out;
 }
 
+/** Só a pontuação, com as variantes tipográficas (aspas, hífenes, reticências) iguais. */
+const marks = (s: string) => s.normalize('NFKC').replace(/[“”„«»]/g, '"').replace(/[‘’‚]/g, "'").replace(/\p{Pd}/gu, '-').replace(/[^\p{P}]/gu, '');
+
+function findPunctuation(lines: Line[][], book: Body): TextDetails['punctuation'] {
+    const out: TextDetails['punctuation'] = [];
+    for (const l of lines.flat()) {
+        if (l.pos < 0 || out.length >= MAX_FOUND) continue;
+        for (let k = 0; k < l.norm.length - 1; k++) {
+            const pdf = l.raw.slice(l.at[k] + 1, l.at[k + 1]), livro = book.raw.slice(book.at[l.pos + k] + 1, book.at[l.pos + k + 1]);
+            if (book.starts.has(l.pos + k + 1)) continue; // o livro muda aqui de linha: um travessão ou uma vírgula a menos é de propósito
+            if (marks(pdf) === marks(livro) || (k < 3 && /^\d+$/.test(l.norm.slice(0, k + 1)))) continue; // "1)" e "1": o nº de uma nota
+            const cut = (raw: string, a: number, b: number) => raw.slice(Math.max(0, a - EXCERPT), b + EXCERPT).replace(/\s+/g, ' ').trim();
+            out.push({ page: l.page, text: cut(book.raw, book.at[l.pos + k], book.at[l.pos + k + 1]), pdf: cut(l.raw, l.at[k], l.at[k + 1]) });
+            break; // uma por linha
+        }
+    }
+    return out;
+}
+
 export function auditDetails(pages: PdfPageText[], html: string): TextDetails {
     const book = bodyText(html);
     const contents = contentsText(html);
     const lines = printLines(pages, book, contents);
-    return { reworded: findReworded(pages, html, contents), joined: findJoined(lines, pages, book) };
+    return { reworded: findReworded(pages, html, contents), joined: findJoined(lines, pages, book), punctuation: findPunctuation(lines, book) };
 }

@@ -41,3 +41,19 @@ test('uma bibliografia (1.ª linha encostada, as outras recuadas) não são par�
     const nota = ['Autor Primeiro, Título de uma obra bastante comprida.', 'Editora da Universidade de Coimbra, primeira edição'];
     expect(auditDetails([page([nota[0]], [nota[1], 77])], ps(nota.join(' '))).joined).toEqual([]);
 });
+
+test('pontuação diferente: mostra o trecho dos dois lados; as variantes tipográficas não contam', () => {
+    const pdf = [page(['Journal, 62 (1994), http://pubs.exemplo.org/artigo'], ['disse «olá» e foi-se embora – outra vez… sem falar'])];
+    const certo = 'disse “olá” e foi‑se embora — outra vez... sem falar';
+    expect(auditDetails(pdf, ps('Journal, 62 (1994), http://pubs.exemplo.org/artigo', certo)).punctuation).toEqual([]);
+    const [d, ...resto] = auditDetails(pdf, ps('Journal, 62 (1994), http:/pubs.exemplo.org/artigo', certo)).punctuation;
+    expect(resto).toEqual([]);
+    expect(d.page).toBe(1);
+    expect(d.text).toContain('http:/pubs');
+    expect(d.pdf).toContain('http://pubs');
+});
+
+test('onde o livro muda de linha, a pontuação que separava não conta', () => {
+    const pdf = [page(['CAPÍTULO PRIMEIRO — FUNDAMENTOS DA CADEIA'])];
+    expect(auditDetails(pdf, ps('Capítulo Primeiro<br>Fundamentos da Cadeia')).punctuation).toEqual([]);
+});

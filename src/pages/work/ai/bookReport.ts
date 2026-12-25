@@ -101,7 +101,7 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
     // Texto contra o PDF. O que só o livro tem lista-se mas não conta: tem falsos positivos.
     const text = await workspace.textAudit();
     if (text) {
-        counts.textoPdf = text.missing.length + text.missingCells.length + text.moved.length + text.reworded.length + text.joined.length;
+        counts.textoPdf = text.missing.length + text.missingCells.length + text.moved.length + text.reworded.length + text.joined.length + text.punctuation.length;
         const lines = [`${text.pdfLines} linhas do PDF comparadas (diagramas que o livro tem como imagem, Índice e ficha técnica não se comparam).`];
         const block = (title: string, items: string[]) => { if (items.length) lines.push('', `${title} (${items.length})`, ...items); };
         block('Linhas do PDF que faltam no livro', text.missing.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}`));
@@ -109,6 +109,7 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
         block('Trechos noutra ordem que a do PDF', text.moved.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)} (${m.lines} linhas)`));
         block('Títulos e textos curtos com letras diferentes', text.reworded.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}\n    no PDF: ${quote(m.pdf)}`));
         block('Parágrafos do PDF colados num só no livro', text.joined.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}\n    o PDF começa um parágrafo no sítio do «|»`));
+        block('Pontuação diferente da do PDF', text.punctuation.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}\n    no PDF: ${quote(m.pdf)}`));
         block('Só no livro, a confirmar (não contam como falha)', text.extra.map((e) => `- [${chapterOf(e.chapter)}] ${quote(e.text.slice(0, 100))}`));
         if (lines.length === 1) lines.push('Sem diferenças.');
         add('TEXTO (comparado com o PDF)', lines, counts.textoPdf);
