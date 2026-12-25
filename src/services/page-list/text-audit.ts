@@ -8,6 +8,7 @@ import { fold } from './pdf-styles';
 import { SKIP_CHAPTER } from './style-audit';
 import { TextIndex } from './text-index';
 import { longestIncreasing } from './alignment';
+import { contentsText, isContentsPage } from './fidelity-audit';
 
 const MIN_LINE = 20;      // chars normalizados: abaixo disto uma linha (título curto, nº, "Fim") casa em qualquer lado
 const WINDOW = 30;        // um bloco do livro verifica-se em janelas deste tamanho
@@ -123,12 +124,13 @@ export function auditText(pages: PdfPageText[], html: string): TextAudit {
     const first = kept.findIndex((p) => inBook(p) >= FIRST_BODY_LINES);
     const audit: TextAudit = { pdfLines: 0, bookBlocks: blocks.length, missing: [], extra: [], columnPages: [], columnBlocks: 0, figureText: [], moved: [], missingCells: [] };
     const allIdx = new TextIndex(all);
+    const contents = contentsText(html);
     const cellIdx = new TextIndex(tableText);
     const placed: { at: number; page: number; text: string }[] = []; // linhas que o livro tem uma só vez, por ordem do PDF
     const columnWords = new Set(kept.filter((_, i) => isColumns[i]).flat().flatMap((l) => l.text.split(/\s+/).map(fold)));
     const pdfIdx = new TextIndex(kept.flat().map((l) => l.norm).join(''));
     kept.forEach((p, i) => {
-        if (first < 0 || i < first) return;
+        if (first < 0 || i < first || isContentsPage(p.map((l) => l.norm), contents)) return;
         // Onde esta página cai no livro (pelas suas linhas que lá existem): se aí há uma imagem, o que não se encontra é provavelmente o texto dela.
         const at = p.filter((l) => l.norm.length >= MIN_LINE).map((l) => bookIdx.indexOf(l.norm)).filter((n) => n >= 0);
         const hasImage = at.length > 0 && imgAt.some((o) => o >= Math.min(...at) - FIGURE_REACH && o <= Math.max(...at) + FIGURE_REACH);
