@@ -266,3 +266,16 @@ test('starters: só o que se aplica ao livro; sem leitura do livro, os de sempre
     expect(clean.map((s) => s.label)).toEqual(['O livro está pronto para exportar?', 'Comparar com o PDF', 'O que está inconsistente?', 'Relatório de falhas']);
     expect((await setup([], { publicationFacts: async () => null }).c.starters()).length).toBe(4);
 });
+
+test('proposta ignorada (outro pedido por cima): o modelo fica a saber que não foi aplicada', async () => {
+    const { c, sent, workspace } = setup([...proposing(), text('ok'), ...proposing()]);
+    await c.send('x', null);
+    await c.send('outra coisa', null);
+    expect(JSON.stringify(sent[2])).toContain('DESCARTOU');
+    await c.send('de novo', null);
+    expect(c.state().proposal).not.toBeNull();
+    (workspace as unknown as { publicationFacts: () => Promise<null> }).publicationFacts = async () => null;
+    await c.direct('Está pronto?', 'check_publication'); // um botão também a abandona
+    await c.send('e agora?', null);
+    expect(JSON.stringify(sent.at(-1)).match(/DESCARTOU/g)).toHaveLength(2);
+});

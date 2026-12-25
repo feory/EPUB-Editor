@@ -87,6 +87,8 @@ export function createConversation({ workspace, chat, stored, save }: {
     };
     const say = (role: AiLine['role'], text: string) => set({ lines: [...state.lines, { role, text }] });
     persist();
+    /** Uma proposta por aplicar que sai de cena: sem a nota, o modelo podia julgá-la aplicada. */
+    const abandon = () => { if (state.proposal) history = [...history, discardedNote()]; };
 
     /** `false` se o pedido não chegou a correr, falhou ou foi cancelado (a interface devolve o texto à caixa). `only`: só estes blocos. */
     async function send(text: string, only: SelectedBlocks | null): Promise<boolean> {
@@ -96,6 +98,7 @@ export function createConversation({ workspace, chat, stored, save }: {
         request = text.trim();
         const mine = epoch;
         const abort = controller = new AbortController();
+        abandon();
         say('user', request);
         set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true });
         try {
@@ -136,6 +139,7 @@ export function createConversation({ workspace, chat, stored, save }: {
         if (state.busy) return false;
         const mine = epoch;
         request = ask;
+        abandon();
         say('user', ask);
         set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true, step: stepLabel(tool) });
         try {
@@ -216,7 +220,7 @@ export function createConversation({ workspace, chat, stored, save }: {
         /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
         stop: () => controller?.abort(),
         discard: () => {
-            if (state.proposal) history = [...history, discardedNote()];
+            abandon();
             set({ proposal: null });
         },
         /** O utilizador muda o nome de um estilo novo da proposta; devolve o erro, se o nome não serve. */
