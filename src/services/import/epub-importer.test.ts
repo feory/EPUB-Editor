@@ -88,3 +88,37 @@ test('export: só declara conformidade com alt escrito em todas as imagens (ou d
         expect(opf).toContain('<meta property="schema:accessibilityFeature">tableOfContents</meta>');
     }
 });
+
+async function epubWithImages(files: Record<string, string | Uint8Array>, body: string) {
+    const zip = new JSZip();
+    zip.file('META-INF/container.xml', '<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>');
+    zip.file('content.opf', '<package xmlns="http://www.idpf.org/2007/opf"><metadata/><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>');
+    zip.file('c.xhtml', `<html><head><title>Um</title></head><body><h1>Um</h1>${body}</body></html>`);
+    for (const [name, data] of Object.entries(files)) zip.file(name, data);
+    return new File([await zip.generateAsync({ type: 'arraybuffer' })], 'livro.epub');
+}
+
+test('extractEpub: imagens com o mesmo nome em pastas ou extensões diferentes ficam as duas, cada uma no seu sítio', async () => {
+    const { images, html } = await extractEpub(await epubWithImages(
+        { 'a/fig1.png': 'A', 'b/fig1.png': 'B', 'a/fig1.jpg': 'C' },
+        '<p><img src="a/fig1.png"/><img src="b/fig1.png"/><img src="a/fig1.jpg"/><img src="a/fig1.png"/></p>'));
+    const shown = await Promise.all([...html.matchAll(/data-image-id="([^"]+)"/g)].map(m => images.get(m[1])!.text()));
+    expect(shown).toEqual(['A', 'B', 'C', 'A']);
+    expect(images.size).toBe(3);
+});
+
+test('extractEpub: o id é o nome com que o servidor grava a imagem ("foto (1).jpg" ficava partida)', async () => {
+    const { images } = await extractEpub(await epubWithImages({ 'foto (1).jpg': 'A' }, '<p><img src="foto%20(1).jpg"/></p>'));
+    expect([...images.keys()]).toEqual(['foto_1_']);
+});
+
+test('extractEpub: uma imagem acima de 2 MB já não desaparece do livro', async () => {
+    const { images, html } = await extractEpub(await epubWithImages({ 'grande.png': 'x'.repeat(2_000_001) }, '<p><img src="grande.png"/></p>'));
+    expect(images.get('grande')!.size).toBe(2_000_001);
+    expect(html).toContain('data-image-id="grande"');
+});
+
+test('extractEpub: um JPEG chamado ".png" entra como JPEG (a extensão errada chumbava no EPUBCheck)', async () => {
+    const { images } = await extractEpub(await epubWithImages({ 'figura1.png': JPEG, 'b.png': 'B' }, '<p><img src="figura1.png"/><img src="b.png"/></p>'));
+    expect([...images.values()].map(b => b.type)).toEqual(['image/jpeg', 'image/png']);
+});

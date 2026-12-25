@@ -10,14 +10,16 @@ import type { AxiosError } from 'axios';
 import { useNotification } from '../context/NotificationContext';
 import { scanEpubClasses } from '../services/import/epub-importer';
 import { importEpub } from '../services/import/import-epub';
-import type { EpubClassInfo } from '../services/import/epub-importer';
+import type { EpubClassInfo } from '../services/import/epub-legacy';
 import { MetadataModal } from './work/modals/MetadataModal';
 import { CreateEbookModal } from './home/CreateEbookModal';
 import { useCoverEditor } from './home/useCoverEditor';
 import { TrashModal } from './home/TrashModal';
 import { ShareModal } from './home/ShareModal';
 import { InProgressTable } from './home/InProgressTable';
-import { CompletedTable } from './home/CompletedTable';
+import { CompletedPanel } from './home/CompletedPanel';
+import { CompletedToolbar } from './home/CompletedToolbar';
+import { DEFAULT_VIEW } from './home/completedView';
 import { EbookGrid } from './home/EbookGrid';
 import { UserMenu } from './home/UserMenu';
 import { labelOf } from '../utils/person';
@@ -53,6 +55,7 @@ export function HomePage() {
     const [sharingEbook, setSharingEbook] = useState<Ebook | null>(null);
     const [showAccount, setShowAccount] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [completedView, setCompletedView] = useState(DEFAULT_VIEW); // aqui e não no painel: mantém-se ao trocar de separador
     const [ownerFilter, setOwnerFilter] = useState<'all' | 'mine' | 'others'>('all');
     const [searchOpen, setSearchOpen] = useState(false);
     const searchRef = useRef<HTMLDivElement>(null);
@@ -107,10 +110,15 @@ export function HomePage() {
     // Importar EPUB → cria ebook Em Progresso + metadados do OPF + conteúdo/imagens, e abre o editor.
     const epubInputRef = useRef<HTMLInputElement>(null);
     const [scanningEpub, setScanningEpub] = useState(false);
-    const [epubMapping, setEpubMapping] = useState<{ file: File; classes: EpubClassInfo[] } | null>(null);
+    const [epubMapping, setEpubMapping] = useState<{ file: File; classes: EpubClassInfo[]; into?: string } | null>(null);
     const [importStep, setImportStep] = useState<string | null>(null); // etapa em curso, mostrada no véu
     const importEpubMutation = useMutation({
-        mutationFn: ({ file, mapping }: { file: File; mapping?: Record<string, string> }) => importEpub(file, mapping, ebooksApi, setImportStep),
+        // `into`: livro da plataforma antiga que já existe; passa a Em Progresso só depois de o conteúdo estar gravado.
+        mutationFn: async ({ file, mapping, into }: { file: File; mapping?: Record<string, string>; into?: string }) => {
+            const isbn = await importEpub(file, mapping, ebooksApi, setImportStep, into);
+            if (into) await ebooksApi.updateStatus(into, 'in_progress');
+            return isbn;
+        },
         onSuccess: (isbn) => { forgetEbookCache(isbn); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); navigate(`/work/${isbn}`); },
         onError: (e: AxiosError) => { showNotification('error', e?.response?.status === 409 ? 'Já existe um ebook com este ISBN.' : 'Erro ao importar o EPUB.'); },
     });
@@ -171,15 +179,30 @@ export function HomePage() {
     const handleImportEpub = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         e.target.value = '';
-        if (!file) return;
+        if (file) await startEpubImport(file);
+    };
+    const startEpubImport = async (file: File, into?: string) => {
         setScanningEpub(true);
         setImportStep('A analisar o EPUB…');
         try {
             const { legacy, classes } = await scanEpubClasses(file);
-            if (legacy && classes.length) setEpubMapping({ file, classes });
-            else importEpubMutation.mutate({ file });
+            if (legacy && classes.length) setEpubMapping({ file, classes, into });
+            else importEpubMutation.mutate({ file, into });
         } catch {
-            importEpubMutation.mutate({ file }); // scan falhou → best-effort direto
+            importEpubMutation.mutate({ file, into }); // scan falhou → best-effort direto
+        } finally {
+            setScanningEpub(false);
+        }
+    };
+    // Livro da plataforma antiga (só o ficheiro): o EPUB dele segue o caminho da Importação EPUB 2.0, para o mesmo registo.
+    const importLegacyEbook = async ({ ebook_isbn: isbn }: Ebook) => {
+        setScanningEpub(true);
+        setImportStep('A abrir o EPUB…');
+        try {
+            const { data } = await ebooksApi.getEpub(isbn);
+            await startEpubImport(new File([data], `${isbn}.epub`, { type: 'application/epub+zip' }), isbn);
+        } catch {
+            showNotification('error', 'Não foi possível abrir o EPUB deste livro.');
         } finally {
             setScanningEpub(false);
         }
@@ -272,7 +295,7 @@ export function HomePage() {
         : ownedEbooks;
 
     const inProgressEbooks = filteredEbooks.filter(e => e.status !== 'completed');
-    const completedEbooks = filteredEbooks.filter(e => e.status === 'completed');
+    const completedEbooks = ownedEbooks.filter(e => e.status === 'completed');
 
     const searchControl = searchOpen ? (
         <div ref={searchRef} className="relative w-64 animate-in fade-in slide-in-from-right-2 duration-200">
@@ -357,14 +380,19 @@ export function HomePage() {
                                 Concluído
                                 <span className={`px-2 py-0.5 rounded-full text-xs font-bold ${activeTab === 'completed' ? 'bg-primary/10 text-primary' : 'bg-slate-100 text-text-muted'}`}>{completedEbooks.length}</span>
                             </button>
-                            {(hasOthers || ownerFilter !== 'all') && (
-                                <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value as typeof ownerFilter)} aria-label="Filtrar por dono"
-                                    className="ml-auto mb-1 h-8 rounded-lg border border-border bg-white px-2 text-xs text-text-muted outline-none cursor-pointer">
-                                    <option value="all">Todos</option>
-                                    <option value="mine">Meus</option>
-                                    <option value="others">{currentUser?.role === 'admin' ? 'De outros' : 'Partilhados comigo'}</option>
-                                </select>
-                            )}
+                            <div className="ml-auto mb-1 flex items-center gap-2">
+                                {(hasOthers || ownerFilter !== 'all') && (
+                                    <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value as typeof ownerFilter)} aria-label="Filtrar por dono"
+                                        className="h-9 rounded-lg border border-border bg-white px-2 text-xs text-text-muted outline-none cursor-pointer">
+                                        <option value="all">Todos</option>
+                                        <option value="mine">Meus</option>
+                                        <option value="others">{currentUser?.role === 'admin' ? 'De outros' : 'Partilhados comigo'}</option>
+                                    </select>
+                                )}
+                                {activeTab === 'completed' && completedEbooks.length > 0 && (
+                                    <CompletedToolbar ebooks={completedEbooks} view={completedView} onViewChange={setCompletedView} />
+                                )}
+                            </div>
                         </div>
 
                         {activeTab === 'in_progress' && (
@@ -408,26 +436,17 @@ export function HomePage() {
 
                         {activeTab === 'completed' && (
                             <div className="flex-1 flex flex-col bg-surface rounded-xl shadow-sm border border-border overflow-visible">
-                                {viewMode === 'table' && (
-                                    <CompletedTable
-                                        searchSlot={searchControl}
-                                        ebooks={completedEbooks}
-                                        ownerLabel={ownerLabel}
-                                        onReopen={toggleStatus}
-                                        coverVersions={coverVersions}
-                                        onDownloadEpub={handleDownloadEpub}
-                                    />
-                                )}
-                                {viewMode === 'grid' && (
-                                    <EbookGrid
-                                        ebooks={completedEbooks}
-                                        ownerLabel={ownerLabel}
-                                        onReopen={toggleStatus}
-                                        coverVersions={coverVersions}
-                                        onDownloadEpub={handleDownloadEpub}
-                                        emptyMessage="Não há ebooks concluídos ainda."
-                                    />
-                                )}
+                                <CompletedPanel
+                                    ebooks={completedEbooks}
+                                    viewMode={viewMode}
+                                    view={completedView}
+                                    onViewChange={setCompletedView}
+                                    ownerLabel={ownerLabel}
+                                    onReopen={toggleStatus}
+                                    onImport={importLegacyEbook}
+                                    coverVersions={coverVersions}
+                                    onDownloadEpub={handleDownloadEpub}
+                                />
                             </div>
                         )}
                     </div>
@@ -508,7 +527,7 @@ export function HomePage() {
                     fileName={epubMapping.file.name}
                     classes={epubMapping.classes}
                     onClose={() => setEpubMapping(null)}
-                    onConfirm={(mapping) => { importEpubMutation.mutate({ file: epubMapping.file, mapping }); setEpubMapping(null); }}
+                    onConfirm={(mapping) => { importEpubMutation.mutate({ file: epubMapping.file, mapping, into: epubMapping.into }); setEpubMapping(null); }}
                 />
             )}
         </div>

@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import '../indesign/happy-dom';
 
-const { adaptInternalLinks } = await import('./epub-importer');
+const { adaptInternalLinks } = await import('./epub-links');
 
 test('adaptInternalLinks: link do Índice vira idx-link; destino ganha chapter-anchor (depois do título, antes do parágrafo)', () => {
     const html = '<p><a href="c1.xhtml#a1">Cap 1</a> <a href="c1.xhtml#a2">Sub</a> <a href="https://x.pt/">ext</a></p>'

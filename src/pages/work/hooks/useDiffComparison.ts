@@ -76,7 +76,7 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
                 refText = result.value;
             } else if (nameLower.endsWith('.pdf')) {
                 const pdfjsLib = await import('pdfjs-dist');
-                pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).toString();
+                pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
                 const buffer = await file.arrayBuffer();
                 const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
                 const pages: string[] = [];

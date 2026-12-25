@@ -64,7 +64,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     });
 
     // --- Initial content load ---
-    const { data: contentData, isLoading: isLoadingContent } = useQuery({
+    const { data: contentData, isLoading: isLoadingContent, isError: contentFailed } = useQuery({
         queryKey: ['ebook-content', isbn],
         queryFn: async () => {
             try {
@@ -91,6 +91,11 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
             initializedRef.current = true;
         }
     }, [contentData]);
+
+    // Sem isto o editor abria vazio e calado: parecia que o livro se tinha perdido.
+    useEffect(() => {
+        if (contentFailed) showNotification('error', 'Não foi possível abrir o texto do livro. Recarrega a página ou restaura uma versão do histórico.', 10000);
+    }, [contentFailed, showNotification]);
 
     // --- Save --- (regras no saver.ts; aqui só se liga ao React, à cache e às notificações)
     const [lastSaved, setLastSaved] = useState<Date | null>(null);

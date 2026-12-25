@@ -3,7 +3,7 @@ import { resolveFillColor, type IdmlStyles } from './styles';
 import { STORY_MARK } from './figures';
 import { isWhite, isNumeral, boxedNumeralHtml } from './boxed';
 import { charOverride } from './char-styles';
-import { sanitizeImageFilename, toRasterName } from '../../../utils/format';
+import { imageIdsFor } from '../../../utils/format';
 
 // Contexto de renderização de histórias: estilos do pacote IDML em curso + opção de espaçamento.
 // (Antes: variáveis globais do módulo, repostas por extractIdml a cada idmlZip.)
@@ -12,6 +12,8 @@ export interface RenderContext {
     detectSpacing: boolean; // import: SpaceBefore/SpaceAfter → p-top/p-bottom (só com PDF de impressão como árbitro)
     /** Mapeamento do utilizador: aqui só contam os estilos de carácter (chaves "CharacterStyle/…", ver char-styles.ts). */
     mapping?: DocxStyleMapping;
+    /** Id na galeria de um ficheiro da Links/ (imageIdsFor); sem isto, o nome sem extensão. */
+    imageIdOf?: (name: string) => string;
 }
 
 // Estilo de parágrafo IDML (nome após "ParagraphStyle/") → elemento no editor.
@@ -280,7 +282,7 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
             } else if (el.tagName === 'Rectangle') {
                 // Figura ancorada no texto (Rectangle com PDF/imagem ligada, sem legenda): vai para ESTE ponto, como bloco à parte
                 // (como a tabela). O id é o da galeria (Links/ → nome raster → sanitize), por isso a imagem enviada casa com o <img>.
-                const id = inlineFigureId(el);
+                const id = inlineFigureId(el, rc.imageIdOf);
                 if (id) {
                     if (cur.trim() || curNotes.length) flush(); else { cur = ''; curNotes = []; }
                     segs.push({ text: '', notes: [], raw: `<p class="p-center"><img data-image-id="${id}" src="placeholder" alt="" /></p>` });
@@ -388,13 +390,13 @@ export function renderPsr(rc: RenderContext, psr: Element, counter: NoteCounter)
 }
 
 /** imageId da figura ligada de um Rectangle ancorado (PDF/EPS/PSD/raster da Links/); null se não liga nenhuma imagem. */
-export function inlineFigureId(rect: Element): string | null {
+export function inlineFigureId(rect: Element, imageIdOf: (name: string) => string = imageIdsFor([])): string | null {
     for (const link of Array.from(rect.getElementsByTagName('Link'))) {
         const uri = link.getAttribute('LinkResourceURI') || '';
         if (!/\.(pdf|eps|psd|jpe?g|png|gif|webp)$/i.test(uri)) continue;
         let base = uri.split('/').pop()!;
         try { base = decodeURIComponent(base); } catch { /* nome já cru */ }
-        return sanitizeImageFilename(toRasterName(base)).imageId;
+        return imageIdOf(base);
     }
     return null;
 }

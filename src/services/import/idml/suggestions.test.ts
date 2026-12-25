@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { applyIdmlSuggestions, styleContext, changedBySuggestion, importEstimate } from './suggestions';
 import { DEFAULT_CSS } from '../../../context/StyleContext';
-import { withCustomStyles } from '../../../pages/work/hooks/useEbookImport';
+import { withCustomStyles } from '../import-file';
 
 const mapping = { Titulo: { target: 'auto' as const }, Biblio: { target: 'auto' as const }, Mau: { target: 'p' as const }, Igual: { target: 'auto' as const } };
 

@@ -1,4 +1,4 @@
-import axios, { type InternalAxiosRequestConfig } from 'axios';
+import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 
 let accessToken: string | null = null;
 let isRefreshing = false;
@@ -84,8 +84,11 @@ apiClient.interceptors.response.use(
     } catch (refreshError) {
       failedQueue.forEach((q) => q.reject(refreshError));
       failedQueue = [];
-      setAccessToken(null);
-      window.location.href = '/login';
+      // Só o 401 diz que a sessão acabou. Servidor a reiniciar (502) ou rede em baixo: fica na página, com o texto por gravar.
+      if ((refreshError as AxiosError).response?.status === 401) {
+        setAccessToken(null);
+        window.location.href = '/login';
+      }
       return Promise.reject(refreshError);
     } finally {
       isRefreshing = false;

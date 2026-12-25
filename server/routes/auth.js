@@ -2,7 +2,7 @@ import { SignJWT } from 'jose';
 import { createHash, randomBytes } from 'crypto';
 import { db, stmt } from '../database.js';
 import { corsHeaders } from '../response.js';
-import { loginRateLimit } from '../middleware/rateLimit.js';
+import { loginRateLimit, loginSucceeded } from '../middleware/rateLimit.js';
 import { SECRET, requireAuth, requireAdmin } from '../middleware/auth.js';
 import { logActivity, actorFromUser } from '../log-activity.js';
 import { displayName } from '../display-name.js';
@@ -32,9 +32,12 @@ async function signAccessToken(user) {
     .sign(SECRET);
 }
 
-function makeRefreshCookie(token, maxAge) {
+// Path=/api/auth: o logout também tem de receber o cookie, senão a sessão ficava válida no servidor depois de sair.
+// O cookie antigo (Path=/api/auth/refresh) expira-se sempre: o browser enviava os dois, com esse, já gasto, à frente.
+function sessionHeaders(token, maxAge) {
   const secure = COOKIE_SECURE ? '; Secure' : '';
-  return `refresh_token=${encodeURIComponent(token)}; HttpOnly${secure}; SameSite=Strict; Path=/api/auth/refresh; Max-Age=${maxAge}`;
+  const cookie = (value, path, age) => ['Set-Cookie', `refresh_token=${encodeURIComponent(value)}; HttpOnly${secure}; SameSite=Strict; Path=${path}; Max-Age=${age}`];
+  return [...Object.entries(corsHeaders), cookie(token, '/api/auth', maxAge), cookie('', '/api/auth/refresh', 0)];
 }
 
 function issueRefreshToken(userId) {
@@ -58,19 +61,12 @@ async function authSuccessResponse(user) {
     JSON.stringify({ accessToken, user: publicUser(user) }),
     {
       status: 200,
-      headers: {
-        ...corsHeaders,
-        'Content-Type': 'application/json',
-        'Set-Cookie': makeRefreshCookie(rawRefresh, REFRESH_TOKEN_TTL_SECONDS),
-      },
+      headers: [...sessionHeaders(rawRefresh, REFRESH_TOKEN_TTL_SECONDS), ['Content-Type', 'application/json']],
     }
   );
 }
 
 export async function login(req) {
-  const limited = loginRateLimit(req, corsHeaders);
-  if (limited) return limited;
-
   let body;
   try { body = await req.json(); } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON' }), { status: 400, headers: corsHeaders });
@@ -83,6 +79,9 @@ export async function login(req) {
     return new Response(JSON.stringify({ error: 'Invalid input' }), { status: 400, headers: corsHeaders });
   }
 
+  const limited = loginRateLimit(req, corsHeaders, email);
+  if (limited) return limited;
+
   const user = stmt.getUserByEmail.get(email);
   if (!user || !(await Bun.password.verify(password, user.password))) {
     logActivity({ userId: null, userEmail: email }, 'login_failed',
@@ -90,6 +89,7 @@ export async function login(req) {
     return new Response(JSON.stringify({ error: 'Invalid credentials' }), { status: 401, headers: corsHeaders });
   }
 
+  loginSucceeded(req, email);
   logActivity({ userId: user.id, userEmail: user.email }, 'login_success', { req });
   return authSuccessResponse(user);
 }
@@ -97,8 +97,6 @@ export async function login(req) {
 // POST /api/auth/password { currentPassword, newPassword } — o próprio utilizador muda a sua palavra-passe.
 // Termina as outras sessões (refresh tokens) e devolve uma sessão nova para esta.
 export async function changePassword(req, user) {
-  const limited = loginRateLimit(req, corsHeaders); // a atual pode ser adivinhada: mesmo limite do login
-  if (limited) return limited;
   const fail = (error, status = 400) => new Response(JSON.stringify({ error }), { status, headers: corsHeaders });
 
   let body;
@@ -109,6 +107,9 @@ export async function changePassword(req, user) {
   if (newPassword.length > MAX_PASSWORD || currentPassword.length > MAX_PASSWORD) return fail('Password too long');
   if (newPassword === currentPassword) return fail('New password must differ from the current one');
 
+  const limited = loginRateLimit(req, corsHeaders, user.email); // a atual pode ser adivinhada: mesmo limite do login
+  if (limited) return limited;
+
   const id = Number(user.sub);
   const row = stmt.getPasswordHashById.get(id);
   // 403 e não 401: o cliente trata 401 como sessão expirada (refresh/logout).
@@ -117,6 +118,7 @@ export async function changePassword(req, user) {
     return fail('Current password is wrong', 403);
   }
 
+  loginSucceeded(req, user.email);
   stmt.setPassword.run(await Bun.password.hash(newPassword), id);
   stmt.deleteUserTokens.run(id);
   logActivity(actorFromUser(user), 'password_change', { req });
@@ -158,10 +160,7 @@ export async function logout(req) {
   }
   return new Response(null, {
     status: 204,
-    headers: {
-      ...corsHeaders,
-      'Set-Cookie': makeRefreshCookie('', 0),
-    },
+    headers: sessionHeaders('', 0),
   });
 }
 

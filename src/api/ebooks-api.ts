@@ -42,6 +42,8 @@ export interface Ebook {
     status: 'in_progress' | 'completed';
     created_at?: string;
     deleted_at?: string;
+    legacy_loaded_at?: string | null;   // AAAA-MM-DD em que veio da plataforma antiga (null = não veio de lá)
+    needs_import?: boolean;             // veio da plataforma antiga e ainda não tem conteúdo no editor (calculado pelo servidor)
     owner_email?: string | null;
     owner_name?: string | null;
     user_id?: number;
@@ -286,7 +288,7 @@ export const ebooksApi = {
         }),
 
     uploadImages: (isbn: string, formData: FormData) => 
-        apiClient.post(`/ebooks/${isbn}/images/batch`, formData, {
+        apiClient.post<{ saved: { id: string; filename: string }[] }>(`/ebooks/${isbn}/images/batch`, formData, {
             headers: { 'Content-Type': 'multipart/form-data' }
         }),
 
@@ -336,6 +338,8 @@ export const ebooksApi = {
         apiClient.post<{ content: { type: string; [key: string]: unknown }[]; stop_reason: string | null }>('/ai/indesign', { messages }, { timeout: 180_000, signal }),
     aiIndesignAlt: (images: { id: string; chapter: string; before: string; after: string; media_type: string; data: string }[], language: string, signal?: AbortSignal) =>
         apiClient.post<{ results: ({ id: string; alt: string; decorative: boolean } | { id: string; error: string })[] }>('/ai/indesign-alt', { images, language }, { timeout: 180_000, signal }),
+    aiIndesignCover: (image: { media_type: string; data: string }, signal?: AbortSignal) =>
+        apiClient.post<{ title: string; author: string }>('/ai/indesign-cover', { image }, { timeout: 120_000, signal }),
     validateIndesign: (formData: FormData, signal?: AbortSignal) =>
         apiClient.post<ValidationResult>('/indesign/validate', formData, { headers: { 'Content-Type': 'multipart/form-data' }, signal }),
     validateIndesignAccessibility: (formData: FormData, signal?: AbortSignal) =>

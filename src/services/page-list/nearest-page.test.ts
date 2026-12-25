@@ -11,12 +11,14 @@ test('pickFolio: último marcador já começado; antes do primeiro → o primeir
     expect(pickFolio([], 0)).toBeNull();
 });
 
-test('nearestPdfPage: exato; senão o folio mais próximo (empate → o anterior); sem mapa → undefined', () => {
+test('nearestPdfPage: exato; entre folios conhecidos conta a partir do anterior (sem passar o seguinte); fora, o mais próximo; sem mapa → undefined', () => {
     const map = new Map([[1, 5], [10, 14], [20, 24]]);
     expect(nearestPdfPage(map, 10)).toBe(14);
-    expect(nearestPdfPage(map, 12)).toBe(14);
-    expect(nearestPdfPage(map, 18)).toBe(24);
-    expect(nearestPdfPage(map, 15)).toBe(14); // 5 de 10 e 5 de 20 → anterior
+    expect(nearestPdfPage(map, 12)).toBe(16);
+    expect(nearestPdfPage(map, 19)).toBe(23);
+    expect(nearestPdfPage(new Map([[22, 22], [25, 25]]), 23)).toBe(23); // folio sem âncora: não fica na página do anterior
+    expect(nearestPdfPage(new Map([[1, 5], [4, 6]]), 3)).toBe(6); // nunca passa a página do folio seguinte
     expect(nearestPdfPage(map, 999)).toBe(24);
+    expect(nearestPdfPage(map, 0)).toBe(5);
     expect(nearestPdfPage(new Map(), 3)).toBeUndefined();
 });

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync } from 'fs';
 import { PORT, DATA_DIR, TEMP_DIR, ADMIN_EMAIL, ADMIN_PASSWORD } from './config.js';
 import { db, stmt, migrateGrammarToDb } from './database.js';
+import { seedAdmin } from './seed-admin.js';
 import { cleanupTempDir } from './temp-cleanup.js';
 import { handleRequest } from './router.js';
 import { purgeRateLimitStore } from './middleware/rateLimit.js';
@@ -26,17 +27,7 @@ startBackupScheduler();
 // Sistema do Painel, defaults "0 4 * * *"/"30 4 * * *") — ver server/scheduled-cleanup.js.
 startScheduledCleanup();
 
-async function seedAdmin() {
-  if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return null;
-  const existing = stmt.getUserByEmail.get(ADMIN_EMAIL);
-  if (existing) return existing.id;
-  const hash = await Bun.password.hash(ADMIN_PASSWORD);
-  const result = stmt.createUser.run(ADMIN_EMAIL, hash, 'admin', null, null);
-  console.log(`Admin user created: ${ADMIN_EMAIL}`);
-  return result.lastInsertRowid;
-}
-
-const adminId = await seedAdmin();
+const adminId = await seedAdmin(ADMIN_EMAIL, ADMIN_PASSWORD);
 if (adminId) {
   db.run('UPDATE ebooks SET user_id = ? WHERE user_id IS NULL', [adminId]);
 }

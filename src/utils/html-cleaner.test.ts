@@ -1,7 +1,7 @@
 import { test, expect, beforeAll } from 'bun:test';
 import { Window } from 'happy-dom';
 import '../services/indesign/happy-dom'; // DOMParser do bun (adaptador)
-import { cleanEditorHtml, cleanHtml, replaceOccurrences, countOccurrences } from './html-cleaner';
+import { cleanEditorHtml, cleanEpubHtml, cleanHtml, replaceOccurrences, countOccurrences } from './html-cleaner';
 
 beforeAll(() => {
   const win = new Window();
@@ -29,4 +29,14 @@ test('procurar/substituir: a mesma tag escrita de outra forma conta; uma tag dif
     expect(countOccurrences(book, `${find}a</p>`)).toBe(1);
     expect(countOccurrences(book, '1,5 (x)')).toBe(1);
     expect(replaceOccurrences(book, 'a</p>', '$1</p>').html).toContain('>$1</p>');
+});
+
+test('limpar um span com outro dentro não alastra a formatação do de dentro', () => {
+  const inner = 'a <span class="small-caps">b</span> c';
+  const expected = `<p>${inner} d</p>`;
+  expect(cleanEpubHtml(`<p><span class="comment-anchor" data-comment-id="x">${inner}</span> d</p>`)).toBe(expected);
+  expect(cleanEditorHtml(`<p><span class="grammar-error-highlight">${inner}</span> d</p>`)).toBe(expected);
+  expect(cleanEditorHtml(`<p><span>${inner}</span> d</p>`)).toBe(expected);
+  expect(cleanEpubHtml(`<p><span style="color: #231f20;">${inner}</span> d</p>`)).toBe(expected);
+  expect(cleanEpubHtml('<p><span style="color: #ff0000;">nota <span class="small-caps">b</span></span></p>')).toBe('<p class="footnote">nota <span class="small-caps">b</span></p>');
 });

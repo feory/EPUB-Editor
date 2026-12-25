@@ -408,8 +408,23 @@ test('título e autor: substituídos no OPF e no ncx, com escape; autor em falta
     expect(opf).toContain('<dc:creator>Samuel McDonald</dc:creator>');
     expect(await read(bytes, 'toc.ncx')).toContain('<docTitle><text>Progresso &amp; &lt;Fim&gt; $1</text></docTitle>');
     expect((await analyzeBook(bytes, { baseStyles: {} })).metadata.author).toBe('Samuel McDonald');
-    expect((await analyzeBook(source, { baseStyles: {} })).metadata).toEqual({ title: 'LIVRO_ebook', author: '', publisher: '', isbn: '', isbnInText: '' });
+    expect((await analyzeBook(source, { baseStyles: {} })).metadata).toEqual({ title: 'LIVRO_ebook', author: '', publisher: '', isbn: '', language: '', isbnInText: '', isbnPrintInText: '', fichaTecnica: '' });
+    const withLang = await convertBook(source, MAP, EDITOR_CSS, { language: 'pt-PT' });
+    expect(await read(withLang.bytes, 'content.opf')).toContain('<dc:language>pt-PT</dc:language>');
+    expect((await analyzeBook(withLang.bytes, { baseStyles: {} })).metadata.language).toBe('pt-PT');
     expect(await read((await convert(source)).bytes, 'content.opf')).toContain('<dc:title>LIVRO_ebook</dc:title>');
+});
+
+test('ISBN da ficha sem "e-" fica à parte do e-ISBN (costuma ser o da edição impressa)', async () => {
+    const print = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">ISBN: 978-972-44-2997-7</p>' }]);
+    expect((await analyzeBook(print, { baseStyles: {} })).metadata).toMatchObject({ isbnInText: '', isbnPrintInText: '9789724429977' });
+    const both = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">e-ISBN: 978-972-44-2975-5</p>' }]);
+    expect((await analyzeBook(both, { baseStyles: {} })).metadata).toMatchObject({ isbnInText: '9789724429755', isbnPrintInText: '' });
+});
+
+test('ficha técnica: o texto vai nos metadados do analyze (uma linha por parágrafo) para o assistente propor os campos em falta', async () => {
+    const source = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">Um capítulo.</p>' }, { href: 'ficha.xhtml', title: 'Ficha', body: '<p>Título original: X</p><p>Copyright © 2024 by Ana Autora</p><p>ISBN: 978-972-44-2997-7</p><p>EDIÇÕES 70</p>' }]);
+    expect((await analyzeBook(source, { baseStyles: {} })).metadata.fichaTecnica).toBe('Título original: X\nCopyright © 2024 by Ana Autora\nISBN: 978-972-44-2997-7\nEDIÇÕES 70');
 });
 
 test('ISBN e editora: acrescentados ao OPF e lidos pela importação; pageBreakSource sem espaço; e-ISBN da ficha sugerido', async () => {

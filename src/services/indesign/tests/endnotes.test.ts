@@ -72,7 +72,12 @@ test('cada grupo vai para o fim do seu capítulo, ligado nos dois sentidos; o ex
 
 test('nota sem chamada no texto fica na lista e é reportada', async () => {
     const r = await moveEndnotes(await book(NOTES, { ...CHAPTERS, 'c1.xhtml': `<p class="TXT">um${sup(1)}</p>` }));
-    expect(r.endnotes).toEqual({ ok: true, notes: 4, unlinked: ['c1.xhtml: 2'] });
+    expect(r.endnotes).toEqual({ ok: true, notes: 4, unlinked: ['c1.xhtml, nota 2'] });
+});
+
+test('dropUnlinked apaga a nota sem chamada e mantém a numeração das outras', async () => {
+    const r = await moveEndnotes(await book(NOTES, { ...CHAPTERS, 'c1.xhtml': `<p class="TXT">um${sup(1)}</p>` }), { dropUnlinked: true });
+    expect(r.endnotes).toEqual({ ok: true, notes: 4, unlinked: [], dropped: ['c1.xhtml, nota 2'] });
 });
 
 test('recusa (sem alterar nada) quando perderia ou trocaria conteúdo', async () => {
@@ -122,7 +127,7 @@ test('chamada sem expoente, colada ao texto e entre as vizinhas: passa a chamada
     ]) {
         const n = body.includes('fim.') ? 3 : 2;
         const r = await moveEndnotes(await book(THREE, { 'c1.xhtml': body }));
-        expect(r.endnotes).toEqual({ ok: true, notes: 3, unlinked: [], recovered: [expect.stringContaining(`c1.xhtml: ${n}`)] });
+        expect(r.endnotes).toEqual({ ok: true, notes: 3, unlinked: [], recovered: [expect.stringContaining(`c1.xhtml, nota ${n}`)] });
         const c1 = await (await open(r.bytes)).doc('c1.xhtml');
         const call = Array.from(c1.querySelectorAll('a._idFootnoteLink')).find(a => a.textContent === String(n))!;
         expect([call.textContent, call.parentElement!.localName, call.parentElement!.getAttribute('class')]).toEqual([String(n), 'sup', null]);
@@ -144,6 +149,6 @@ test('chamada sem expoente em dúvida fica por ligar: solta, antes da anterior, 
         `<p class="TXT">Terra${flat(2)}</p><p class="TXT">um${sup(1)} três${sup(3)}</p>`,   // antes da nota 1
     ]) {
         const r = await moveEndnotes(await book(THREE, { 'c1.xhtml': body }));
-        expect(r.endnotes).toEqual({ ok: true, notes: 3, unlinked: ['c1.xhtml: 2'] });
+        expect(r.endnotes).toEqual({ ok: true, notes: 3, unlinked: ['c1.xhtml, nota 2'] });
     }
 });

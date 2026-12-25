@@ -83,3 +83,9 @@ test('importEpub: imagem com src codificado (%28) é importada', async () => {
     await importEpub(new File([await zip.generateAsync({ type: 'arraybuffer' })], 'livro.epub'), undefined, api);
     expect(calls.map(c => c[0])).toContain('uploadImages');
 });
+
+test('importEpub para um livro que já existe: só conteúdo, sem criar nem tocar em capa e metadados', async () => {
+    const { api, calls } = fakeApi();
+    expect(await importEpub(await makeEpub(), undefined, api, () => {}, '9789720000009')).toBe('9789720000009');
+    expect(calls.map(c => [c[0], c[1]])).toEqual([['saveContent', '9789720000009']]);
+});

@@ -10,6 +10,7 @@ import { b2Configured } from '../b2-client.js';
 import { runAndLog, rescheduleBackup } from '../backup.js';
 import { parseCron } from '../cron-schedule.js';
 import * as presence from '../presence.js';
+import { runTool } from '../run-tool.js';
 import pkg from '../../package.json' with { type: 'json' };
 import {
   runHistoryCleanup, cleanupRetentionDays, cleanupSchedule, rescheduleCleanup,
@@ -253,10 +254,8 @@ let epubcheckVersion = null;
 function readEpubcheckVersion() {
   epubcheckVersion ??= (async () => {
     try {
-      const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, "--version"], { stdout: "pipe", stderr: "pipe" });
-      const version = await Bun.readableStreamToText(proc.stdout);
-      await proc.exited;
-      if (proc.exitCode === 0) return version.trim();
+      const { exitCode, stdout } = await runTool(["java", "-jar", EPUBCHECK_JAR, "--version"], 30_000);
+      if (exitCode === 0) return stdout.trim();
     } catch {}
     epubcheckVersion = null;
     return "not installed";
@@ -286,15 +285,22 @@ export async function languageToolStatus() {
   return new Response(JSON.stringify({ available }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
-export async function languageTool(req) {
+export async function languageTool(req, timeoutMs = 120_000) {
   const ltBase = (process.env.LANGUAGETOOL_URL || "https://api.languagetool.org").replace(/\/$/, "");
   const body = await req.text();
-  const ltResp = await fetch(`${ltBase}/v2/check`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-  });
-  const data = await ltResp.text();
+  let ltResp, data;
+  try {
+    ltResp = await fetch(`${ltBase}/v2/check`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    data = await ltResp.text();
+  } catch (err) {
+    if (err.name !== 'TimeoutError') throw err;
+    return Response.json({ error: 'LanguageTool timeout' }, { status: 504, headers: corsHeaders });
+  }
   return new Response(data, {
     status: ltResp.status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useEbookRow, deleteLabels, ebookMenuItems } from './ebookRow';
-import { ImageIcon, Check, X, Loader2, Trash2, Download, RotateCcw, Info } from 'lucide-react';
+import { OriginTag } from './OriginTag';
+import { ImageIcon, Check, X, Loader2, Trash2, Download, RotateCcw, Info, FileInput } from 'lucide-react';
 import type { Ebook } from '../../api/ebooks-api';
 import { MetadataViewModal } from './CompletedTable';
 import { OverflowMenu } from '../../components/OverflowMenu';
@@ -19,11 +20,12 @@ interface EbookGridProps {
     coverVersions?: Record<string, number>;
     onDownloadEpub: (isbn: string) => Promise<void>;
     onReopen?: (e: React.MouseEvent, ebook: Ebook) => void;
+    onImport?: (ebook: Ebook) => void;   // livro da plataforma antiga sem conteúdo: em vez de Reabrir
     emptyMessage?: string;
 }
 
 export const EbookGrid: React.FC<EbookGridProps> = ({
-    ebooks, onNavigate, onOpenMetadata, onOpenCover, onComplete, onShare, onDelete, isShared, ownerLabel, isDeleting, coverVersions, onDownloadEpub, onReopen, emptyMessage,
+    ebooks, onNavigate, onOpenMetadata, onOpenCover, onComplete, onShare, onDelete, isShared, ownerLabel, isDeleting, coverVersions, onDownloadEpub, onReopen, onImport, emptyMessage,
 }) => {
     const row = useEbookRow();
     const [viewingEbook, setViewingEbook] = useState<Ebook | null>(null);
@@ -53,6 +55,7 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                                 onError={(e) => (e.currentTarget.style.display = 'none')}
                             />
                             <ImageIcon size={24} className="absolute text-slate-300 pointer-events-none" />
+                            <OriginTag ebook={ebook} className="absolute top-2 left-2 shadow-md" />
                         </div>
                         {/* Info */}
                         <div className="flex flex-col flex-1 px-3 pt-2 pb-1 gap-0.5">
@@ -138,7 +141,12 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                                         onClick={async (e) => { e.stopPropagation(); await row.download(ebook.ebook_isbn, onDownloadEpub); }}>
                                         {row.downloading(ebook.ebook_isbn) ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                                     </button>
-                                    {onReopen && (
+                                    {ebook.needs_import && onImport ? (
+                                        <button className="flex-1 flex items-center justify-center p-2 rounded border border-border text-text-muted hover:border-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all"
+                                            onClick={(e) => { e.stopPropagation(); onImport(ebook); }} title="Importar para o editor" aria-label="Importar para o editor">
+                                            <FileInput size={14} />
+                                        </button>
+                                    ) : onReopen && (
                                         <button className="flex-1 flex items-center justify-center p-2 rounded border border-border text-text-muted hover:border-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-all"
                                             onClick={(e) => onReopen(e, ebook)} title="Reabrir">
                                             <RotateCcw size={14} />

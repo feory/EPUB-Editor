@@ -6,6 +6,7 @@
 import { insertChapterMarkers, refreshChapterMarkers, chapterMarkerHtml } from './chapters';
 import { isColumnPlaceholder } from './containers';
 import { isBreakClass } from './chapter-filler';
+import { unwrapSpans } from './unwrap-spans';
 import { INDENT_CONTROLLED_CLASSES, SPECIAL_INDENT_CLASSES, TITLE_LIKE_CLASSES, ALINEA_PROTECTED_CLASSES, NO_DROP_CAP_CLASSES } from './editor-classes';
 
 // Procurar/substituir: texto literal, mas as tags de abertura comparam-se pelo que dizem e não por como se escrevem. A caixa de HTML mostra
@@ -60,7 +61,7 @@ const PATTERNS = {
   emptyParagraph: /<p(?![^>]*class=)[^>]*>\s*<\/p>/gi,
   // Remove bare span tags (no attributes) but keep content: <span>...</span> → ...
   // Does NOT match: <span class="...">, <span style="...">, etc.
-  bareSpanTag: /<span\s*>([\s\S]*?)<\/span>/gi,
+  bareSpanTag: /^<span\s*>$/i,
 
   // Links and spans
   links: /<a\b[^>]*>([\s\S]*?)<\/a>/gi,
@@ -70,17 +71,17 @@ const PATTERNS = {
   // Uses greedy matching for outer spans and lazy for content capture
   redSpanInParagraph: /<p[^>]*>(?:<span[^>]*>)*<span[^>]*style="[^"]*color:\s*(?:#ff0000|rgb\(255,\s*0,\s*0\))[^"]*"[^>]*>([\s\S]*?)<\/span>(?:<\/span>)*<\/p>/gi,
   grayFont: /<font\s+color=["']?#231f20["']?[^>]*>([\s\S]*?)<\/font>/gi,
-  graySpan: /<span\s+style="[^"]*color:\s*(?:#231f20|rgb\(35,\s*31,\s*32\))[^"]*">([\s\S]*?)<\/span>/gi,
+  graySpan: /^<span\s+style="[^"]*color:\s*(?:#231f20|rgb\(35,\s*31,\s*32\))[^"]*">$/i,
 
   // Superscript spacing
   supLeadingSpace: /<sup>\s+/gi,
   supTrailingSpace: /\s+<\/sup>/gi,
 
   // Grammar highlights (for editor)
-  grammarHighlight: /<span[^>]*class=["']grammar-error-highlight["'][^>]*>(.*?)<\/span>/gi,
+  grammarHighlight: /^<span[^>]*class=["']grammar-error-highlight["'][^>]*>$/i,
 
   // Comment anchors (editor-only, ver comments.js) — nunca exportados para o EPUB
-  commentAnchor: /<span[^>]*class=["'][^"']*\bcomment-anchor\b[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi,
+  commentAnchor: /^<span[^>]*class=["'][^"']*\bcomment-anchor\b[^"']*["'][^>]*>$/i,
 
   // List items formatted as paragraphs (alíneas)
   // Matches: <p>a) text</p>, <p>1) text</p>, <p>i) text</p>, e também o marcador envolvido
@@ -113,11 +114,11 @@ export function cleanHtml(html: string, options: CleanHtmlOptions = {}): string 
 
   // Single pass for all replacements (order matters for some transformations)
   if (removeGrammarHighlights) {
-    cleaned = cleaned.replace(PATTERNS.grammarHighlight, '$1');
+    cleaned = unwrapSpans(cleaned, (tag) => PATTERNS.grammarHighlight.test(tag));
   }
 
   if (removeCommentAnchors) {
-    cleaned = cleaned.replace(PATTERNS.commentAnchor, '$1');
+    cleaned = unwrapSpans(cleaned, (tag) => PATTERNS.commentAnchor.test(tag));
   }
 
   if (removeEmptyParagraphs) {
@@ -127,12 +128,7 @@ export function cleanHtml(html: string, options: CleanHtmlOptions = {}): string 
 
   if (removeEmptySpans) {
     // Remove bare span tags (no attributes) but keep their content
-    // Iterative to handle nested bare spans: <span><span>text</span></span>
-    let beforeClean = '';
-    while (beforeClean !== cleaned) {
-      beforeClean = cleaned;
-      cleaned = cleaned.replace(PATTERNS.bareSpanTag, '$1');
-    }
+    cleaned = unwrapSpans(cleaned, (tag) => PATTERNS.bareSpanTag.test(tag));
   }
 
   if (removeLinks) {
@@ -141,12 +137,16 @@ export function cleanHtml(html: string, options: CleanHtmlOptions = {}): string 
 
   if (convertRedSpansToFootnotes) {
     cleaned = cleaned.replace(PATTERNS.redFontInParagraph, '<p class="footnote">$1</p>');
-    cleaned = cleaned.replace(PATTERNS.redSpanInParagraph, '<p class="footnote">$1</p>');
+    cleaned = cleaned.replace(PATTERNS.redSpanInParagraph, (_m, inner: string) => {
+      // o último </span> pode ser de um span de dentro (versaletes no fim da nota): repõe-se
+      const missing = (inner.match(/<span\b/gi)?.length ?? 0) - (inner.match(/<\/span>/gi)?.length ?? 0);
+      return `<p class="footnote">${inner}${'</span>'.repeat(Math.max(0, missing))}</p>`;
+    });
   }
 
   if (removeGraySpans) {
     cleaned = cleaned.replace(PATTERNS.grayFont, '$1');
-    cleaned = cleaned.replace(PATTERNS.graySpan, '$1');
+    cleaned = unwrapSpans(cleaned, (tag) => PATTERNS.graySpan.test(tag));
   }
 
   if (fixSupSpacing) {
@@ -166,15 +166,7 @@ export function cleanHtml(html: string, options: CleanHtmlOptions = {}): string 
   // and spans mixed with other content are all handled correctly.
   cleaned = cleaned.replace(
     /<p([^>]*class="[^"]*footnote[^"]*"[^>]*)>([\s\S]*?)<\/p>/gi,
-    (_match, attrs: string, content: string) => {
-      let inner = content;
-      let prev = '';
-      while (prev !== inner) {
-        prev = inner;
-        inner = inner.replace(/<span\s*>([\s\S]*?)<\/span>/gi, '$1');
-      }
-      return `<p${attrs}>${inner}</p>`;
-    }
+    (_match, attrs: string, content: string) => `<p${attrs}>${unwrapSpans(content, (tag) => PATTERNS.bareSpanTag.test(tag))}</p>`
   );
 
   return cleaned;

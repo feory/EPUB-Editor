@@ -51,3 +51,12 @@ test('compressImages: reduz a largura e recodifica, mantém o nome', async () =>
 
   expect((await call({ maxWidth: 10 })).status).toBe(400);
 });
+
+test('batchImages: uma escrita que falha não perde a imagem que lá estava', async () => {
+  const dir = join(DATA_DIR, isbn, 'images');
+  await upload('capitulo.png', 'image/png');
+  mkdirSync(join(dir, 'capitulo.jpg.tmp')); // o destino temporário é uma pasta: a escrita rebenta
+  await expect(upload('capitulo.jpg', 'image/jpeg')).rejects.toThrow();
+  expect(readdirSync(dir)).toContain('capitulo.png');
+  rmSync(join(dir, 'capitulo.jpg.tmp'), { recursive: true });
+});

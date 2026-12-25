@@ -17,7 +17,7 @@ import type { PageAnchor } from '../services/page-list/pdf-text';
 import { EpubMappingModal } from './EpubMappingModal';
 import { scanEpubClasses } from '../services/import/epub-importer';
 import { detectFormat } from '../services/import/import-file';
-import type { EpubClassInfo } from '../services/import/epub-importer';
+import type { EpubClassInfo } from '../services/import/epub-legacy';
 import type { ImportOptions } from '../utils/html-cleaner';
 import type { DocxStyleMapping } from '../services/import/document-importer';
 import { useEbookWork } from './work/useEbookWork';

@@ -201,6 +201,16 @@ export const TOOL_SPECS = {
  * o guia de quando usar cada uma está em INDESIGN_SYSTEM (server/routes/ai.js).
  */
 export const INDESIGN_VALIDATIONS = /** @type {const} */ (['notes', 'epub', 'accessibility']);
+// Propriedades partilhadas por clean_indesign e convert_indesign.
+const INDESIGN_NOTES_DROP = { drop_unlinked_notes: { type: 'boolean', description: 'Apagar as notas do fim do livro que não têm chamada no texto (implica mover as notas). Só se o utilizador aceitou: apaga texto.' } };
+const INDESIGN_METADATA = {
+  title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
+  author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
+  publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
+  isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+  language: { type: 'string', description: 'Código da língua do livro (ex. pt-PT) quando falta ou está errada nos metadados (opcional). Só a do texto: o analyze mostra a língua dos metadados.' },
+};
+const INDESIGN_REPLACEMENTS = { replacements: { type: 'array', description: 'Substituir texto do livro por outro (ex. corrigir um ISBN escrito na Ficha Técnica; é diferente de isbn, que só muda o metadado). Só se o utilizador pediu, com o texto exacto a trocar. Só texto dentro de um mesmo parágrafo/formatação, nunca atributos; um "from" que não exista é erro e nada é gravado.', items: { type: 'object', properties: { from: { type: 'string', description: 'Texto actual, tal como está no livro.' }, to: { type: 'string', description: 'Texto novo (pode ser vazio para apagar).' } }, required: ['from', 'to'] } } };
 export const INDESIGN_TOOL_SPECS = {
   analyze_indesign: {
     step: 'A analisar o EPUB…',
@@ -216,10 +226,7 @@ export const INDESIGN_TOOL_SPECS = {
         targets: { type: 'object', additionalProperties: { type: 'string' }, description: 'Só os alvos a MUDAR no mapa sugerido: { "p.Classe": "h3", "span.X": "i" }. Alvos de p/h: "h1"–"h6", classes do editor (ex. "p-center p-bold", "p-legendas", "p-quote", "alinea", "p-small"), "" (automático pelo CSS original), "__own__" (estilo próprio do livro, igual ao original) ou "__remove__" (apaga o texto). Alvos de span: "i", "b", "u", "sup", "sub", "small-caps", "drop-cap", "" ou "__remove__"; vários separados por espaço ("b i").' },
         join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
         move_endnotes: { type: 'boolean', description: 'Mover as notas do fim do livro para o fim de cada capítulo. Só se o utilizador aceitou.' },
-        title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
-        author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
-        publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
-        isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+        ...INDESIGN_NOTES_DROP, ...INDESIGN_METADATA, ...INDESIGN_REPLACEMENTS,
         image_height: { type: 'integer', description: 'Altura das imagens em % do ecrã (1–100). Só se o utilizador se queixar do tamanho das imagens; sugere 60.' },
       },
     },
@@ -231,10 +238,24 @@ export const INDESIGN_TOOL_SPECS = {
       type: 'object',
       properties: {
         join_line_breaks: { type: 'boolean', description: 'Juntar os <br/> do paginador. Só se o utilizador aceitou.' },
-        title: { type: 'string', description: 'Título que substitui o do livro (opcional).' },
-        author: { type: 'string', description: 'Autor que substitui o do livro (opcional).' },
-        publisher: { type: 'string', description: 'Editora que substitui a do livro (opcional).' },
-        isbn: { type: 'string', description: 'ISBN-13 que substitui o do livro (opcional; tem de ser válido).' },
+        move_endnotes: { type: 'boolean', description: 'Mover as notas do fim do livro para o fim de cada capítulo (sem adaptar ao editor). Só se o utilizador aceitou.' },
+        ...INDESIGN_NOTES_DROP, ...INDESIGN_METADATA, ...INDESIGN_REPLACEMENTS,
+      },
+    },
+  },
+  read_cover: {
+    step: 'A ler a capa…',
+    description: 'Lê com o modelo de visão o título e o autor escritos na imagem da capa do EPUB anexado. Só quando o título (ou o autor) não se consegue identificar nos metadados, no nome do ficheiro nem na Ficha Técnica. O resultado é uma leitura: confirma com o utilizador antes de o usar. Sem argumentos.',
+    schema: { type: 'object', properties: {} },
+  },
+  replace_image: {
+    step: 'A trocar a imagem…',
+    description: 'Troca uma imagem do EPUB anexado (a capa ou outra) pela imagem que o utilizador anexou. Só quando ele o pede E anexou a imagem nova. A imagem nova é re-codificada para o tipo da original (JPEG ou PNG); as referências e o texto alternativo ficam. O resultado é o EPUB com a imagem trocada, para descarregar; as ferramentas seguintes já o usam.',
+    schema: {
+      type: 'object',
+      properties: {
+        target: { type: 'string', description: '"cover" (a capa, por omissão) ou o caminho da imagem (analyze_indesign → imagens.lista).' },
+        file: { type: 'string', description: 'Nome da imagem anexada a usar; por omissão a última.' },
       },
     },
   },
@@ -249,6 +270,16 @@ export const INDESIGN_TOOL_SPECS = {
       },
     },
   },
+  move_endnotes_indesign: {
+    step: 'A mover as notas…',
+    description: 'SÓ move as notas do fim do livro para o fim de cada capítulo, sem limpar nem adaptar ao editor (o resto do EPUB fica igual). Só se o utilizador o pediu. Em dúvida recusa e não altera nada ("motivo"). Guarda o resultado para validar e descarregar. Opcional: drop_unlinked_notes apaga as notas sem chamada no texto (só se o utilizador aceitou).',
+    schema: {
+      type: 'object',
+      properties: {
+        drop_unlinked_notes: { type: 'boolean', description: 'Apagar as notas que não têm chamada no texto. Só se o utilizador aceitou: apaga texto.' },
+      },
+    },
+  },
   fix_indesign: {
     step: 'A corrigir o EPUB…',
     description: 'CORRIGE os erros de ligações partidas (EPUBCheck RSC-012 "Fragment identifier is not defined" ou ficheiro em falta; ACE "link-name" numa ligação dessas): retira só a ligação, o texto e as imagens ficam. Altera o anexo e o último resultado, que o utilizador pode descarregar. Não corrige outros erros. Devolve as ligações retiradas. Sem argumentos.',
@@ -256,8 +287,13 @@ export const INDESIGN_TOOL_SPECS = {
   },
   describe_images: {
     step: 'A descrever as imagens…',
-    description: 'Gera texto alternativo para as imagens do EPUB sem ele (capa incluída) com o modelo de visão e mostra-o no painel para o utilizador rever e aprovar. Só o aprovado é aplicado: num EPUB igual ao anexo (sem optimizar nem adaptar) e na optimização ou adaptação seguinte. Sem argumentos. Demora (uma chamada por imagem).',
-    schema: none,
+    description: 'Gera texto alternativo para as imagens do EPUB sem ele (capa incluída) com o modelo de visão e mostra-o no painel para o utilizador rever e aprovar. Só o aprovado é aplicado: num EPUB igual ao anexo (sem optimizar nem adaptar) e na optimização ou adaptação seguinte. Demora (uma chamada por imagem). for_conversion: true quando é para entrar numa optimização ou adaptação (então o painel NÃO oferece um EPUB só com os textos); omite-o quando o utilizador pediu apenas o texto alternativo.',
+    schema: {
+      type: 'object',
+      properties: {
+        for_conversion: { type: 'boolean', description: 'true se os textos vão entrar em clean_indesign ou convert_indesign (não se oferece o EPUB só com os textos). Omitir se o pedido foi só o texto alternativo.' },
+      },
+    },
   },
   search_docs: TOOL_SPECS.search_docs,
 };

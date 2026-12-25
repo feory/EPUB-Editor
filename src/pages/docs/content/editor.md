@@ -11,7 +11,7 @@ Quando entras, vês os teus livros em dois separadores:
 - **Em Progresso** — os livros em que estás a trabalhar.
 - **Concluído** — os livros terminados. Os livros concluídos **não abrem no editor**, para ninguém os estragar por engano.
 
-Podes ver os livros em **grelha** (capas) ou em **tabela**; a escolha fica guardada. Há pesquisa e um filtro **Todos / Meus / Partilhados comigo**.
+Podes ver os livros em **grelha** (capas) ou em **tabela**; a escolha fica guardada. Há pesquisa e um filtro **Todos / Meus / Partilhados comigo**. No separador **Concluído** podes também filtrar por **editora**, **ano** e **origem** ("Epub 2" = veio da plataforma antiga) e ordenar; aparecem 50 livros por página. Os livros "Epub 2" ainda sem conteúdo no editor têm **Importar para o editor** em vez de **Reabrir**: escolhes os estilos, como na Importação EPUB 2.0, e o livro passa para **Em Progresso**.
 
 Em cada livro tens um menu com:
 
@@ -194,7 +194,7 @@ Para os leitores poderem saltar «para a página 57» como no livro em papel. A 
 ## 10. Comentários, histórico e comparação
 
 - **Comentários** (**Ajustes → Comentários**): seleciona um trecho de texto e comenta; os colegas respondem. Cada comentário fica ligado ao texto a que se refere.
-- **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados.
+- **Histórico**: guarda versões do livro. Podes **ver**, **marcar** uma versão com nome (as marcadas por ti nunca são apagadas pela limpeza automática; as versões da IA são apagadas ao fim do prazo) e **voltar atrás**. Também lista os **EPUBs** exportados; ao fim do prazo, a limpeza automática deixa só o atual.
 - **Comparação**: compara o livro atual com um **ficheiro** que carregues ou com uma **versão do histórico**. Mostra o que foi acrescentado, removido ou modificado, e assinala quando só a formatação mudou. Clicar numa diferença leva ao parágrafo.
 - **PDF de Impressão**: se importaste a partir de um PDF, podes consultá-lo ao lado do texto e saltar para a página correspondente.
 - **Estatísticas**: palavras, caracteres, capítulos e outros números do livro.

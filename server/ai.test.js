@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 
 process.env.JWT_SECRET ??= 'test-secret'; // config.js exige-o ao ser importado
-const { makeChat, makeAlt, makeIdmlStyles } = await import('./routes/ai.js');
+const { makeChat, makeAlt, makeCover, makeIdmlStyles } = await import('./routes/ai.js');
 const makeChatWith = makeChat;
 const { uid, post } = await import('./test-helpers.js');
 const { TOOL_SPECS } = await import('../shared/ai-contract.js');
@@ -189,6 +189,16 @@ const altBackend = (impl) => { const calls = []; return { calls, create: async (
 const reply = (text) => ({ content: [{ type: 'text', text }], stop_reason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5 } });
 const altReq = (images, language = 'pt') => post({ images, language });
 
+test('cover: lê título e autor da imagem do pedido; imagem inválida e resposta sem JSON são erro', async () => {
+  const b = altBackend(() => reply('{"title":"Os Poemas","author":"Ana"}'));
+  const res = await makeCover(b)(post({ image: { media_type: 'image/jpeg', data: 'QUJD' } }), user());
+  expect(await res.json()).toEqual({ title: 'Os Poemas', author: 'Ana' });
+  expect(b.calls[0].messages[0].content[0]).toMatchObject({ type: 'image', source: { media_type: 'image/jpeg', data: 'QUJD' } });
+  expect((await makeCover(b)(post({ image: { media_type: 'text/html', data: 'QUJD' } }), user())).status).toBe(400);
+  expect((await makeCover(altBackend(() => reply('sem json')))(post({ image: { media_type: 'image/png', data: 'QUJD' } }), user())).status).toBe(502);
+  expect((await makeCover(null)(post({}), user())).status).toBe(503);
+});
+
 test('alt: pedido de visão com a imagem, o contexto e a língua; devolve os textos por ordem', async () => {
   const b = altBackend((_p, n) => reply(n === 1 ? '{"alt":"Mapa da região norte","decorative":false}' : '```json\n{"alt":"","decorative":true}\n```'));
   const run = makeAlt(b, async () => img);
@@ -251,7 +261,7 @@ test('Importação InDesign: o chat usa o prompt e as ferramentas próprias; o a
   const b = fakeClient(ok);
   await makeChat(b, { system: INDESIGN_SYSTEM, tools: INDESIGN_TOOLS })(post({ messages: msgs }), user());
   expect(b.calls[0].system).toBe(INDESIGN_SYSTEM);
-  expect(b.calls[0].tools.map((t) => t.name)).toEqual(['analyze_indesign', 'convert_indesign', 'clean_indesign', 'validate_indesign', 'fix_indesign', 'describe_images', 'search_docs']);
+  expect(b.calls[0].tools.map((t) => t.name)).toEqual(['analyze_indesign', 'convert_indesign', 'clean_indesign', 'read_cover', 'replace_image', 'validate_indesign', 'move_endnotes_indesign', 'fix_indesign', 'describe_images', 'search_docs']);
 
   expect(inlineImage({ media_type: 'image/jpeg', data: 'QUJD' })).toEqual({ mediaType: 'image/jpeg', data: 'QUJD' });
   for (const bad of [null, { media_type: 'image/tiff', data: 'QUJD' }, { media_type: 'image/png', data: '' }, { media_type: 'image/png', data: 'não<base64>' }, { media_type: 'image/png', data: 'A'.repeat(2_000_001) }]) {

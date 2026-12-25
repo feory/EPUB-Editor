@@ -6,6 +6,7 @@ import { corsHeaders, handleGetFile, safeSegment } from '../response.js';
 import { DATA_DIR } from '../config.js';
 import { debugLog } from '../log.js';
 import { compressOptions, compressImageBuffer } from '../image-compress.js';
+import { runTool } from '../run-tool.js';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'PNG', 'JPG', 'JPEG', 'GIF', 'WEBP'];
 const MAX_IMAGE_SIZE = 2_000_000;
@@ -40,6 +41,23 @@ async function writeImageFile(imagesDir, name, data) {
   }
 }
 
+// Grava ao lado (.tmp) e só com a imagem nova em disco apaga as variantes: uma escrita falhada não perde a que havia.
+// (Apagar depois de gravar com o nome final não serve: num disco que não distingue maiúsculas, apagar fig.PNG levava a fig.png nova.)
+async function replaceImage(imagesDir, thumbnailsDir, id, filename, data) {
+  const tmp = `${filename}.tmp`;
+  try { await writeImageFile(imagesDir, tmp, data); }
+  catch (err) { safeUnlink(join(imagesDir, tmp)); throw err; }
+  clearImageVariants(imagesDir, thumbnailsDir, id, filename);
+  await rename(join(imagesDir, tmp), join(imagesDir, filename));
+}
+
+// Um ficheiro defeituoso pode pendurar o Ghostscript/ImageMagick: ao fim do limite o processo é morto e conta como conversão falhada.
+export async function convertImage(cmd, timeout = 60_000) {
+  const { exitCode, interrupted } = await runTool(cmd, timeout);
+  if (interrupted) console.warn(`[images] ${cmd[0]} interrompido (limite de ${timeout / 1000} s)`);
+  return exitCode === 0 && !interrupted;
+}
+
 // Rasteriza um EPS (Illustrator vetorial) para PNG a 300dpi com Ghostscript (cor, nítido).
 // Fallback: o preview raster embutido no DOS-EPS (cinza, baixa-res) via sharp, se o gs faltar.
 // Antialiasing (-dTextAlphaBits/-dGraphicsAlphaBits=4): sem ele o gs desenha texto e traços vetoriais sem suavizar.
@@ -50,11 +68,9 @@ async function epsToPng(buffer) {
   const epsPath = `${base}.eps`, pngPath = `${base}.png`;
   await Bun.write(epsPath, buffer);
   try {
-    const proc = Bun.spawn(
-      ['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-r300', `-sOutputFile=${pngPath}`, epsPath],
-      { stdout: 'ignore', stderr: 'ignore' });
-    await proc.exited;
-    if (proc.exitCode === 0 && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
+    const ok = await convertImage(
+      ['gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', '-dEPSCrop', '-sDEVICE=png16m', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-r300', `-sOutputFile=${pngPath}`, epsPath]);
+    if (ok && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
   } catch { /* gs ausente */ }
   finally { safeUnlink(epsPath); safeUnlink(pngPath); }
   // Fallback sem gs: preview TIFF embutido (DOS-EPS, magic C5D0D3C6; offset/len em 20/24, LE). Baixa resolução (~320 px): avisa, para não degradar em silêncio.
@@ -80,9 +96,8 @@ async function psdToPng(buffer) {
   try {
     for (const cmd of ['magick', 'convert']) {
       try {
-        const proc = Bun.spawn([cmd, `psd:${psdPath}[0]`, pngPath], { stdout: 'ignore', stderr: 'ignore' });
-        await proc.exited;
-        if (proc.exitCode === 0 && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
+        const ok = await convertImage([cmd, `psd:${psdPath}[0]`, pngPath]);
+        if (ok && existsSync(pngPath)) return await Bun.file(pngPath).arrayBuffer();
       } catch { /* binário ausente — tenta o próximo */ }
     }
   } finally { safeUnlink(psdPath); safeUnlink(pngPath); }
@@ -248,8 +263,7 @@ export async function saveSingleImage(req, isbn, imageId) {
   const rawExt = (image.type?.split('/')[1] || 'png').replace(/[^a-z]/gi, '').toLowerCase();
   const validExts = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
   const ext = validExts.has(rawExt) ? rawExt : 'png';
-  clearImageVariants(imagesDir, thumbnailsDir, imageId, `${imageId}.${ext}`);
-  await writeImageFile(imagesDir, `${imageId}.${ext}`, image);
+  await replaceImage(imagesDir, thumbnailsDir, imageId, `${imageId}.${ext}`, image);
   return Response.json({ message: 'Image saved' }, { headers: corsHeaders });
 }
 
@@ -273,7 +287,7 @@ export async function batchImages(req, isbn) {
     if (/\.eps$/i.test(file.name)) {
       const id = sanitizeName(file.name.replace(/\.eps$/i, '')) || 'image';
       const png = await epsToPng(await file.arrayBuffer());
-      if (png) { clearImageVariants(imagesDir, thumbnailsDir, id, `${id}.png`); await writeImageFile(imagesDir, `${id}.png`, png); saved.push({ id, filename: `${id}.png` }); }
+      if (png) { await replaceImage(imagesDir, thumbnailsDir, id, `${id}.png`, png); saved.push({ id, filename: `${id}.png` }); }
       else debugLog(`[EPS] conversão falhou (gs ausente?): ${file.name}`);
       continue;
     }
@@ -281,7 +295,7 @@ export async function batchImages(req, isbn) {
     if (/\.psd$/i.test(file.name)) {
       const id = sanitizeName(file.name.replace(/\.psd$/i, '')) || 'image';
       const png = await psdToPng(await file.arrayBuffer());
-      if (png) { clearImageVariants(imagesDir, thumbnailsDir, id, `${id}.png`); await writeImageFile(imagesDir, `${id}.png`, png); saved.push({ id, filename: `${id}.png` }); }
+      if (png) { await replaceImage(imagesDir, thumbnailsDir, id, `${id}.png`, png); saved.push({ id, filename: `${id}.png` }); }
       else debugLog(`[PSD] conversão falhou (ImageMagick ausente?): ${file.name}`);
       continue;
     }
@@ -289,15 +303,14 @@ export async function batchImages(req, isbn) {
     if (/\.tiff?$/i.test(file.name)) {
       const id = sanitizeName(file.name.replace(/\.tiff?$/i, '')) || 'image';
       const jpeg = await tiffToJpeg(await file.arrayBuffer());
-      if (jpeg) { clearImageVariants(imagesDir, thumbnailsDir, id, `${id}.jpg`); await writeImageFile(imagesDir, `${id}.jpg`, jpeg); saved.push({ id, filename: `${id}.jpg` }); }
+      if (jpeg) { await replaceImage(imagesDir, thumbnailsDir, id, `${id}.jpg`, jpeg); saved.push({ id, filename: `${id}.jpg` }); }
       else debugLog(`[TIFF] conversão falhou (sharp ausente?): ${file.name}`);
       continue;
     }
     let filename = sanitizeName(file.name);
     if (!filename.match(/\.(png|jpg|jpeg|gif|webp)$/i)) filename += '.png';
     const id = filename.replace(/\.(png|jpg|jpeg|gif|webp)$/i, '');
-    clearImageVariants(imagesDir, thumbnailsDir, id, filename);
-    await writeImageFile(imagesDir, filename, file);
+    await replaceImage(imagesDir, thumbnailsDir, id, filename, file);
     saved.push({ id, filename });
   }
 

@@ -61,7 +61,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
             const entry = await printPdfs.get(isbn);
             if (!entry) { setStatus('missing'); return; }
             const pdfjsLib = await import('pdfjs-dist');
-            pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.mjs', import.meta.url).toString();
+            pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
             // getDocument neutraliza o ArrayBuffer que recebe: cópia própria para o proxy do viewer (os bytes são partilhados, ver printPdfs).
             const pdf = await pdfjsLib.getDocument({ data: entry.data.slice(0) }).promise;
             pdfRef.current = pdf;

@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { sanitizeImageFilename, toRasterName } from '../../../utils/format';
+import { imageIdsFor } from '../../../utils/format';
 import type { PrintPdf } from '../../page-list/print-pdf';
 import { reviewFigures } from '../../page-list/figure-audit';
 import { buildPdfLines, folioToPdfPage, normalize as normalizeForMatch, MIN_ANCHOR, anchorBefore, anchorAfter, biggestGap } from '../../page-list/pdf-text';
@@ -22,7 +22,7 @@ export interface CaptionFmt { labelLen: number; bold: boolean; upper: boolean; c
 export interface CaptionRun { text: string; italic: boolean; bold: boolean }
 
 export interface Figure {
-    imageId?: string;                      // imagem da galeria (sanitizeImageFilename) — figuras raster
+    imageId?: string;                      // imagem da galeria (imageIdsFor) — figuras raster
     tableHtml?: string;                    // <table> reconstruída — Quadros (sem raster)
     storyId?: string;                      // story de onde veio a tableHtml (se o corpo já a tem inline, não se repete)
     blockHtml?: string;                    // caixa de figura solta (imagem + legenda já renderizadas, story à parte): vai para a referência
@@ -212,12 +212,10 @@ function parseTables(storyXml: string): string[] {
 const RASTER = /\.(jpe?g|png|gif|tiff?|webp)$/i;
 // loadIdmlPackage converte estas para raster antes de as pôr na galeria (PDF→JPEG via
 // Ghostscript/pdfToJpeg, EPS/PSD→PNG rasterizado com Ghostscript/ImageMagick) — mesma renomeação
-// aqui, para o imageId calculado bater com a chave real da galeria (sanitizeImageFilename não
-// reconhece .pdf/.eps/.psd).
+// aqui, para o imageId calculado bater com a chave real da galeria (imageIdsFor, utils/format.ts).
 const CONVERTIBLE = /\.(pdf|eps|psd)$/i;
-export { toRasterName };
 
-export async function buildFigures(idmlZip: JSZip, detectSpacing = false): Promise<Figure[]> {
+export async function buildFigures(idmlZip: JSZip, detectSpacing = false, imageIdOf: (name: string) => string = imageIdsFor([])): Promise<Figure[]> {
     const storyCache = new Map<string, string>();
     const story = async (id: string) => {
         if (!storyCache.has(id)) storyCache.set(id, await idmlZip.file(`Stories/Story_${id}.xml`)?.async('string') ?? '');
@@ -252,7 +250,7 @@ export async function buildFigures(idmlZip: JSZip, detectSpacing = false): Promi
         // figuras RASTER (imagem) → legenda gráfico/fig/mapa (não quadro/tabela)
         const figCaps = caps.filter(c => c.label && c.label.kind !== 'quadro' && c.label.kind !== 'tabela');
         for (const img of imgs) {
-            const imageId = sanitizeImageFilename(toRasterName(img)).imageId;
+            const imageId = imageIdOf(img);
             if (usedImages.has(imageId)) continue;
             usedImages.add(imageId);
             // Nº extraído do NOME do ficheiro ("Figura 2.pdf" → "2") casado com o label.num certo

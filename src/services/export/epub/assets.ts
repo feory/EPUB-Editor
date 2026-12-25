@@ -10,7 +10,7 @@ export interface CoverAssets {
     meta: string;
 }
 
-export const generateNavXhtml = (sections: Section[], pageEntries: { section: number; page: number }[] = []): string => {
+export const generateNavXhtml = (sections: Section[], pageEntries: { section: number; page: number }[] = [], lang = 'pt'): string => {
     const navItems = sections
         .map((sec, i) => {
             if (sec.parentIdx !== -1) return null;
@@ -45,7 +45,7 @@ export const generateNavXhtml = (sections: Section[], pageEntries: { section: nu
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt" xml:lang="pt">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${lang}" xml:lang="${lang}">
 <head>
   <title>Índice</title>
   <meta charset="utf-8" />
@@ -82,13 +82,13 @@ export const generateContentOpf = (
     const spineItems = sections.map((_, i) => `<itemref idref="section${i + 1}"/>`).join('\n    ');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="3.0" xml:lang="${metadata.language || 'pt'}" prefix="schema: http://schema.org/">
+<package xmlns="http://www.idpf.org/2007/opf" unique-identifier="BookId" version="3.0" xml:lang="${escapeXml(metadata.language || 'pt')}" prefix="schema: http://schema.org/">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:title>${escapeXml(metadata.title)}</dc:title>
     <dc:creator>${escapeXml(metadata.author)}</dc:creator>
     <dc:identifier id="BookId">urn:uuid:${uniqueId}</dc:identifier>
     ${metadata.ebook_isbn ? `<dc:identifier id="isbn-id">${escapeXml(metadata.ebook_isbn)}</dc:identifier>` : ''}
-    <dc:language>${metadata.language || 'pt'}</dc:language>
+    <dc:language>${escapeXml(metadata.language || 'pt')}</dc:language>
     <meta property="dcterms:modified">${new Date().toISOString().split('.')[0]}Z</meta>
     ${metadata.description ? `<dc:description>${escapeXml(metadata.description)}</dc:description>` : ''}
     ${metadata.publisher ? `<dc:publisher>${escapeXml(metadata.publisher)}</dc:publisher>` : ''}

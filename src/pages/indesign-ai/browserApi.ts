@@ -26,6 +26,18 @@ export const browserIndesignApi: IndesignApi = {
         } catch { return null; } // TIFF, EPS…: o browser não as lê
     },
     describe: async (images, language, signal) => (await ebooksApi.aiIndesignAlt(images, language, signal)).data.results,
+    reencode: async ({ bytes, type }, to) => {
+        try {
+            const bitmap = await createImageBitmap(new Blob([bytes as Uint8Array<ArrayBuffer>], { type }));
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const g = canvas.getContext('2d')!;
+            if (to === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height); }
+            g.drawImage(bitmap, 0, 0);
+            bitmap.close();
+            return new Uint8Array(await (await canvas.convertToBlob({ type: to, quality: 0.92 })).arrayBuffer());
+        } catch { return null; }
+    },
+    readCover: async (image, signal) => (await ebooksApi.aiIndesignCover(image, signal)).data,
     validateEpub: async (file, signal) => { const fd = new FormData(); fd.append('epub', file); return (await ebooksApi.validateIndesign(fd, signal)).data; },
     validateAccessibility: async (file, signal) => { const fd = new FormData(); fd.append('epub', file); return (await ebooksApi.validateIndesignAccessibility(fd, signal)).data; },
 };

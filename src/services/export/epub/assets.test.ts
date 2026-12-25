@@ -1,4 +1,5 @@
 import { test, expect } from 'bun:test';
+import '../../indesign/happy-dom'; // prepareTextForXml usa o DOMParser (browser)
 import { generateNavXhtml, generateContentOpf } from './assets';
 import type { Section, BookMetadata } from './types';
 

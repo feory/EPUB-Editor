@@ -15,6 +15,7 @@ import { createCustomStyle } from '../../utils/book-css';
 import { accessibilityGaps, missingAlt } from '../../utils/accessibility';
 import { applyAlts, type Alts } from './alt-texts';
 import { moveEndnotes, type Endnotes } from './endnotes';
+import { replaceText, type Replacement } from './replace';
 import { intentOf, isBold, isItalic, preservedOf, translateParagraph, translateSpan, type Props } from './translate';
 
 const XHTML_NS = 'http://www.w3.org/1999/xhtml';
@@ -86,20 +87,33 @@ const DC = (name: string) => new RegExp(`(<dc:${name}\\b[^>]*>)([\\s\\S]*?)(</dc
 const ISBN_ID = /(<dc:identifier\b[^>]*>)(?!\s*urn:uuid:)([^<]*\d{8}[^<]*|[^<]*\d[\d-]{8,}[^<]*)(<\/dc:identifier>)/i;
 const metadataOf = (opf: string) => {
     const dc = (name: string) => unescapeXml(opf.match(DC(name))?.[2].trim() ?? '');
-    return { title: dc('title'), author: dc('creator'), publisher: dc('publisher'), isbn: opf.match(ISBN_ID)?.[2].trim() ?? '' };
+    return { title: dc('title'), author: dc('creator'), publisher: dc('publisher'), isbn: opf.match(ISBN_ID)?.[2].trim() ?? '', language: dc('language') };
 };
-// e-ISBN escrito na ficha técnica (sugestão quando o OPF não o traz)
-function isbnInText(documents: { doc: Document }[]) {
+// ISBN escrito na ficha técnica (sugestão quando o OPF não o traz); `re` apanha o e-ISBN ou o ISBN sem "e-" (edição impressa)
+function isbnInText(documents: { doc: Document }[], re = /e-?ISBN\W*(97[89][\d -]{10,16})/i) {
     for (const { doc } of documents) {
-        const found = doc.querySelector('body')!.textContent!.match(/e-?ISBN\W*(97[89][\d -]{10,16})/i)?.[1].replace(/\D/g, '');
+        const found = doc.querySelector('body')!.textContent!.match(re)?.[1].replace(/\D/g, '');
         if (found?.length === 13) return found;
     }
     return '';
 }
-type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string };
+// texto da ficha técnica (1.º documento com ©/ISBN/Depósito legal/Título original), em linhas, para o assistente ler
+// e propor título, autor, editora e ISBN em falta; '' se não houver. shortcut: corta aos 1500 caracteres, alargar se faltar algo.
+function fichaTecnicaText(documents: { doc: Document }[]) {
+    for (const { doc } of documents) {
+        const body = doc.querySelector('body')!;
+        if (!/©|ISBN|Dep[óo]sito legal|T[íi]tulo original/i.test(body.textContent ?? '')) continue;
+        const lines = Array.from(body.querySelectorAll('p, h1, h2, h3, li, div')).filter((e) => !e.querySelector('p, h1, h2, h3, li, div'))
+            .map((e) => (e.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+        return lines.join('\n').slice(0, 1500);
+    }
+    return '';
+}
+const PRINT_ISBN = /(?<!e-?)ISBN\W*(97[89][\d -]{10,16})/i;
+type BookMetadataChange = { title?: string; author?: string; publisher?: string; isbn?: string; language?: string };
 // metadados pedidos pelo utilizador (o InDesign põe o nome do ficheiro como título e não traz autor, editora nem ISBN);
 // pageBreakSource sai sempre sem o espaço que o InDesign mete em "urn:isbn: 978…"
-function setMetadata(source: string, { title, author, publisher, isbn }: BookMetadataChange) {
+function setMetadata(source: string, { title, author, publisher, isbn, language }: BookMetadataChange) {
     const opf = source.replace(/(property="pageBreakSource"[^>]*>\s*urn:isbn:)\s+/i, '$1');
     const put = (out: string, name: string, value: string) => DC(name).test(out)
         ? out.replace(DC(name), (_, open: string, __, close: string) => open + escapeXml(value) + close)
@@ -107,6 +121,7 @@ function setMetadata(source: string, { title, author, publisher, isbn }: BookMet
     let out = title ? put(opf, 'title', title) : opf;
     if (author) out = put(out, 'creator', author);
     if (publisher) out = put(out, 'publisher', publisher);
+    if (language) out = put(out, 'language', language);
     if (isbn) {
         out = ISBN_ID.test(out) ? out.replace(ISBN_ID, (_, open: string, __, close: string) => open + isbn + close)
             : out.replace('</metadata>', `  <dc:identifier id="isbn-id">${isbn}</dc:identifier>\n  </metadata>`);
@@ -163,7 +178,7 @@ export async function analyzeBook(bytes: Uint8Array, opts: { baseStyles: Record<
     }
     const lineBreaks = [...breaks.values()].sort((p, q) => q.count - p.count);
     const { endnotes } = await moveEndnotes(bytes); // ensaio: o resultado só se aplica no optimizeBook, a pedido
-    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents) } };
+    return { map: { classes } as BookMap, bodySize: base, alreadyOptimized: isAlreadyOptimized(book), lineBreaks, endnotes, metadata: { ...metadataOf(book.opf), isbnInText: isbnInText(documents), isbnPrintInText: isbnInText(documents, PRINT_ISBN), fichaTecnica: fichaTecnicaText(documents) } };
 }
 
 // ---------- convert ----------
@@ -592,7 +607,7 @@ type ConvertReport = {
     styles: { original: string; count: number; editor: [string, number][] }[]; // estilo original → estilo do editor (ordenado)
 };
 
-type ConvertOptions = { joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } & BookMetadataChange;
+type ConvertOptions = { replacements?: Replacement[]; joinLineBreaks?: boolean; imageHeight?: number; alts?: Alts } & BookMetadataChange;
 
 // editorCss = CSS do editor (a CLI lê o DEFAULT_CSS da app; os testes passam um mínimo).
 export async function convertBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions = {}): Promise<{ bytes: Uint8Array; report: ConvertReport }> {
@@ -798,7 +813,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 // é PROBLEMA (bloqueia, salvo Importação forçada); diferenças de intenção e classes fora do editor são AVISOS.
 // EPUB já optimizado: o convert devolve-o tal e qual → nada a verificar.
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
-export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'accessibility' | 'pairing'; message: string };
+export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'replace' | 'accessibility' | 'pairing'; message: string };
 
 /** Muitos parágrafos sem par na comparação: o texto pode estar todo lá, mas parágrafos fundidos ou partidos escapam à verificação. */
 const pairingWarning = (v: VerifyReport): Warning[] => v.unpaired > Math.max(10, (v.paired + v.unpaired) * 0.05)
@@ -814,20 +829,36 @@ function contentProblems(v: VerifyReport): Problem[] {
     ];
 }
 
-export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions & { moveEndnotes?: boolean } = {}) {
-    // as notas movem-se antes: a verificação compara o convert com o livro já reordenado
-    const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(bytes) : { bytes, endnotes: null };
-    const { bytes: out, report } = await convertBook(moved.bytes, map, editorCss, opts);
-    if (report.alreadyOptimized) return { bytes: out, report, verify: null, problems: [] as Problem[], warnings: [] as Warning[] };
-    const v = await verifyBook(moved.bytes, out);
-    const e = moved.endnotes;
-    const endnoteWarning = !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
-        : [e.recovered ? `chamadas sem expoente ligadas (${e.recovered.join(', ')})` : '',
+const replaceWarnings = (pairs: Replacement[] = [], counts: number[]): Warning[] =>
+    pairs.map(([from, to], i) => ({ kind: 'replace', message: `texto substituído (${counts[i]}×): «${from}» → «${to}»` }));
+
+function endnoteMessage(e: Endnotes | null) {
+    return !e ? '' : !e.ok ? `notas do fim do livro não movidas: ${e.reason}`
+        : [e.dropped ? `notas sem chamada apagadas (${e.dropped.join(', ')})` : '', e.recovered ? `chamadas sem expoente ligadas (${e.recovered.join(', ')})` : '',
             e.unlinked.length ? `notas sem chamada no texto (${e.unlinked.join(', ')})` : ''].filter(Boolean).join(' · ');
+}
+
+// Passos que correm ANTES do convert/clean: substituir texto e (a pedido) mover as notas; a verificação compara com este livro.
+async function prepareBook(bytes: Uint8Array, opts: { replacements?: Replacement[]; moveEndnotes?: boolean; dropUnlinkedNotes?: boolean }) {
+    const replaced = await replaceText(bytes, opts.replacements ?? []);
+    const moved: { bytes: Uint8Array; endnotes: Endnotes | null } = opts.moveEndnotes ? await moveEndnotes(replaced.bytes, { dropUnlinked: opts.dropUnlinkedNotes }) : { bytes: replaced.bytes, endnotes: null };
+    const endnoteWarning = endnoteMessage(moved.endnotes);
+    const warnings: Warning[] = [
+        ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
+        ...replaceWarnings(opts.replacements, replaced.counts),
+    ];
+    return { bytes: moved.bytes, warnings };
+}
+
+export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: string, opts: ConvertOptions & { moveEndnotes?: boolean; dropUnlinkedNotes?: boolean } = {}) {
+    const prepared = await prepareBook(bytes, opts);
+    const { bytes: out, report } = await convertBook(prepared.bytes, map, editorCss, opts);
+    if (report.alreadyOptimized) return { bytes: out, report, verify: null, problems: [] as Problem[], warnings: [] as Warning[] };
+    const v = await verifyBook(prepared.bytes, out);
     const problems = contentProblems(v);
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
     const warnings: Warning[] = [
-        ...(endnoteWarning ? [{ kind: 'endnotes' as const, message: endnoteWarning }] : []),
+        ...prepared.warnings,
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...pairingWarning(v),
@@ -840,8 +871,9 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
 // Fica o livro do InDesign com as suas classes e o seu aspeto; sai só o lixo: fontes embutidas (@font-face, font-family e os
 // ficheiros), style="" e <link type=""> vazios, hífenes discricionários (já ao abrir), <div> contentores (o id referenciado passa ao 1.º filho),
 // âncoras vazias sem id, <li></li> vazios e o nav do spine. Imagens com nomes simplificados; metadados e acessibilidade como no
-// convert. Notas, quebras de página e títulos ficam como o InDesign os fez (isso é a adaptação ao editor: convertBook).
-export type CleanOptions = { joinLineBreaks?: boolean; alts?: Alts } & BookMetadataChange;
+// convert. Notas, quebras de página e títulos ficam como o InDesign os fez (isso é a adaptação ao editor: convertBook) —
+// salvo moveEndnotes, a pedido: move as notas do fim do livro sem adaptar.
+export type CleanOptions = { replacements?: Replacement[]; joinLineBreaks?: boolean; moveEndnotes?: boolean; dropUnlinkedNotes?: boolean; alts?: Alts } & BookMetadataChange;
 export type CleanReport = {
     documents: number; renamedImages: [string, string][]; accessibility: string[]; fonts: number;
     /** O que a limpeza mexeu (contagens): é também o plano que se mostra antes de pedir aprovação. */
@@ -920,9 +952,11 @@ export function cleanPlan(r: CleanReport, opts: CleanOptions = {}): string[] {
         r.emptyNavItems && `retirar ${r.emptyNavItems} entrada(s) vazia(s) do índice de navegação`,
         r.navInSpine && 'tirar o índice de navegação da ordem de leitura (spine)',
         r.renamedImages.length && `simplificar o nome de ${r.renamedImages.length} imagem(ns): ${r.renamedImages.map(([a, b]) => `${a} → ${b}`).join(', ')}`,
+        ...(opts.replacements ?? []).map(([from, to]) => `substituir o texto «${from}» → «${to}»`),
         opts.joinLineBreaks && 'juntar as quebras de linha <br/> do paginador',
+        opts.moveEndnotes && `mover as notas do fim do livro para o fim de cada capítulo${opts.dropUnlinkedNotes ? ' (apagando as sem chamada no texto)' : ''}`,
         opts.alts && Object.keys(opts.alts).length && `escrever ${Object.keys(opts.alts).length} texto(s) alternativo(s) aprovado(s)`,
-        ...(['title', 'author', 'publisher', 'isbn'] as const).map((k) => opts[k] && `${{ title: 'título', author: 'autor', publisher: 'editora', isbn: 'ISBN' }[k]} → ${opts[k]}`),
+        ...(['title', 'author', 'publisher', 'isbn', 'language'] as const).map((k) => opts[k] && `${{ title: 'título', author: 'autor', publisher: 'editora', isbn: 'ISBN', language: 'língua' }[k]} → ${opts[k]}`),
         'metadados de acessibilidade' + (r.accessibility.length ? ` (sem declaração WCAG: ${r.accessibility.join(', ')})` : ''),
     ];
     return lines.filter((l): l is string => typeof l === 'string');
@@ -933,15 +967,25 @@ export const previewClean = async (bytes: Uint8Array, opts: CleanOptions = {}) =
 
 /** Optimizar = clean + verify + política: o mesmo critério do optimizeBook (perder conteúdo bloqueia), sem as classes do editor. */
 export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {}) {
-    const { bytes: out, report } = await cleanBook(bytes, opts);
-    const v = await verifyBook(bytes, out);
+    const prepared = await prepareBook(bytes, opts);
+    const { bytes: out, report } = await cleanBook(prepared.bytes, opts);
+    const v = await verifyBook(prepared.bytes, out);
     const diffs = v.diffs.reduce((n, d) => n + d.count, 0);
     const warnings: Warning[] = [
+        ...prepared.warnings,
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...pairingWarning(v),
     ];
     return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
+}
+
+/** Só mover as notas do fim do livro: nada mais muda (sem limpar nem adaptar). Sem verify: reordenar muda a ordem do texto.
+ *  `endnotes` é null sem notas a mover; `endnotes.ok` false se o movimento foi recusado (os bytes saem iguais). */
+export async function moveEndnotesOnly(bytes: Uint8Array, opts: { dropUnlinked?: boolean } = {}) {
+    const { bytes: out, endnotes } = await moveEndnotes(bytes, opts);
+    const warning = endnoteMessage(endnotes);
+    return { bytes: out, endnotes, warnings: warning ? [{ kind: 'endnotes' as const, message: warning }] : [] as Warning[] };
 }
 
 // ---------- fix ----------

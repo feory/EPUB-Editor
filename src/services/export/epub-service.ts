@@ -10,7 +10,7 @@ import { countImages } from '../../utils/accessibility';
 import { generateNavXhtml, generateContentOpf, generateTocNcx, type CoverAssets } from './epub/assets';
 import { convertPageBreaks } from '../page-list/marker';
 import { buildIdToSectionMap, convertIndexLinks } from './epub/index-links';
-import { prepareTextForXml } from './epub/html-utils';
+import { prepareTextForXml, escapeXml } from './epub/html-utils';
 
 export type { BookMetadata } from './epub/types';
 import type { BookMetadata } from './epub/types';
@@ -166,9 +166,22 @@ const exportCss = (css: string): string => {
     return out;
 };
 
+const UUID_URL_NAMESPACE = '6ba7b8119dad11d180b400c04fd430c8'; // RFC 9562
+
+/** Identificador do livro (UUID v5 do ISBN): igual em todas as exportações, para uma correção não aparecer nos leitores como livro novo. */
+export async function bookUuid(isbn?: string): Promise<string> {
+    if (!isbn) return crypto.randomUUID();
+    const namespace = UUID_URL_NAMESPACE.match(/../g)!.map(h => parseInt(h, 16));
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-1', new Uint8Array([...namespace, ...new TextEncoder().encode(`urn:isbn:${isbn}`)])));
+    hash[6] = (hash[6] & 0x0f) | 0x50;
+    hash[8] = (hash[8] & 0x3f) | 0x80;
+    return [...hash.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
+}
+
 export const generateEpubBlob = async (htmlContent: string, metadata: BookMetadata, customCss?: string): Promise<Blob> => {
     const zip = new JSZip();
-    const uniqueId = crypto.randomUUID();
+    const uniqueId = await bookUuid(metadata.isbn);
+    const lang = escapeXml(metadata.language || 'pt');
 
     zip.file('mimetype', 'application/epub+zip', { compression: 'STORE' });
 
@@ -210,7 +223,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
         oebps.file('cover.jpg', metadata.cover);
         oebps.file('cover.xhtml', `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt" xml:lang="pt">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${lang}" xml:lang="${lang}">
 <head>
   <title>Capa</title>
   <style>
@@ -247,7 +260,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
 
         oebps.file(`section${i + 1}.xhtml`, `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="pt" xml:lang="pt">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${lang}" xml:lang="${lang}">
 <head>
   <title>${prepareTextForXml(section.title)}</title>
   <meta charset="utf-8" />
@@ -261,7 +274,7 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
 </html>`);
     });
 
-    oebps.file('nav.xhtml', generateNavXhtml(sections, pageEntries));
+    oebps.file('nav.xhtml', generateNavXhtml(sections, pageEntries, lang));
     const toc = sections.some(s => s.parentIdx === -1 && !s.hiddenFromToc);
     oebps.file('content.opf', generateContentOpf(sections, metadata, uniqueId, imageManifestItems, '', cover, pageEntries.length > 0,
         { images, noAlt, toc, language: true })); // sem língua nos metadados, o export declara "pt"

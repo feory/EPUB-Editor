@@ -17,16 +17,18 @@ export function pickFolio(markers: { page: number; top: number }[], refTop: numb
     return current;
 }
 
-/** Página física do PDF para um folio: a exata, senão a do folio numericamente mais próximo
- *  (em empate, o anterior). `undefined` se não há mapa. */
+/** Página física do PDF para um folio: a exata; entre dois folios conhecidos, contando páginas a partir do anterior
+ *  (folio sem âncora = página sem número detetado, mas as páginas seguem-se; nunca passa a do folio seguinte);
+ *  fora do intervalo, a do folio mais próximo. `undefined` se não há mapa. */
 export function nearestPdfPage(folioMap: ReadonlyMap<number, number>, folio: number): number | undefined {
     const exact = folioMap.get(folio);
     if (exact !== undefined) return exact;
-    let best: number | undefined;
-    let bestDist = Infinity;
-    for (const [f, page] of folioMap) {
-        const d = Math.abs(f - folio);
-        if (d < bestDist || (d === bestDist && f < folio)) { best = page; bestDist = d; }
+    let lo = -Infinity, hi = Infinity;
+    for (const f of folioMap.keys()) {
+        if (f < folio && f > lo) lo = f;
+        else if (f > folio && f < hi) hi = f;
     }
-    return best;
+    if (lo !== -Infinity && hi !== Infinity) return Math.min(folioMap.get(lo)! + (folio - lo), folioMap.get(hi)!);
+    const edge = lo !== -Infinity ? lo : hi;
+    return edge === Infinity ? undefined : folioMap.get(edge);
 }
