@@ -50,7 +50,7 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                                 src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}&thumbnail=true`}
                                 alt=""
                                 loading="lazy"
-                                className="w-full h-full object-contain"
+                                className="absolute inset-0 w-full h-full object-contain"
                                 onLoad={(e) => { e.currentTarget.style.display = ''; const s = e.currentTarget.nextElementSibling as HTMLElement | null; if (s) s.style.display = 'none'; }}
                                 onError={(e) => (e.currentTarget.style.display = 'none')}
                             />
