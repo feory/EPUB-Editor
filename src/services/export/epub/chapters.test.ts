@@ -90,3 +90,27 @@ test('buildSections e a barra lateral concordam: mesmo nível e título por part
     const editor = splitChapterSegments(html).filter(p => p.trim()).map((p, i) => classifyChapterPart(p, i));
     expect(sections.map(s => [s.level, s.title])).toEqual(editor.map(c => [c.level, stripHidden(c.title)]));
 });
+
+test('buildSections: uma caixa que atravessa dois capítulos fecha-se no fim de um e reabre-se no outro', () => {
+    const mark = (t: string) => `<p class="chapter-break-h1" data-title="${t}"></p><h1>${t}</h1>`;
+    const [a, b, c] = buildSections(`${mark('Um')}<div class="box" id="x"><p>a</p>${mark('Dois')}<p>b</p></div><p>c</p></div>${mark('Três')}<p>d</p>`);
+    expect(a.content).toBe('<h1>Um</h1><div class="box" id="x"><p>a</p></div>');
+    expect(b.content).toBe('<div class="box"><h1>Dois</h1><p>b</p></div><p>c</p>'); // sem repetir o id; o fecho a mais sai
+    expect(c.content).toBe('<h1>Três</h1><p>d</p>');
+});
+
+test('buildSections: a caixa que acaba ou começa mesmo na fronteira não deixa caixas vazias', () => {
+    const mark = (t: string) => `<p class="chapter-break-h1" data-title="${t}"></p><h1>${t}</h1>`;
+    const [a, b] = buildSections(`${mark('Um')}<p>a</p><div class="box">${mark('Dois')}<p>b</p></div>`);
+    expect(a.content).toBe('<h1>Um</h1><p>a</p>');
+    expect(b.content).toBe('<div class="box"><h1>Dois</h1><p>b</p></div>');
+    const [, d] = buildSections(`${mark('Um')}<div class="box"><p>a</p>${mark('Dois').replace('<h1>', '</div><h1>')}`);
+    expect(d.content).toBe('<h1>Dois</h1>');
+});
+
+test('buildSections: o mesmo com outros contentores (<nav>, <section>) de um EPUB importado', () => {
+    const mark = (t: string) => `<p class="chapter-break-h1" data-title="${t}"></p><h1>${t}</h1>`;
+    const [a, b] = buildSections(`${mark('Um')}<section><nav id="toc"><p>a</p>${mark('Dois')}<p>b</p></section><p>c</p></nav>`);
+    expect(a.content).toBe('<h1>Um</h1><section><nav id="toc"><p>a</p></nav></section>');
+    expect(b.content).toBe('<section><nav><h1>Dois</h1><p>b</p></nav></section><p>c</p>');
+});
