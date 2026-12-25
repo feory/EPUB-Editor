@@ -323,7 +323,7 @@ test('build_report: o hífen partido do PDF aparece em qualquer capítulo e as p
     const out = JSON.parse((await buildReportTool.run({}, ctx)).content);
     expect(out.falhasPorSecao).toMatchObject({ textoPdf: 2 });   // palavras coladas só contam no Índice Remissivo
     const text = report()!;
-    expect(text).toContain('TEXTO (erros do PDF por rever)\n===');
+    expect(text).toContain('PALAVRAS PARTIDAS OU COLADAS (erros do PDF por rever)\n===');
     expect(text).toContain('- [Um · hífen partido] "A vulnerabilidade devido à instabili- dade ecológica ficou por resolver."\n    rever "instabili- dade"');
     expect(text).toContain('[ÍNDICE REMISSIVO · palavras coladas] "e eadensidadeenergética, 169"');
     expect(text).toContain('texto do PDF 2');
