@@ -71,6 +71,18 @@ test('progresso: disponível enquanto corre, limpo no fim', () => {
   expect(results[0]).toEqual([{ done: '1.500 MiB', total: '8 MiB', percent: 19, speed: '1.050 MiB/s', eta: '6s' }, 'ok', null]);
 });
 
+test('backup: de uma falha guarda-se só o fim do registo, onde está o motivo, e sem credenciais', async () => {
+  const { logTail } = await import('./backup.js');
+  expect(logTail('erro curto\n')).toBe('erro curto');
+  // a chave atravessa o ponto do corte: esconde-se antes de cortar
+  const raw = `INFO  : livro.epub: Copied (new)\n`.repeat(50_000) + `Failed for ":b2,account=ID1,key=SEGREDO:x"\n`.repeat(200) + 'ERROR : Attempt 3/3 failed with 2 errors';
+  const tail = logTail(raw);
+  expect(tail.length).toBeLessThanOrEqual(4100);
+  expect(tail).toStartWith('… (início cortado)\n');
+  expect(tail).toEndWith('failed with 2 errors');
+  expect(tail).not.toContain('SEGREDO');
+});
+
 test('hideKeys: as credenciais do B2 não passam para o registo', async () => {
   const { hideKeys } = await import('./backup.js');
   expect(hideKeys('Failed for ":b2,account=ID1,key=SEGREDO:bucket/data": x')).toBe('Failed for ":b2,account=…,key=…:bucket/data": x');

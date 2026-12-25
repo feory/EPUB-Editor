@@ -17,12 +17,18 @@ const TIMEOUTS = { database: 60 * 60_000, data: 12 * 60 * 60_000 };
 /** O rclone repete o destino nas mensagens de erro, com as credenciais do B2 lá dentro. */
 export const hideKeys = (text) => text?.replace(/account=[^,]*,key=[^:]*:/g, 'account=…,key=…:') ?? null;
 
+// O `-v` escreve uma linha por ficheiro: guardado inteiro, o registo de uma falha podia ter megabytes. O motivo vem no fim.
+const MAX_LOG = 4000;
+export const logTail = (raw) => {
+  const text = hideKeys(raw).trim();
+  return text.length > MAX_LOG ? `… (início cortado)\n${text.slice(-MAX_LOG)}` : text;
+};
+
 async function rclone(args, label, timeoutMs, onStderr) {
   const { exitCode, stderr: raw, interrupted } = await runTool(['rclone', ...args], timeoutMs, onStderr);
-  const stderr = hideKeys(raw);
-  if (interrupted) throw new Error(`${label} interrompido antes de acabar (limite de ${Math.round(timeoutMs / 60_000)} min): ${stderr}`);
-  if (exitCode !== 0) throw new Error(`${label} falhou (${exitCode}): ${stderr}`);
-  return stderr;
+  if (interrupted) throw new Error(`${label} interrompido antes de acabar (limite de ${Math.round(timeoutMs / 60_000)} min): ${logTail(raw)}`);
+  if (exitCode !== 0) throw new Error(`${label} falhou (${exitCode}): ${logTail(raw)}`);
+  return hideKeys(raw);
 }
 
 // Mirror de data/ inteira (todos os livros: ativos, Reciclagem, histórico, relatórios ACE)
