@@ -5,7 +5,7 @@ import { sanitizeImageFilename } from '../../utils/format';
 import { chapterTitleOf } from '../../utils/chapter-title';
 import { customStyleClasses } from '../../utils/book-css';
 import { adaptInternalLinks, decodeHref, resolvePath } from './epub-links';
-import { listLegacyClasses, openLegacyBook, type EpubClassInfo } from './epub-legacy';
+import { listLegacyClasses, openLegacyBook, readLegacyToc, type EpubClassInfo } from './epub-legacy';
 
 export interface EpubMetadata {
     ebook_isbn: string;
@@ -279,6 +279,10 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
     const css = await collectCss(zip);
     const legacy = isLegacyEpub(spineHrefs) ? openLegacyBook(css, spineHrefs.map(href => resolvePath(opfDir, href)), mapping) : null;
 
+    const ncxHref = legacy && [...manifest.values()].find(href => /\.ncx$/i.test(href));
+    const ncxPath = ncxHref ? resolvePath(opfDir, ncxHref) : '';
+    const toc = readLegacyToc(await zip.file(ncxPath)?.async('text') ?? '', ncxPath.slice(0, ncxPath.lastIndexOf('/') + 1));
+
     // 3. Processar cada documento do spine por ordem
     const images = new Map<string, Blob>();
     const imageIds = new Map<string, string>(); // caminho no zip → id na galeria
@@ -308,7 +312,7 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
             const title = chapterTitleOf(doc.querySelector('title')?.textContent || '', href);
             if (title) content = `<h2 class="chapter-break">${escapeHtml(title)}</h2>\n` + content;
         }
-        bodies.push(content);
+        bodies.push((toc.get(resolvePath(opfDir, href)) ?? '') + content);
     }
 
     const joined = bodies.join('\n');

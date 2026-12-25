@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import '../indesign/happy-dom'; // extractEpub usa o DOMParser global (browser)
 import JSZip from 'jszip';
 import { extractEpub, scanEpubClasses } from './epub-importer';
-import { insertChapterMarkers } from '../../utils/chapters';
+import { classifyChapterPart, insertChapterMarkers, splitChapters } from '../../utils/chapters';
 
 async function legacyEpub(...pages: string[]) {
     const zip = new JSZip();
@@ -116,4 +116,34 @@ test('EPUB antigo: número + título em <h1> seguidos ficam na página, com o al
         expect(html).toMatch(new RegExp(`<${tag} style="text-align: center;?">CAPÍTULO I<br ?/?><img[^>]*>A Lua</${tag}>`));
         expect(html.match(/chapter-break[^>]*data-title="[^"]*"/g)).toEqual([`chapter-break-${tag}" data-title="CAPÍTULO I A Lua"`]);
     }
+});
+
+/** EPUB antigo com toc.ncx; cada entrada é [nível, nome, página]. */
+async function withToc(pages: string[], entries: [number, string, number][]) {
+    const zip = await JSZip.loadAsync(await (await legacyEpub(...pages)).arrayBuffer());
+    const opf = await zip.file('OEBPS/content.opf')!.async('text');
+    zip.file('OEBPS/content.opf', opf.replace('<manifest>', '<manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'));
+    let depth = 0, map = '';
+    for (const [level, name, page] of entries) {
+        map += '</navPoint>'.repeat(depth - level + 1) + `<navPoint><navLabel><text>${name}</text></navLabel><content src="Text/S${page}.html"/>`;
+        depth = level;
+    }
+    zip.file('OEBPS/toc.ncx', `<?xml version="1.0" encoding="utf-8"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><docTitle><text>Livro</text></docTitle><navMap>${map}${'</navPoint>'.repeat(depth)}</navMap></ncx>`);
+    return new File([await zip.generateAsync({ type: 'arraybuffer' })], 'livro.epub');
+}
+const chapters = (html: string) => splitChapters(insertChapterMarkers(html)).map((part, i) => { const { title, level } = classifyChapterPart(part, i); return `${level} ${title}`; });
+const TOC_PAGES = ['<p>capa</p>', '<p>rosto</p>', '<h1>PARTE I</h1>', '<h1>CAPÍTULO I</h1><h1>A Lua</h1><p>a</p><h2>Sub</h2><p>b</p>', '<h2>Solta</h2><p>c</p>', '<p>sem título na página</p>'];
+
+test('EPUB antigo: a Estrutura vem do TOC (nome e nível); os títulos da página ficam como estão', async () => {
+    const { html } = await extractEpub(await withToc(TOC_PAGES,
+        [[1, 'Cover', 0], [1, 'Frontispício', 1], [1, 'Parte I &amp; "única"', 2], [2, 'CAPÍTULO I - A Lua', 3], [1, 'Fim', 5]]));
+    expect(chapters(html)).toEqual(['h1 Sem Título 1', 'h1 Frontispício', 'h1 Parte I & "única"', 'h2 CAPÍTULO I - A Lua', 'h1 Fim']);
+    expect(html).toContain('<h1>CAPÍTULO I<br>A Lua</h1><p>a</p><h2>Sub</h2>');
+    expect(html).toContain('<h2>Solta</h2><p>c</p>'); // fora do TOC: fica no capítulo anterior
+});
+
+test('EPUB antigo: sem TOC, ou com 1 ou 2 entradas, a Estrutura continua a vir dos títulos da página', async () => {
+    const byHeadings = ['h1 Sem Título 1', 'h1 PARTE I', 'h1 CAPÍTULO I A Lua', 'h2 Sub', 'h2 Solta'];
+    expect(chapters((await extractEpub(await legacyEpub(...TOC_PAGES))).html)).toEqual(byHeadings);
+    expect(chapters((await extractEpub(await withToc(TOC_PAGES, [[1, 'Cover', 0], [1, 'Início', 1]]))).html)).toEqual(byHeadings);
 });

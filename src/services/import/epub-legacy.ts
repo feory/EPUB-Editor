@@ -2,6 +2,7 @@
 // A ordem dos passos conta e só este module a conhece; o epub-importer abre o ficheiro e trata do que é comum (capa, imagens).
 //   listLegacyClasses — as classes do livro, com o destino sugerido, para a janela de mapeamento
 //   openLegacyBook    — parsePage + adaptPage em cada página, por ordem, e finish no livro inteiro
+import { chapterMarkerHtml } from '../../utils/chapters';
 import { EDITOR_CLASSES } from '../../utils/editor-classes';
 import { adaptInternalLinks, resolvePath } from './epub-links';
 import { parseClassStyles, styleOf, type ClassStyle } from './epub-class-styles';
@@ -214,6 +215,24 @@ export function listLegacyClasses(css: string, pages: string[]): EpubClassInfo[]
         }
     }
     return [...info.values()].sort((a, b) => b.count - a.count);
+}
+
+// O TOC dos EPUBs antigos (toc.ncx) aponta para páginas inteiras: cada entrada dá o marcador de capítulo (nome e nível) dessa página.
+// Com 1 ou 2 entradas não serve de Estrutura: mapa vazio, e os capítulos saem dos títulos da página (insertChapterMarkers).
+export function readLegacyToc(ncx: string, ncxDir: string): Map<string, string> {
+    const markers = new Map<string, string>();
+    const points = Array.from(new DOMParser().parseFromString(ncx, 'application/xml').getElementsByTagName('navPoint'));
+    if (points.length <= 2) return markers;
+    for (const point of points) {
+        const title = (point.getElementsByTagName('text')[0]?.textContent || '').replace(/\s+/g, ' ').trim();
+        const path = resolvePath(ncxDir, (point.getElementsByTagName('content')[0]?.getAttribute('src') || '').split('#')[0]);
+        if (/^(cover|capa)$/i.test(title) || markers.has(path)) continue;
+        let depth = 1;
+        for (let up = point.parentElement; up?.tagName === 'navPoint'; up = up.parentElement) depth++;
+        const escaped = title.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        markers.set(path, chapterMarkerHtml(depth === 1 ? 'h1' : depth === 2 ? 'h2' : 'h3', escaped));
+    }
+    return markers;
 }
 
 /** `paths`: caminho de cada página no zip, por ordem. `mapping`: as escolhas da janela; sem ele valem as sugestões. */
