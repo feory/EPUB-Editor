@@ -48,3 +48,10 @@ test('títulos vazios e repetidos: saem ao abrir/importar e ao exportar', () => 
     expect(out).toContain('<h2>A</h2><p>x</p>');
   }
 });
+
+test('texto a vermelho só num parágrafo não junta os parágrafos seguintes numa nota', () => {
+  const plain = '<p><span style="color: #ff0000;">a</span> b</p><p>c</p><p><i>d</i> <span>e</span></p>';
+  expect(cleanEpubHtml(plain)).not.toContain('footnote');
+  expect(cleanEpubHtml('<p><font color="#ff0000">a</font> b</p><p>c</p><p>d <font size="2">e</font></p>')).not.toContain('footnote');
+  expect(cleanEpubHtml('<p><span style="color: #ff0000;">nota</span></p><p>c</p>')).toContain('<p class="footnote">nota</p><p>c</p>');
+});

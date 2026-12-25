@@ -83,10 +83,10 @@ const PATTERNS = {
   // Links and spans
   links: /<a\b[^>]*>([\s\S]*?)<\/a>/gi,
   // Matches paragraphs containing red font elements (handles nested spans)
-  redFontInParagraph: /<p[^>]*>(?:<span[^>]*>)*<font\s+color=["']?#ff0000["']?[^>]*>([\s\S]*?)<\/font>(?:<\/span>)*<\/p>/gi,
+  redFontInParagraph: /<p[^>]*>(?:<span[^>]*>)*<font\s+color=["']?#ff0000["']?[^>]*>((?:(?!<\/p>)[\s\S])*?)<\/font>(?:<\/span>)*<\/p>/gi,
   // Matches paragraphs containing red span elements (handles nested spans)
   // Uses greedy matching for outer spans and lazy for content capture
-  redSpanInParagraph: /<p[^>]*>(?:<span[^>]*>)*<span[^>]*style="[^"]*color:\s*(?:#ff0000|rgb\(255,\s*0,\s*0\))[^"]*"[^>]*>([\s\S]*?)<\/span>(?:<\/span>)*<\/p>/gi,
+  redSpanInParagraph: /<p[^>]*>(?:<span[^>]*>)*<span[^>]*style="[^"]*color:\s*(?:#ff0000|rgb\(255,\s*0,\s*0\))[^"]*"[^>]*>((?:(?!<\/p>)[\s\S])*?)<\/span>(?:<\/span>)*<\/p>/gi,
   grayFont: /<font\s+color=["']?#231f20["']?[^>]*>([\s\S]*?)<\/font>/gi,
   graySpan: /^<span\s+style="[^"]*color:\s*(?:#231f20|rgb\(35,\s*31,\s*32\))[^"]*">$/i,
 
