@@ -31,7 +31,7 @@ async function withGallery(run: (g: () => ReturnType<typeof useImageGallery>, bo
         });
         return null;
     }
-    const root = createRoot(document.createElement('div'));
+    const root = createRoot(document.body.appendChild(document.createElement('div')));
     await act(async () => { root.render(<NotificationProvider><Harness /></NotificationProvider>); });
     try { await run(() => gallery, book); } finally { act(() => root.unmount()); Object.assign(ebooksApi, original); }
 }
@@ -60,4 +60,14 @@ test('apagar uma imagem usada tira-a do livro inteiro; renomear troca-a em todos
     await act(async () => { await g().handleDeleteImage(g().images.get('z')!); });
     expect(book.deleted).toEqual(['z']);
     expect(book.html).not.toContain('/images/z');
+}));
+
+test('apagar várias e o servidor recusar uma: essa continua na galeria', () => withGallery(async (g, book) => {
+    const remove = ebooksApi.deleteImage;
+    ebooksApi.deleteImage = (async (isbn: string, id: string) => { if (id === 'b') throw new Error('500'); return remove(isbn, id); }) as typeof remove;
+    act(() => g().selectAll());
+    await act(async () => { await g().handleDeleteSelected(); });
+    expect(book.deleted).toEqual(['a', 'c']);
+    expect([...g().images.keys()]).toEqual(['b']);
+    expect(document.body.textContent).toContain('1 de 3 imagens não foram apagadas');
 }));

@@ -222,6 +222,7 @@ export function HomePage() {
             if (variables.status === 'completed') showNotification('success', `Ebook ${variables.title} concluído!`, 3000);
             else showNotification('success', `Ebook ${variables.title} reaberto.`, 3000);
         },
+        onError: (_e, variables) => { showNotification('error', `Erro ao alterar o estado de ${variables.title}.`); },
     });
     const deleteEbookMutation = useMutation({
         mutationFn: (vars: { isbn: string; title: string }) => ebooksApi.deleteEbook(vars.isbn),
@@ -257,9 +258,14 @@ export function HomePage() {
         onError: () => { showNotification('error', 'Erro ao eliminar permanentemente.'); },
     });
     const permanentDeleteAllMutation = useMutation({
-        mutationFn: (isbns: string[]) => Promise.all(isbns.map((isbn) => ebooksApi.permanentDelete(isbn))),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['trash'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); showNotification('success', 'Reciclagem esvaziada.', 3000); },
-        onError: () => { showNotification('error', 'Erro ao esvaziar a reciclagem.'); },
+        // Espera por todos, mesmo que um falhe: a lista só se relê no fim, e diz-se quantos ficaram.
+        mutationFn: async (isbns: string[]) => (await Promise.allSettled(isbns.map((isbn) => ebooksApi.permanentDelete(isbn)))).filter(r => r.status === 'rejected').length,
+        onSuccess: (failed, isbns) => {
+            queryClient.invalidateQueries({ queryKey: ['trash'] });
+            queryClient.invalidateQueries({ queryKey: ['activity-log'] });
+            if (failed) showNotification('error', `${failed} de ${isbns.length} ebooks não foram eliminados.`);
+            else showNotification('success', 'Reciclagem esvaziada.', 3000);
+        },
     });
     const toggleStatus = (e: React.MouseEvent, ebook: Ebook) => {
         e.stopPropagation();

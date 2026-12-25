@@ -268,14 +268,18 @@ export function useImageGallery({ isbn, bookHtml, getBookHtml, editorRef, onRena
             const idsToRemove = Array.from(selectedIds);
             if (refuseIfNowUsed(idsToRemove)) return;
             live.current.onRemoveImages(idsToRemove);
+            const deleted: string[] = [];
             for (const id of idsToRemove) {
+                try { await ebooksApi.deleteImage(isbn, id); } catch (e) { console.error(`Failed to delete ${id}:`, e); continue; }
+                deleted.push(id);
                 const img = images.get(id);
-                try { await ebooksApi.deleteImage(isbn, id); } catch (e) { console.error(`Failed to delete ${id}:`, e); }
                 if (img?.url) URL.revokeObjectURL(img.url);
             }
-            setImages(prev => { const m = new Map(prev); selectedIds.forEach(id => m.delete(id)); return m; });
+            setImages(prev => { const m = new Map(prev); deleted.forEach(id => m.delete(id)); return m; });
             clearSelection();
-            showNotification('success', `${selectedIds.size} imagens apagadas`, 2000);
+            const failed = idsToRemove.length - deleted.length;
+            if (failed) showNotification('error', `${failed} de ${idsToRemove.length} imagens não foram apagadas`);
+            else showNotification('success', `${deleted.length} imagens apagadas`, 2000);
         } catch (error) {
             console.error('Failed to delete images:', error);
             showNotification('error', 'Erro ao apagar imagens');

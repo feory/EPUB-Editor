@@ -3,6 +3,7 @@ import { X, FileText, ChevronLeft, ChevronRight, Loader2, Upload, ZoomIn, ZoomOu
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
 import { printPdfs } from '../printPdfs';
 import { anchorsFromPages, type PageAnchor } from '../../../services/page-list/pdf-text';
+import { useNotification } from '../../../context/NotificationContext';
 import { usePdfSync } from '../hooks/usePdfSync';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import { PanelResizeHandle } from './PanelResizeHandle';
@@ -28,6 +29,7 @@ const SCALE_STEP = 0.2;
 const MAX_CANVAS_PX = 16_000_000;
 
 export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose, syncFolio, getEditorFolio, onPageClick, jump, freeMode, onPdfUploaded, width, onResize }) => {
+    const { showNotification } = useNotification();
     const [status, setStatus] = useState<Status>('loading');
     const [page, setPage] = useState(1);
     const [pageCount, setPageCount] = useState(0);
@@ -163,6 +165,9 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
             await printPdfs.save(isbn, file);
             await loadPdf(); // já lê o PDF para as âncoras — reaproveitado abaixo, sem reparse
             onPdfUploaded?.(anchorsRef.current);
+        } catch (error) {
+            console.error('Failed to save the print PDF:', error);
+            showNotification('error', 'Não foi possível guardar o PDF. Tenta outra vez.');
         } finally {
             setUploading(false);
         }
