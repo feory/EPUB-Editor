@@ -53,7 +53,7 @@ export const findTextTool: AiTool = {
         card({ kind: 'matches', query, total, hits: hits.map((h) => ({ capitulo: h.capitulo, bloco: h.bloco, titulo: h.titulo, excerto: h.excerto })) });
         return { content: JSON.stringify({
             procura: query, blocosEncontrados: total, mostrados: hits.length, resultados: hits,
-            nota: 'a interface mostra os resultados em cartão, com um botão para cada bloco: não copies os excertos; diz quantos há e se há mais. Só blocos de topo (parágrafos, títulos, listas, caixas…); "bloco" é a posição no capítulo e "capitulo" o índice do survey_book. "comecaPor": o bloco começa pelo texto, por isso select.startsWith o apanha (2–120 caracteres).',
+            nota: 'a interface mostra os resultados em cartão, com um botão para cada bloco: não copies os excertos; diz quantos há e se há mais ("blocosEncontrados" maior que "mostrados"). Só blocos de topo (parágrafos, títulos, listas, caixas…); "bloco" é a posição no capítulo e "capitulo" o índice do survey_book. "comecaPor": o bloco começa pelo texto, por isso select.startsWith o apanha (2–120 caracteres).',
         }) };
     },
 };

@@ -14,7 +14,7 @@ export const checkFiguresTool: AiTool = {
             resumo: { figuras: seen, comLegendaEncontradaNoPdf: checked, comDiferencas: diffs.length },
             diferencas: diffs.map((d) => ({ tipo: d.kind === 'posicao' ? 'fora do sítio' : 'imagem e legenda trocadas', capitulo: d.chapter, legenda: d.caption, paginaNoPdf: d.page, depoisDoParagrafo: d.after, corrigivel: d.fixable, porque: d.why })),
             imagensDoPdfSemImagemNoLivro: emFalta.slice(0, 30).map((m) => ({ paginaNoPdf: m.page, depoisDoTexto: m.after.slice(0, 60) })),
-            nota: 'só se veem figuras com legenda ("Figura N …") que o PDF confirma e só conta como fora do sítio a 2 ou mais páginas do texto (no impresso as figuras flutuam). As sem legenda só entram em "imagensDoPdfSemImagemNoLivro" (a confirmar; desenhos vetoriais do PDF não se veem). Corrige com preview_rules + operations [{ "type": "fix_figures" }].',
+            nota: 'só se veem figuras com legenda ("Figura N …") que o PDF confirma e só conta como fora do sítio a 2 ou mais páginas do texto (no impresso as figuras flutuam). As sem legenda só entram em "imagensDoPdfSemImagemNoLivro" (a confirmar; desenhos vetoriais do PDF não se veem).',
         }) };
     },
 };

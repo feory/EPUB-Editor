@@ -12,7 +12,7 @@ export const buildReportTool: AiTool = {
             pronto: true,
             falhasPorSecao: report.counts,
             naoFeito: report.skipped,
-            nota: 'O relatório (com cada falha, a localização e um excerto do texto) abre no botão "Abrir página" por baixo da tua resposta. Não o copies para a conversa: diz só quantas falhas há por secção e que o abram no botão.',
+            nota: 'O relatório (com cada falha, a localização e um excerto do texto) abre no botão "Abrir página" por baixo da tua resposta. A interface já mostra as falhas por secção em cartão: não as repitas nem copies o relatório. Responde com UMA frase (o total e o que pesa mais), diz o que não se fez (ex. sem PDF) e que o relatório se abre no botão.',
         }) };
     },
 };

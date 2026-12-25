@@ -16,6 +16,6 @@ export const compressImagesTool: AiTool = {
         const quality = typeof input.quality === 'number' ? input.quality : q.default;
         if (!within(maxWidth, width) || !within(quality, q)) return { content: `Valores fora dos limites: largura ${width.min}–${width.max}, qualidade ${q.min}–${q.max}.`, is_error: true };
         offerCompress({ maxWidth, quality });
-        return { content: JSON.stringify({ larguraMaxima: maxWidth, qualidadeJpegWebp: quality, nota: 'A interface mostra o botão Confirmar. Nada mudou: as imagens só se comprimem quando o utilizador carregar. Não há volta atrás, só reimportando as originais.' }) };
+        return { content: JSON.stringify({ larguraMaxima: maxWidth, qualidadeJpegWebp: quality, nota: 'A interface mostra o botão Confirmar. Nada mudou: as imagens só se comprimem quando o utilizador carregar, e não há volta atrás, só reimportando as originais. Di-lo. A poupança aparece na conversa depois disso.' }) };
     },
 };
