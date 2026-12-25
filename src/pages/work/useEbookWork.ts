@@ -10,6 +10,7 @@ import type { ImageSettings } from '../../components/MarginPreview';
 import { compressHtmlAsync, decompressHtml } from '../../utils/compression';
 import { cleanEditorHtml } from '../../utils/html-cleaner';
 import type { ImportOptions } from '../../utils/html-cleaner';
+import { splitBook } from '../../utils/chapters';
 import { drafts } from '../../utils/local-draft';
 import { sendOnUnload } from './sendOnUnload';
 import type { Draft } from '../../utils/local-draft';
@@ -34,23 +35,23 @@ import { useEbookValidation } from './hooks/useEbookValidation';
 import { useEbookHistory } from './hooks/useEbookHistory';
 import { useVersionDiff } from './hooks/useVersionDiff';
 import { useEbookGrammar } from './hooks/useEbookGrammar';
-import { usePresence, releaseAfter } from './hooks/usePresence';
+import { usePresence, releaseAfter, whenLeft } from './hooks/usePresence';
 import type { WorkEditorRef } from './components/WorkEditor';
 import type { UserStyleKind } from '../../utils/user-styles';
 
-export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<WorkEditorRef | null>) {
+/** `startChapter`: em que capítulo abrir (-1 = o livro todo), dado o número de capítulos. */
+export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<WorkEditorRef | null>, startChapter?: (chapterCount: number) => number) {
     const queryClient = useQueryClient();
     const { showNotification, hideNotification } = useNotification();
     const { customCss } = useStyles();
 
     const [contentState, dispatch] = useReducer(contentReducer, initialContentState);
-    const skipSyncRef = useRef(false);
     const initializedRef = useRef(false);
 
     // --- Chapter sync (local editor content ↔ reducer, chapters list, undo/redo) ---
     // editorRef é estável → flushEditor também (deps dos callbacks do useChapterSync).
     const flushEditor = useCallback(() => editorRef?.current?.flushContent(), [editorRef]);
-    const chapterSync = useChapterSync(contentState, dispatch, skipSyncRef, flushEditor);
+    const chapterSync = useChapterSync(contentState, dispatch, flushEditor);
 
     // --- Presence / edit-lock (2º utilizador = só leitura, nunca grava) ---
     const presence = usePresence(isbn);
@@ -67,6 +68,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     const { data: contentData, isLoading: isLoadingContent, isError: contentFailed } = useQuery({
         queryKey: ['ebook-content', isbn],
         queryFn: async () => {
+            await whenLeft(isbn!);
             try {
                 const response = await ebooksApi.getContent(isbn!);
                 return { content: decompressHtml(response.data.content), source: 'saved' as const };
@@ -82,15 +84,21 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
             }
         },
         enabled: !!isbn,
-        staleTime: Infinity,
+        staleTime: Infinity, // durante a sessão o texto é o do editor
+        gcTime: 0,           // ao reabrir lê-se o do servidor: outra pessoa pode ter gravado
     });
 
+    const startChapterLive = useLive(startChapter);
     useEffect(() => {
         if (contentData?.content && !initializedRef.current) {
-            dispatch({ type: 'LOAD_CONTENT', payload: cleanEditorHtml(contentData.content) });
+            const html = cleanEditorHtml(contentData.content);
+            dispatch({ type: 'LOAD_CONTENT', payload: html });
+            // Logo no capítulo onde se ficou: carregar antes o livro todo no editor era trabalho deitado fora.
+            const start = startChapterLive.current?.(splitBook(html).length) ?? -1;
+            if (start !== -1) dispatch({ type: 'CHANGE_CHAPTER', index: start });
             initializedRef.current = true;
         }
-    }, [contentData]);
+    }, [contentData, startChapterLive]);
 
     // Sem isto o editor abria vazio e calado: parecia que o livro se tinha perdido.
     useEffect(() => {
@@ -118,21 +126,16 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         readOnly: () => live.current.readOnly,
         onBusy: setIsSaving,
         onDirty: setUnsaved,
-        onSaved: (content, notify) => {
-            // Cache a staleTime: Infinity — sem isto reentrar no editor recarregava o texto antigo.
-            queryClient.setQueryData(['ebook-content', isbn], { content, source: 'saved' });
+        onSaved: (_content, notify) => {
             setLastSaved(new Date());
             queryClient.invalidateQueries({ queryKey: ['ebook-history', isbn] });
             if (notify) showNotification('success', 'Guardado com sucesso!');
         },
         onFailed: (notify, exit, error) => {
-            if (exit) { // sem UI para avisar: não deixar a cache a afirmar o que não está gravado
-                queryClient.invalidateQueries({ queryKey: ['ebook-content', isbn] });
-                return;
-            }
+            if (exit) return; // sem UI para avisar; o rascunho local oferece-se ao reabrir
             console.error('[Autosave] Erro ao guardar');
-            // Versão desatualizada ou livro na reciclagem: o aviso próprio já saiu (usePresence); "sem ligação" enganava.
-            if (isAxiosError(error) && ['stale', 'trashed'].includes(error.response?.data?.error)) return;
+            // Outro a editar, versão desatualizada ou livro na reciclagem: o aviso próprio já saiu (usePresence); "sem ligação" enganava.
+            if (isAxiosError(error) && ['locked', 'stale', 'trashed'].includes(error.response?.data?.error)) return;
             // O rascunho local já tem este texto; o autosave seguinte (ou a rede de volta) tenta de novo.
             showNotification('error', notify
                 ? 'Erro ao guardar o trabalho. Cópia guardada neste computador.'
@@ -158,6 +161,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         void releaseAfter(isbn, saver.idle());
     }, [saver, isbn]);
 
+    useEffect(() => { if (presence.lost) saver?.keepDraft(); }, [presence.lost, saver]);
+
     // Fechar/recarregar o separador: keepalive; o browser avisa que há alterações por gravar.
     useEffect(() => {
         const onBeforeUnload = (e: BeforeUnloadEvent) => { if (saver?.exit('unload')) e.preventDefault(); };
@@ -174,15 +179,15 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     }, [saver, contentState.fullHtml, readOnly]);
 
     // --- Import ---
-    const onImport = useCallback((html: string) => {
+    const onImport = useCallback(async (html: string): Promise<boolean> => {
         dispatch({ type: 'LOAD_CONTENT', payload: html });
-        save(html);
-    }, [save]);
+        return await saver?.save(html) ?? false;
+    }, [saver]);
 
     const restoreDraft = useCallback(() => {
         if (!draft || readOnly) return;
         saver?.resolveDraft(true);
-        onImport(cleanEditorHtml(draft.html)); // carrega + grava; o save confirmado apaga o rascunho
+        void onImport(cleanEditorHtml(draft.html)); // carrega + grava; o save confirmado apaga o rascunho
         setDraft(null);
     }, [draft, readOnly, saver, onImport]);
 
@@ -213,7 +218,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     });
 
     // --- History ---
-    const history = useEbookHistory({ isbn, dispatch, queryClient, skipSyncRef, showNotification });
+    const saveCurrent = useCallback(async () => await saver?.flush() ?? false, [saver]);
+    const history = useEbookHistory({ isbn, readOnly, saveCurrent, onRestore: onImport, showNotification });
 
     // --- Diff entre dois saves ---
     const versionDiff = useVersionDiff(isbn);

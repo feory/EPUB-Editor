@@ -10,7 +10,7 @@ import { addGridCell, cellOf, isGridEmpty, gridHtml, imageSlot, type GridCellKin
 import { applyBoxProps, readBoxProps, type BoxVariant } from './boxProps';
 import { BOX_HTML, removeElement } from '../../../utils/containers';
 import * as bm from './blockMenu';
-import type { ActiveBlock } from './activeBlock';
+import { setActiveVar, type ActiveBlock } from './activeBlock';
 import { plusCenter, boxPlusVars, PLUS_SIZE } from './blockGeometry';
 import { topLevelBlock, hitsPlus, gripState, gripZone, changeDetector } from './blockInteraction';
 import { MARK, BODY_CLASS } from './ephemeral';
@@ -506,7 +506,7 @@ export function useBlockOverlays(editorRef: React.MutableRefObject<TinyMCEEditor
             const block = dragBlockRef.current ? null : gripBlock();
             const br = block?.getBoundingClientRect() ?? null;
             const { top, overGrip } = gripState({ x: lastX, y: lastY }, br, gripTopY, editor.getWin().innerHeight);
-            if (br && top !== null) body.style.setProperty('--grip-y', `${top - br.top}px`);
+            if (br && top !== null) setActiveVar(editor, '--grip-y', `${top - br.top}px`);
             gripTopY = top;
             body.classList.toggle(BODY_CLASS.gripNear, top !== null);
             // Rato em cima da pega → mini-menu escondido (fica por cima dela). A arrastar, só o fim

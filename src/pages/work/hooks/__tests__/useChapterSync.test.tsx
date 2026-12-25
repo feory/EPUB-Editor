@@ -13,7 +13,7 @@
  */
 import { test, expect, beforeAll, jest } from 'bun:test';
 import { Window } from 'happy-dom';
-import { useReducer, useRef, type Dispatch } from 'react';
+import { useReducer, type Dispatch } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { contentReducer, initialContentState, type ContentAction } from '../contentReducer';
@@ -35,8 +35,7 @@ function mountChapterSync(flushEditor?: () => void) {
 
     function Harness() {
         const [state, dispatch] = useReducer(contentReducer, initialContentState);
-        const skipSyncRef = useRef(false);
-        latestApi = useChapterSync(state, dispatch, skipSyncRef, flushEditor);
+        latestApi = useChapterSync(state, dispatch, flushEditor);
         latestDispatch = dispatch;
         return null;
     }

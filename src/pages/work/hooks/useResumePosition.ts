@@ -15,6 +15,12 @@ export function readResume(userId: number | string, isbn: string): ResumePositio
     } catch { return null; }
 }
 
+/** A posição a retomar neste livro; null se não há, se o capítulo já não existe ou se é o próprio início. */
+export function resumeTarget(userId: number | string, isbn: string, chapterCount: number): ResumePosition | null {
+    const saved = readResume(userId, isbn);
+    return saved && saved.chapter < chapterCount && (saved.chapter !== 0 || saved.paragraph > 0) ? saved : null;
+}
+
 const writeResume = (userId: number | string, isbn: string, p: ResumePosition) => {
     try { localStorage.setItem(keyOf(userId, isbn), JSON.stringify(p)); } catch { /* sem armazenamento: não lembra */ }
 };
@@ -37,11 +43,10 @@ export function useResumePosition(opts: {
 
     // Uma só vez, quando o conteúdo fica pronto (ajuste de estado durante o render, não num efeito).
     if (ready && !asked && isbn && userId != null) {
-        const saved = readResume(userId, isbn);
-        const valid = !!saved && saved.chapter < chapterCount && (saved.chapter !== 0 || saved.paragraph > 0);
+        const target = resumeTarget(userId, isbn, chapterCount);
         setAsked(true);
-        setPending(valid ? saved : null);
-        setTracking(!valid);
+        setPending(target);
+        setTracking(!target);
     }
 
     useEffect(() => {

@@ -57,11 +57,10 @@ const EMPTY_HEADING_PATTERN = /<h[1-6][^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/h[1-6]>/
 const DUPLICATE_HEADING_PATTERN = /<(h[12])[^>]*>([^<]+)<\/\1>\s*<\1[^>]*>\2<\/\1>/gi;
 
 /**
- * Removes empty and duplicate consecutive headings.
- * Used for chapter navigation to prevent phantom entries in the structure panel.
- * Safe to call on already-clean content (idempotent).
+ * Removes empty and duplicate consecutive headings (idempotent).
+ * Só ao abrir, importar e exportar: a cada sincronização apagava o título acabado de inserir, ainda por escrever.
  */
-export function cleanHeadings(html: string): string {
+function cleanHeadings(html: string): string {
     let cleaned = html;
     for (let i = 0; i < 3; i++) {
         const before = cleaned;
@@ -69,7 +68,7 @@ export function cleanHeadings(html: string): string {
         cleaned = cleaned.replace(DUPLICATE_HEADING_PATTERN, '<$1>$2</$1>');
         if (before === cleaned) break;
     }
-    return refreshChapterMarkers(cleaned);
+    return cleaned;
 }
 
 // Pre-compiled regex patterns (compiled once, reused many times)
@@ -209,7 +208,7 @@ export interface CleanHtmlOptions {
  * Clean HTML for EPUB export (includes all transformations)
  */
 export function cleanEpubHtml(html: string): string {
-  return cleanHtml(html, {
+  return cleanHtml(cleanHeadings(html), {
     removeEmptyParagraphs: true,
     removeEmptySpans: true,
     removeLinks: true,
@@ -255,7 +254,7 @@ const stripStalePulse = (html: string): string =>
  * Clean HTML from editor (includes grammar highlight removal)
  */
 export function cleanEditorHtml(html: string): string {
-  return insertChapterMarkers(convertFullyStyledParas(cleanHtml(cleanHeadings(collapseHangingIndents(stripStalePulse(html))), {
+  return insertChapterMarkers(convertFullyStyledParas(cleanHtml(refreshChapterMarkers(cleanHeadings(collapseHangingIndents(stripStalePulse(html)))), {
     removeEmptyParagraphs: true,
     removeEmptySpans: true,
     removeLinks: true,

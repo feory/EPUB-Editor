@@ -179,6 +179,12 @@ export function insertChapterMarkers(html: string): string {
 // `splitChapterSegments` devolve os segmentos tal e qual — `segments.join('') === html` — para quem edita um
 // segmento e reescreve o livro.
 export const splitChapters = (html: string): string[] => html.split(CHAPTER_SPLIT_PATTERN).filter(p => p.trim().length > 0);
+let lastSplit: { html: string; parts: readonly string[] } | null = null;
+/** `splitChapters` do livro aberto: a cada pausa na escrita várias partes do editor dividem o mesmo texto. Não alterar o array. */
+export function splitBook(html: string): readonly string[] {
+    if (lastSplit?.html !== html) lastSplit = { html, parts: splitChapters(html) };
+    return lastSplit.parts;
+}
 export const splitChapterSegments = (html: string): string[] => html.split(CHAPTER_SPLIT_PATTERN);
 export const countChapterMarkers = (html: string): number => (html.match(CHAPTER_MARKER_COUNT_PATTERN) || []).length;
 
@@ -194,7 +200,7 @@ export function matchChapterBoundary(content: string): { raw: string; level: 'h1
 }
 
 // Keep chapter markers in sync WITHOUT creating split boundaries (that is
-// insertChapterMarkers' job, run only at import/migration). Runs on every sync:
+// insertChapterMarkers' job, run only at import/migration). Runs when a book is opened or imported:
 //  - a stray titleless break heading (h*.chapter-break, e.g. from the old toolbar) → break marker.
 // Does NOT refresh -h1/-h2/-h3 markers' data-title from the heading text: editing a heading
 // in the body must never change the Estrutura/TOC entry — that's only editable via the

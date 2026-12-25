@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ebooksApi, type Ebook } from '../api/ebooks-api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -50,11 +50,12 @@ import type { SelectedBlocks } from './work/ai/aiSelection';
 import type { BlockInfo } from './work/editor/blockEditing';
 import { useBookCss } from './work/hooks/useBookCss';
 import { useStyleCatalogue } from './work/hooks/useStyleCatalogue';
-import { useResumePosition } from './work/hooks/useResumePosition';
+import { useResumePosition, resumeTarget } from './work/hooks/useResumePosition';
 import { ResumeModal } from './work/components/ResumeModal';
 import { useComments } from './work/hooks/useComments';
 import { useCommentEditorSync } from './work/hooks/useCommentEditorSync';
 import { useAuth } from '../context/AuthContext';
+import { useLive } from '../hooks/useLive';
 import { ValidationSidebar } from './work/components/ValidationSidebar';
 import type { IssueTarget } from './work/components/ValidationContent';
 import { ImageGallerySidebar, type GalleryTab } from './work/components/ImageGallerySidebar';
@@ -101,8 +102,8 @@ export function WorkPage() {
   const editorRef = useRef<WorkEditorRef>(null);
   const [selectedBlock, setSelectedBlock] = useState<SelectedBlocks | null>(null); // para o assistente de IA ("só estes blocos")
   const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, table: null, selection: null });
-  const work = useEbookWork(isbn, editorRef);
   const { user } = useAuth();
+  const work = useEbookWork(isbn, editorRef, (count) => (isbn && user ? resumeTarget(user.id, isbn, count)?.chapter ?? -1 : -1));
   const comments = useComments(isbn);
   // "Ligar Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
   const handleFormatIndex = async () => {
@@ -511,8 +512,31 @@ export function WorkPage() {
   const startFormatPainter = useCallback((onClick: () => void, onEscape: () => void) => editorRef.current?.startFormatPainter(onClick, onEscape) ?? (() => {}), []);
   const formatPainter = useFormatPainter(blockInfo.text, getCurrentCss(), (edit) => editorRef.current?.editBlock(edit), startFormatPainter);
 
+  // O WorkEditor é memo: com funções novas a cada render redesenhava-se sempre que a página se redesenha (presença, avisos, painéis).
+  const pageActions = useLive({
+    onAddComment: (anchorId: string) => { commentSync.startDraft(anchorId); panels.open('comments'); },
+    onOpenPanel: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => { panels.open(panel); if (panel === 'box') setBlockTab((t) => (tab ? { tab, n: (t?.n ?? 0) + 1 } : null)); },
+    onDrop: handleDrop, getBookPages, onGrammarCheck: handleGrammarCheck, onExport: requestExport,
+    togglePdf: () => panels.toggle('printPdf'), toggleFreeMode, toggleFocusMode: handleToggleFocusMode,
+  });
+  const editorActions = useMemo<Omit<typeof pageActions.current, 'togglePdf' | 'toggleFreeMode' | 'toggleFocusMode'>>(() => ({
+    onAddComment: (...a) => pageActions.current.onAddComment(...a),
+    onOpenPanel: (...a) => pageActions.current.onOpenPanel(...a),
+    onDrop: (...a) => pageActions.current.onDrop(...a),
+    getBookPages: () => pageActions.current.getBookPages(),
+    onGrammarCheck: (...a) => pageActions.current.onGrammarCheck(...a),
+    onExport: () => pageActions.current.onExport(),
+  }), [pageActions]);
+  const editorToggles = useMemo(() => ({
+    pdfview: { on: sidebars.showPrintPdfSidebar, toggle: () => pageActions.current.togglePdf() },
+    freemode: { on: freeMode, toggle: () => pageActions.current.toggleFreeMode() },
+    focusmode: { on: isFocusMode, toggle: () => pageActions.current.toggleFocusMode() },
+  }), [pageActions, sidebars.showPrintPdfSidebar, freeMode, isFocusMode]);
+
   const presence = work.presence;
-  const presenceBanner = work.readOnly
+  const presenceBanner = presence.lost && !presence.freed
+    ? { tone: 'amber', text: `${presence.holderEmail ?? 'Outro utilizador'} passou a editar este projeto e aqui já não se grava. O que faltava gravar ficou neste computador: recarrega a página quando o projeto estiver livre para o recuperar.` }
+    : work.readOnly
     ? (presence.freed
       ? { tone: 'amber', text: 'Edição libertada — recarrega a página para começar a editar.' }
       : { tone: 'amber', text: presence.holderEmail && presence.holderEmail === user?.email
@@ -657,16 +681,12 @@ export function WorkPage() {
                 ref={editorRef}
                 isbn={isbn}
                 title={work.title}
-                toggles={{
-                  pdfview: { on: sidebars.showPrintPdfSidebar, toggle: () => panels.toggle('printPdf') },
-                  freemode: { on: freeMode, toggle: toggleFreeMode },
-                  focusmode: { on: isFocusMode, toggle: handleToggleFocusMode },
-                }}
+                toggles={editorToggles}
                 onVisiblePageChange={setEditorVisiblePage}
                 onLinkIndiceEntry={work.handleLinkIndiceEntryManual}
                 getIndiceSubtitles={work.getIndiceSubtitles}
-                onAddComment={(anchorId) => { commentSync.startDraft(anchorId); panels.open('comments'); }}
-                onOpenPanel={(panel, tab) => { panels.open(panel); if (panel === 'box') setBlockTab((t) => (tab ? { tab, n: (t?.n ?? 0) + 1 } : null)); }}
+                onAddComment={editorActions.onAddComment}
+                onOpenPanel={editorActions.onOpenPanel}
                 textPanelOpen={sidebars.showTextSidebar}
                 onBlockChange={setBlockInfo}
                 onSelectedBlock={setSelectedBlock}
@@ -680,12 +700,12 @@ export function WorkPage() {
                 isDragOver={isDragOver}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                getBookPages={getBookPages}
-                onGrammarCheck={handleGrammarCheck}
-                onGrammarClick={(index) => setSelectedGrammarIndex(index)}
+                onDrop={editorActions.onDrop}
+                getBookPages={editorActions.getBookPages}
+                onGrammarCheck={editorActions.onGrammarCheck}
+                onGrammarClick={setSelectedGrammarIndex}
                 onSave={work.saveContent}
-                onExport={requestExport}
+                onExport={editorActions.onExport}
                 grammarCache={work.grammarCache}
                 onImageUploaded={refreshGallery}
                 readOnly={work.readOnly}
@@ -943,7 +963,7 @@ export function WorkPage() {
         <ResumeModal
           chapterTitle={resume.pending.chapter === -1 ? 'Documento completo' : work.chapters[resume.pending.chapter]?.title || `Capítulo ${resume.pending.chapter + 1}`}
           onResume={resume.resume}
-          onDismiss={resume.dismiss}
+          onDismiss={() => { resume.dismiss(); work.setActiveChapterIndex(-1); }}
         />
       )}
 

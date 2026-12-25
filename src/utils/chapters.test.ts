@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { splitChapters, splitChapterSegments, countChapterMarkers, matchChapterBoundary, classifyChapterPart, insertChapterMarkers, chapterMarkerHtml, retitleMarkerTag, planChapterMarkers, isLevelMarkerClass, type MarkerBlock } from './chapters';
+import { splitChapters, splitBook, splitChapterSegments, countChapterMarkers, matchChapterBoundary, classifyChapterPart, insertChapterMarkers, chapterMarkerHtml, retitleMarkerTag, planChapterMarkers, isLevelMarkerClass, type MarkerBlock } from './chapters';
 
 const BOOK = '<p>Ficha</p>'
     + '<p class="chapter-break-h1" data-title="Um"></p><h1>Um</h1><p>a</p>'
@@ -79,4 +79,11 @@ test('planChapterMarkers: títulos não adjacentes são capítulos distintos; ma
     expect(planChapterMarkers([blk('h2', 'A'), blk('h2', 'B')]).map(a => a.kind)).toEqual(['create', 'create']);
     const plan = planChapterMarkers([blk('h2', 'XV', { markerBefore: true }), blk('h2', 'T', { followsPrevious: true })]);
     expect(plan).toEqual([{ kind: 'setLevel', block: 0, level: 'h2' }]);
+});
+
+test('splitBook: o mesmo texto só se divide uma vez; outro texto divide-se de novo', () => {
+    const parts = splitBook(BOOK);
+    expect(splitBook(BOOK)).toBe(parts);
+    expect(parts).toEqual(splitChapters(BOOK));
+    expect(splitBook(`${BOOK}<p>x</p>`)).toEqual(splitChapters(`${BOOK}<p>x</p>`));
 });

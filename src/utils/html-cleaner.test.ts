@@ -40,3 +40,11 @@ test('limpar um span com outro dentro não alastra a formatação do de dentro',
   expect(cleanEpubHtml(`<p><span style="color: #231f20;">${inner}</span> d</p>`)).toBe(expected);
   expect(cleanEpubHtml('<p><span style="color: #ff0000;">nota <span class="small-caps">b</span></span></p>')).toBe('<p class="footnote">nota <span class="small-caps">b</span></p>');
 });
+
+test('títulos vazios e repetidos: saem ao abrir/importar e ao exportar', () => {
+  const html = '<h1>Um</h1><h2></h2><h2>&nbsp;</h2><h2>A</h2><h2>A</h2><p>x</p>';
+  for (const out of [cleanEditorHtml(html), cleanEpubHtml(html)]) {
+    expect(out.match(/<h2/g)).toHaveLength(1);
+    expect(out).toContain('<h2>A</h2><p>x</p>');
+  }
+});

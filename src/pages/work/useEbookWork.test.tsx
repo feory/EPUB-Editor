@@ -6,6 +6,8 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ebooksApi } from '../../api/ebooks-api';
+import { decompressHtml } from '../../utils/compression';
+import { drafts } from '../../utils/local-draft';
 import { StyleProvider } from '../../context/StyleContext';
 import { NotificationProvider } from '../../context/NotificationContext';
 
@@ -17,17 +19,18 @@ const ch = (title: string, body: string) => `<p class="chapter-break-h1" data-ti
 const BOOK = ch('Um', 'texto um') + ch('Dois', 'texto dois');
 const wait = (ms: number) => act(async () => { await Bun.sleep(ms); });
 
-async function withBook(run: (work: () => ReturnType<typeof useEbookWork>, leave: () => void, enter: () => void) => Promise<void>, api: Partial<typeof ebooksApi> = {}) {
+async function withBook(run: (work: () => ReturnType<typeof useEbookWork>, leave: () => void, enter: () => void) => Promise<void>, api: Partial<typeof ebooksApi> = {}, startChapter?: (count: number) => number) {
     const original = { ...ebooksApi };
     const never = () => new Promise<never>(() => {});
-    Object.assign(ebooksApi, { get: never, getHistory: never, heartbeat: never, releasePresence: () => {}, saveContent: async () => {}, ...api });
+    const getContent = async () => ({ data: { content: BOOK, filename: 'v1' } });
+    Object.assign(ebooksApi, { getContent, get: never, getHistory: never, heartbeat: never, releasePresence: () => {}, saveContent: async () => {}, ...api });
     const client = new QueryClient();
-    client.setQueryData(['ebook-content', '978'], { content: BOOK, source: 'saved' });
     let work!: ReturnType<typeof useEbookWork>;
-    function Harness() { work = useEbookWork('978'); return null; }
+    function Harness() { work = useEbookWork('978', undefined, startChapter); return null; }
     const root = createRoot(document.createElement('div'));
     const enter = () => act(() => { root.render(<QueryClientProvider client={client}><NotificationProvider><StyleProvider><Harness /></StyleProvider></NotificationProvider></QueryClientProvider>); });
     enter();
+    await wait(5); // o texto chega do servidor
     try {
         await run(() => work, () => act(() => root.render(null)), enter);
     } finally {
@@ -115,3 +118,112 @@ test('voltar a abrir o livro antes de a gravação terminar: não se liberta o q
         expect(log).not.toContain('libertar');
     }, api);
 });
+
+/** Servidor com o Histórico de um livro: `saved` são as gravações, por ordem. */
+function historyApi(over: Partial<{ fail: boolean }> = {}) {
+    const saved: string[] = [];
+    const OLD = ch('Um', 'texto ANTIGO') + ch('Dois', 'texto dois');
+    const api = {
+        getContent: async (_isbn: string, filename?: string) => ({ data: { content: filename ? OLD : BOOK, filename: filename ?? 'v1' } }),
+        saveContent: async (_isbn: string, content: string) => { if (over.fail) throw new Error('rede'); saved.push(decompressHtml(content)); },
+    } as never;
+    return { saved, api };
+}
+
+test('restaurar uma versão: guarda primeiro o texto atual, grava a versão e o que se escreve logo a seguir conta', () => {
+    const { saved, api } = historyApi();
+    window.confirm = () => true;
+    return withBook(async (work) => {
+        edit(work);
+        await act(async () => { await work().loadHistoryFile('velho'); });
+        expect(saved).toHaveLength(2);
+        expect(saved[0]).toContain('NOVO');
+        expect(saved[1]).toContain('ANTIGO');
+        act(() => work().setHtmlContent(work().fullHtmlContent.replace('ANTIGO', 'ANTIGO e escrito a seguir')));
+        expect(work().getLatestHtmlContent()).toContain('escrito a seguir');
+    }, api);
+});
+
+test('restaurar uma versão: se o texto atual não ficar guardado, não o substitui', () => {
+    const { api } = historyApi({ fail: true });
+    window.confirm = () => true;
+    return withBook(async (work) => {
+        edit(work);
+        await act(async () => { await work().loadHistoryFile('velho'); });
+        expect(work().getLatestHtmlContent()).toContain('NOVO');
+        expect(work().getLatestHtmlContent()).not.toContain('ANTIGO');
+    }, api);
+});
+
+test('reabrir o livro: mostra o que está no servidor, mesmo gravado entretanto por outra pessoa', () => {
+    let server = BOOK;
+    return withBook(async (work, leave, enter) => {
+        leave();
+        server = BOOK.replace('texto dois', 'texto do colega');
+        await wait(20);
+        enter();
+        await wait(20);
+        expect(work().fullHtmlContent).toContain('texto do colega');
+    }, { getContent: async () => ({ data: { content: server, filename: 'v' } }) } as never);
+});
+
+test('reabrir o livro antes de a gravação da saída acabar: espera por ela e mostra o texto novo', () => {
+    let server = BOOK;
+    let finish!: () => void;
+    const saving = new Promise<void>((r) => { finish = r; });
+    return withBook(async (work, leave, enter) => {
+        edit(work);
+        leave();
+        await wait(5);
+        enter();
+        await wait(50);
+        expect(work().fullHtmlContent).toBe('');
+        await act(async () => { finish(); await Bun.sleep(20); });
+        expect(work().fullHtmlContent).toContain('NOVO');
+    }, {
+        getContent: async () => ({ data: { content: server, filename: 'v' } }),
+        saveContent: async (_isbn: string, content: string) => { await saving; server = decompressHtml(content); },
+    } as never);
+});
+
+test('perder a vez de editar: passa a leitura, não grava e o que faltava gravar fica no rascunho local', async () => {
+    let canEdit = true;
+    const kept: string[] = [];
+    const save = drafts.save;
+    drafts.save = async (_isbn, html) => { kept.push(html); };
+    const { saved, api } = historyApi();
+    try {
+        await withBook(async (work) => {
+            edit(work);
+            expect(work().readOnly).toBe(false);
+            canEdit = false; // o portátil acordou e outra pessoa ficou com o livro
+            await wait(5200);
+            expect(work().readOnly).toBe(true);
+            expect(work().presence.lost).toBe(true);
+            expect(kept.at(-1)).toContain('NOVO');
+            act(() => work().saveContent());
+        }, { ...(api as object), heartbeat: async () => ({ data: { canEdit, holderEmail: 'Ana', others: ['Ana'] } }) } as never);
+    } finally { drafts.save = save; }
+    expect(saved).toEqual([]);
+}, 10_000);
+
+test('abrir o livro: vai logo para o capítulo pedido, ou para o livro todo sem nenhum', async () => {
+    const seen: string[] = [];
+    await withBook(async (work) => {
+        expect(work().activeChapterIndex).toBe(1);
+        expect(work().htmlContent).toContain('texto dois');
+        expect(work().htmlContent).not.toContain('texto um');
+        expect(work().getLatestHtmlContent()).toContain('texto um');
+    }, {}, (count) => { seen.push(String(count)); return count - 1; });
+    expect(seen).toEqual(['2']);
+    await withBook(async (work) => { expect(work().activeChapterIndex).toBe(-1); });
+});
+
+test('título acabado de inserir, ainda vazio: fica no livro enquanto se edita', () => withBook(async (work) => {
+    act(() => work().setActiveChapterIndex(0));
+    const typed = `${ch('Um', 'texto um NOVO')}<h2></h2>`;
+    act(() => work().setHtmlContent(typed));
+    await wait(900);
+    expect(work().htmlContent).toBe(typed); // igual ao que o editor tem → não recarrega (cursor e desfazer ficam)
+    expect(work().fullHtmlContent).toContain('<h2></h2>');
+}));

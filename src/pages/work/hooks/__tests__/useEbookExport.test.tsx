@@ -5,7 +5,7 @@
 import { test, expect } from 'bun:test';
 import { Window } from 'happy-dom';
 import '../../../../services/indesign/happy-dom'; // DOMParser do bun (adaptador)
-import { useReducer, useRef, act } from 'react';
+import { useReducer, act } from 'react';
 import { createRoot } from 'react-dom/client';
 import JSZip from 'jszip';
 import { contentReducer, initialContentState, type ContentAction } from '../contentReducer';
@@ -25,8 +25,7 @@ test('handlePreview gera o EPUB com a edição que ainda está no debounce', asy
     function Harness() {
         const [state, d] = useReducer(contentReducer, initialContentState);
         dispatch = d;
-        const skip = useRef(false);
-        sync = useChapterSync(state, d, skip);
+        sync = useChapterSync(state, d);
         exp = useEbookExport({ isbn: undefined, ebook: undefined, getLatestHtmlContent: sync.getLatestHtmlContent, customCss: '', showNotification: () => {} });
         return null;
     }

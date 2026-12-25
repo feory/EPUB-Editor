@@ -1,25 +1,25 @@
 import { useState, useCallback } from 'react';
-import type React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { QueryClient } from '@tanstack/react-query';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { decompressHtml } from '../../../utils/compression';
-import type { ContentAction } from './contentReducer';
+import { cleanEditorHtml } from '../../../utils/html-cleaner';
 import type { NotificationType } from '../../../context/NotificationContext';
 
 interface UseEbookHistoryOptions {
     isbn: string | undefined;
-    dispatch: React.Dispatch<ContentAction>;
-    queryClient: QueryClient;
-    skipSyncRef: React.MutableRefObject<boolean>;
+    readOnly: boolean;
+    /** Grava o texto atual (fica como versão no Histórico); `false` = não ficou gravado. */
+    saveCurrent: () => Promise<boolean>;
+    /** Põe a versão no editor e grava-a; `false` = está no editor mas não ficou gravada. */
+    onRestore: (html: string) => Promise<boolean>;
     showNotification: (type: NotificationType, message: string) => void;
 }
 
 export function useEbookHistory({
     isbn,
-    dispatch,
-    queryClient,
-    skipSyncRef,
+    readOnly,
+    saveCurrent,
+    onRestore,
     showNotification,
 }: UseEbookHistoryOptions) {
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -43,27 +43,24 @@ export function useEbookHistory({
     });
 
     const handleLoadHistory = useCallback(async (filename: string) => {
+        if (readOnly) { showNotification('info', 'Modo leitura: não se pode restaurar uma versão.'); return; }
         if (!window.confirm('Substituir o trabalho atual por esta versão?')) return;
 
         try {
-            skipSyncRef.current = true;
-            setIsHistoryOpen(false);
-
             const res = await ebooksApi.getContent(isbn!, filename);
-            const restoredContent = decompressHtml(res.data.content);
-
-            dispatch({ type: 'LOAD_CONTENT', payload: restoredContent });
-            queryClient.setQueryData(['ebook-content', isbn], { content: restoredContent, source: 'saved' });
-
-            setTimeout(() => { skipSyncRef.current = false; }, 2000);
-
-            showNotification('success', 'Versão restaurada com sucesso!');
+            const restored = cleanEditorHtml(decompressHtml(res.data.content));
+            if (!(await saveCurrent())) {
+                showNotification('error', 'Versão não restaurada: não foi possível guardar primeiro o texto atual. Tenta outra vez.');
+                return;
+            }
+            setIsHistoryOpen(false);
+            // Sem sucesso, quem grava já avisou.
+            if (await onRestore(restored)) showNotification('success', 'Versão restaurada e guardada. O texto anterior ficou no Histórico.');
         } catch (error) {
-            skipSyncRef.current = false;
             console.error('Erro ao restaurar versão:', error);
             showNotification('error', 'Erro ao restaurar versão.');
         }
-    }, [isbn, dispatch, queryClient, skipSyncRef, showNotification]);
+    }, [isbn, readOnly, saveCurrent, onRestore, showNotification]);
 
     // Marca (ou, com texto vazio, desmarca) uma versão; as marcadas nunca são apagadas pela limpeza automática.
     const handleSetLabel = useCallback(async (filename: string, label: string) => {

@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect, useMemo, useCallback, startTransition } from 'react';
 import type React from 'react';
-import { cleanHeadings } from '../../../utils/html-cleaner';
-import { splitChapters, countChapterMarkers, classifyChapterPart, type ChapterLevel } from '../../../utils/chapters';
+import { splitBook, countChapterMarkers, classifyChapterPart, type ChapterLevel } from '../../../utils/chapters';
 import { replaceChapterContent } from './contentReducer';
 import type { ContentState, ContentAction } from './contentReducer';
 
@@ -10,44 +9,17 @@ type ChapterPart = { title: string; content: string; level: ChapterLevel; hrTag?
 export function useChapterSync(
     contentState: ContentState,
     dispatch: React.Dispatch<ContentAction>,
-    skipSyncRef: React.MutableRefObject<boolean>,
     // Reporta já a edição à espera de ser reportada pelo editor (WorkEditor.flushContent) —
     // chamado ANTES de ler localContentRef para gravar/trocar de capítulo. Tem de ser estável.
     flushEditor?: () => void,
 ) {
     const { fullHtml, activeChapterIndex } = contentState;
 
-    const cleanHtmlCacheRef = useRef<{ html: string; cleaned: string } | null>(null);
-    const splitCacheRef = useRef<{ html: string; parts: string[] } | null>(null);
-
-    const cleanHtmlCached = useCallback((html: string): string => {
-        if (cleanHtmlCacheRef.current?.html === html) return cleanHtmlCacheRef.current.cleaned;
-        const cleaned = cleanHeadings(html);
-        cleanHtmlCacheRef.current = { html, cleaned };
-        return cleaned;
-    }, []);
-
-    const splitHtmlIntoParts = useCallback((html: string): string[] => {
-        if (splitCacheRef.current?.html === html) return splitCacheRef.current.parts;
-        const parts = splitChapters(html);
-        splitCacheRef.current = { html, parts };
-        return parts;
-    }, []);
+    const splitHtmlIntoParts = useCallback((html: string): string[] => [...splitBook(html)], []);
 
     const isLargeBook = useMemo(() => fullHtml.length > 500 * 1024, [fullHtml.length]);
 
-    // Computados via useMemo (não pela função com cache em ref — essa é só para
-    // chamadores fora do render, ver efeito abaixo que mantém a cache quente para eles).
-    const cleanedFullHtml = useMemo(() => cleanHeadings(fullHtml), [fullHtml]);
-    const filteredParts = useMemo(
-        () => splitChapters(cleanedFullHtml),
-        [cleanedFullHtml]
-    );
-
-    useEffect(() => {
-        cleanHtmlCacheRef.current = { html: fullHtml, cleaned: cleanedFullHtml };
-        splitCacheRef.current = { html: cleanedFullHtml, parts: filteredParts };
-    }, [fullHtml, cleanedFullHtml, filteredParts]);
+    const filteredParts = useMemo(() => splitBook(fullHtml), [fullHtml]);
 
     const chapters = useMemo<ChapterPart[]>(() => {
         if (!fullHtml) return [];
@@ -66,7 +38,7 @@ export function useChapterSync(
         return filteredParts[activeChapterIndex] || '';
     }, [fullHtml, activeChapterIndex, filteredParts]);
 
-    const getSyncedHtmlContent = useCallback(() => cleanHtmlCached(fullHtml), [fullHtml, cleanHtmlCached]);
+    const getSyncedHtmlContent = useCallback(() => fullHtml, [fullHtml]);
 
     // Refs so changeActiveChapter can flush pending edits without depending on
     // content state (callback stays stable per keystroke — sidebar memoization).
@@ -88,11 +60,10 @@ export function useChapterSync(
     const getLatestHtmlContent = useCallback(() => {
         flushEditor?.();
         const pending = localContentRef.current;
-        const cleanedHtml = cleanHtmlCached(fullHtml);
-        if (skipSyncRef.current || pending === syncedContentRef.current) return cleanedHtml;
-        if (!pending && activeChapterIndex === -1) return cleanedHtml; // vazio transitório
-        return replaceChapterContent(fullHtml, pending, activeChapterIndex, cleanedHtml) ?? cleanedHtml;
-    }, [fullHtml, activeChapterIndex, cleanHtmlCached, skipSyncRef, flushEditor]);
+        if (pending === syncedContentRef.current) return fullHtml;
+        if (!pending && activeChapterIndex === -1) return fullHtml; // vazio transitório
+        return replaceChapterContent(fullHtml, pending, activeChapterIndex) ?? fullHtml;
+    }, [fullHtml, activeChapterIndex, flushEditor]);
 
     const changeActiveChapter = useCallback((index: number) => {
         if (index === activeChapterIndex) return;
@@ -107,13 +78,13 @@ export function useChapterSync(
         // (sawRealContentRef). Sem isto, trocar de capítulo (mesmo a partir de "Documento
         // Completo") antes de o TinyMCE acabar de inicializar apagava o livro aqui, sem
         // sequer esperar pelo debounce.
-        if (!skipSyncRef.current && localContentRef.current !== syncedContentRef.current
+        if (localContentRef.current !== syncedContentRef.current
             && (localContentRef.current || (activeChapterIndex !== -1 && sawRealContentRef.current))) {
             dispatch({ type: 'UPDATE_CONTENT', content: localContentRef.current, chapterIndex: activeChapterIndex });
         }
         if (isLargeBook) dispatch({ type: 'SET_LOADING', loading: true });
         startTransition(() => dispatch({ type: 'CHANGE_CHAPTER', index }));
-    }, [activeChapterIndex, isLargeBook, dispatch, skipSyncRef, flushEditor]);
+    }, [activeChapterIndex, isLargeBook, dispatch, flushEditor]);
 
     const [localEditorContent, setLocalEditorContent] = useState(currentEditorContent);
     const bufferChapterRef = useRef(activeChapterIndex); // capítulo a que o buffer local pertence
@@ -145,7 +116,6 @@ export function useChapterSync(
     // Debounced sync: local editor content → reducer.
     // Larger documents use a longer debounce to reduce regex frequency / jank.
     useEffect(() => {
-        if (skipSyncRef.current) return;
         // Vazio só é aceite dentro de um capítulo (apagar o texto todo de um capítulo é
         // legítimo e antes nunca chegava ao reducer). Em "Documento Completo" continua
         // bloqueado: aí um vazio é sempre transitório (editor ainda sem conteúdo) e
@@ -157,8 +127,6 @@ export function useChapterSync(
 
         const debounceMs = localEditorContent.length > 500_000 ? 1500 : 800;
         const timer = setTimeout(() => {
-            if (skipSyncRef.current) return;
-
             if (activeChapterIndex !== -1) {
                 // A chapter part begins with its own marker; a 2nd marker means a new chapter was created mid-edit
                 const markerCount = countChapterMarkers(localEditorContent);
@@ -174,7 +142,7 @@ export function useChapterSync(
         }, debounceMs);
 
         return () => clearTimeout(timer);
-    }, [localEditorContent, activeChapterIndex, dispatch, skipSyncRef]);
+    }, [localEditorContent, activeChapterIndex, dispatch]);
 
     // Reset active chapter if it goes out of bounds
     useEffect(() => {
