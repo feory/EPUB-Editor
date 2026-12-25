@@ -21,3 +21,14 @@ test('fetchImages: mantém a ordem, salta falhas e nunca passa do limite de pedi
     expect(peak).toBeLessThanOrEqual(3);
     expect(peak).toBeGreaterThan(1);
 });
+
+test('fetchImages: uma imagem que falha pede-se outra vez antes de se desistir', async () => {
+    const calls: string[] = [];
+    const map = await fetchImages(['a', 'b'], async (id) => {
+        calls.push(id);
+        if (id === 'b' || calls.filter(c => c === 'a').length === 1) throw new Error('rede');
+        return new Blob([id]);
+    }, 1);
+    expect([...map.keys()]).toEqual(['a']);
+    expect(calls).toEqual(['a', 'a', 'b', 'b']);
+});

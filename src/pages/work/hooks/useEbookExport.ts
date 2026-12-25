@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { ebooksApi } from '../../../api/ebooks-api';
 import { generateEpub, generateEpubBlob } from '../../../services/export/epub-service';
-import { collectImageIds, fetchImages } from './fetchEpubImages';
+import { collectImageIds, fetchImages, twice } from './fetchEpubImages';
 import type { NotificationType } from '../../../context/NotificationContext';
 
 interface EbookMeta {
@@ -21,7 +21,7 @@ interface UseEbookExportOptions {
     ebook: EbookMeta | undefined;
     getLatestHtmlContent: () => string;
     customCss: string;
-    showNotification: (type: NotificationType, message: string) => void;
+    showNotification: (type: NotificationType, message: string, duration?: number) => void;
 }
 
 export function useEbookExport({
@@ -35,13 +35,16 @@ export function useEbookExport({
     const [isPreviewing, setIsPreviewing] = useState(false);
 
     const prepareEpubAssets = useCallback(async (html: string) => {
+        const ids = collectImageIds(html);
+        let coverFailed = false;
         const [imageMap, coverBlob] = await Promise.all([
-            fetchImages(collectImageIds(html), async (id) => (await ebooksApi.getImage(isbn!, id)).data),
+            fetchImages(ids, async (id) => (await ebooksApi.getImage(isbn!, id)).data),
             (async () => {
                 try {
-                    const coverRes = await ebooksApi.getCover(isbn!);
+                    const coverRes = await twice(() => ebooksApi.getCover(isbn!));
                     return coverRes.data;
-                } catch {
+                } catch (error) {
+                    coverFailed = (error as { response?: { status?: number } }).response?.status !== 404; // 404 = livro sem capa
                     return null;
                 }
             })(),
@@ -62,7 +65,8 @@ export function useEbookExport({
             ebook_isbn: ebook?.ebook_isbn || '',
         };
 
-        return { metadata, imageMap, coverBlob };
+        const missing = [...ids.filter((id) => !imageMap.has(id)), ...(coverFailed ? ['capa'] : [])];
+        return { metadata, imageMap, coverBlob, missing };
     }, [isbn, ebook]);
 
     const handlePreview = useCallback(async () => {
@@ -83,10 +87,11 @@ export function useEbookExport({
     const handleExport = useCallback(async () => {
         try {
             const html = getLatestHtmlContent();
-            const { metadata } = await prepareEpubAssets(html);
+            const { metadata, missing } = await prepareEpubAssets(html);
             const blob = await generateEpubBlob(html, metadata, customCss);
             await generateEpub(html, metadata, blob, customCss);
-            showNotification('success', 'EPUB gerado e descarregado com sucesso!');
+            if (missing.length) showNotification('error', `O EPUB foi descarregado, mas falta o que não foi possível carregar: ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` e mais ${missing.length - 5}` : ''}. Exporta outra vez.`, 15000);
+            else showNotification('success', 'EPUB gerado e descarregado com sucesso!');
         } catch (error) {
             console.error(error);
             showNotification('error', 'Falha ao processar exportação.');
