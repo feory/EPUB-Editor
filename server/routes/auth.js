@@ -137,7 +137,7 @@ export async function refresh(req) {
     return new Response(JSON.stringify({ error: 'Invalid or expired refresh token' }), { status: 401, headers: corsHeaders });
   }
 
-  stmt.deleteRefreshToken.run(tokenHash);
+  stmt.retireRefreshToken.run(tokenHash);
 
   const user = stmt.getUserById.get(record.user_id);
   if (!user) {

@@ -201,6 +201,8 @@ export const stmt = {
   // refresh tokens
   insertRefreshToken:   db.prepare('INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)'),
   getRefreshToken:      db.prepare("SELECT * FROM refresh_tokens WHERE token_hash = ? AND expires_at > datetime('now')"),
+  // Token já trocado: ainda serve 30 s, para o caso de a resposta com o novo se perder. Nunca alarga um prazo mais curto.
+  retireRefreshToken:   db.prepare("UPDATE refresh_tokens SET expires_at = datetime('now', '+30 seconds') WHERE token_hash = ? AND expires_at > datetime('now', '+30 seconds')"),
   deleteRefreshToken:   db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?'),
   deleteUserTokens:     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?'),
   purgeExpiredTokens:   db.prepare("DELETE FROM refresh_tokens WHERE expires_at < datetime('now')"),
