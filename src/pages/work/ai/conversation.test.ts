@@ -302,3 +302,28 @@ test('a Estrutura mudou entre a proposta e o Aplicar: recusa, em vez de mexer no
     expect(c.state().error).toBe('');
     expect(book.join('')).toContain('p-small');
 });
+
+test('comprimir imagens: só depois de confirmar; a poupança fica na conversa e o modelo fica a saber', async () => {
+    const ran: unknown[] = [];
+    let ok = false;
+    const { c, saved } = setup([tool('compress_images', { max_width: 1200 }), text('Confirma no botão.'), tool('compress_images'), text('Confirma.'), text('outra')], {
+        compressImages: async (o) => { ran.push(o); return ok ? { total: 10, compressed: 8, before: 20e6, after: 5e6, maxWidth: 1200, quality: 82 } : null; },
+    });
+    await c.send('o livro está pesado', null);
+    expect(ran).toEqual([]);
+    expect(c.state().pendingCompress).toEqual({ maxWidth: 1200, quality: 82 });
+    await c.confirmCompress();
+    expect(c.state().error).toContain('Não foi possível comprimir');
+    expect(c.state().pendingCompress).not.toBeNull();
+    ok = true;
+    await c.confirmCompress();
+    expect(ran).toHaveLength(2);
+    expect(c.state().pendingCompress).toBeNull();
+    expect(c.state().lines.at(-1)!.text).toBe('✔ Imagens comprimidas: 8 de 10, de 20.0 MB para 5.0 MB.');
+    expect(lastNote(saved())).toContain('COMPRIMIU');
+    await c.send('mais', null);
+    expect(c.state().pendingCompress).not.toBeNull();
+    await c.send('esquece', null); // um pedido novo tira a confirmação
+    expect(c.state().pendingCompress).toBeNull();
+    expect(ran).toHaveLength(2);
+});

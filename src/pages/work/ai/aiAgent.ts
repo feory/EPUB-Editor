@@ -7,6 +7,7 @@ import type { RuleBlock } from './aiSelection';
 import { runPlan } from './aiPlan';
 import { AI_TOOLS } from './tools';
 import type { Proposal, Suggestion, ToolContext, ToolResult } from './tools/aiTool';
+import type { CompressChoice } from './tools/compressImages';
 import type { Card } from './cards';
 import { charStyles, paragraphStyles } from '../../../utils/user-styles';
 import { EDITOR_CLASSES } from '../../../utils/editor-classes';
@@ -26,6 +27,8 @@ export interface AgentResult {
     report: string | null;
     /** A alteração que o modelo propõe reverter (ou repor), à espera de confirmação. */
     revert: AiChange | null;
+    /** A compressão das imagens que o modelo propõe, à espera de confirmação. */
+    compress: CompressChoice | null;
     /** Passos seguintes que as ferramentas ofereceram (botões no painel), sem repetidos. */
     suggestions: Suggestion[];
     /** O cartão que a última ferramenta pediu para mostrar (null = nenhum). */
@@ -59,10 +62,11 @@ export async function runAgent(opts: {
     let proposal: AgentResult['proposal'] = null;
     let report: string | null = null;
     let revert: AiChange | null = null;
+    let compress: CompressChoice | null = null;
     const suggestions: Suggestion[] = [];
     let card: Card | null = null;
     const ctx: ToolContext = {
-        workspace: opts.workspace, scope: opts.scope ?? null, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: (c) => { revert = c; }, card: (c) => { card = c; },
+        workspace: opts.workspace, scope: opts.scope ?? null, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: (c) => { revert = c; }, offerCompress: (c) => { compress = c; }, card: (c) => { card = c; },
         suggest: (s) => { if (!suggestions.some((x) => x.label === s.label)) suggestions.push(s); },
     };
 
@@ -80,7 +84,7 @@ export async function runAgent(opts: {
     if (text.includes(placePath('alt'))) ctx.suggest({ label: 'Gerar texto alternativo', prompt: 'Gerar texto alternativo', edits: true, go: 'gerar_alt' });
     // As opções da pergunta vêm primeiro: é a elas que o utilizador está a responder.
     const offered = choices.map((c) => ({ label: c, prompt: c }));
-    return { messages: out, text, proposal, report, revert, card, suggestions: [...offered, ...suggestions.filter((s) => !choices.includes(s.label))] };
+    return { messages: out, text, proposal, report, revert, compress, card, suggestions: [...offered, ...suggestions.filter((s) => !choices.includes(s.label))] };
 }
 
 const CHOICE = /\[\[opcao:\s*([^\]\n]{1,80}?)\s*\]\]/g;

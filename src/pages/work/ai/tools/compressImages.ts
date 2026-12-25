@@ -1,23 +1,21 @@
 import { COMPRESS_LIMITS } from '../../../../../shared/ai-contract.js';
 import type { AiTool } from './aiTool';
 
-const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
+/** O que o utilizador confirma antes de comprimir. */
+export interface CompressChoice { maxWidth: number; quality: number }
 
-/** Comprime as imagens do livro no servidor (largura máxima + recodificação). Destrutivo: só a pedido explícito do utilizador. */
+const within = (n: number, { min, max }: { min: number; max: number }) => n >= min && n <= max;
+
+/** Oferece o botão Confirmar para comprimir as imagens. Nunca comprime: não há volta atrás, por isso quem o faz é o utilizador. */
 export const compressImagesTool: AiTool = {
     name: 'compress_images',
-    async run(input, { workspace }) {
+    run(input, { workspace, offerCompress }) {
         if (workspace.readOnly()) return { content: 'Modo leitura: não se podem comprimir as imagens.', is_error: true };
-        const { max_width, quality } = input;
-        const res = await workspace.compressImages({
-            maxWidth: typeof max_width === 'number' ? max_width : undefined,
-            quality: typeof quality === 'number' ? quality : undefined,
-        });
-        if (!res) return { content: `Não foi possível comprimir as imagens (falhou, ou os valores estão fora dos limites: largura ${COMPRESS_LIMITS.maxWidth.min}–${COMPRESS_LIMITS.maxWidth.max}, qualidade ${COMPRESS_LIMITS.quality.min}–${COMPRESS_LIMITS.quality.max}).`, is_error: true };
-        return { content: JSON.stringify({
-            imagens: res.total, comprimidas: res.compressed, antes: mb(res.before), depois: mb(res.after),
-            poupado: res.before ? `${Math.round((1 - res.after / res.before) * 100)}%` : '0%', larguraMaxima: res.maxWidth, qualidadeJpegWebp: res.quality,
-            nota: 'As imagens foram substituídas no servidor (mesmo nome e extensão: o livro não muda); não há volta atrás, só reimportando as originais.',
-        }) };
+        const { maxWidth: width, quality: q } = COMPRESS_LIMITS;
+        const maxWidth = typeof input.max_width === 'number' ? input.max_width : width.default;
+        const quality = typeof input.quality === 'number' ? input.quality : q.default;
+        if (!within(maxWidth, width) || !within(quality, q)) return { content: `Valores fora dos limites: largura ${width.min}–${width.max}, qualidade ${q.min}–${q.max}.`, is_error: true };
+        offerCompress({ maxWidth, quality });
+        return { content: JSON.stringify({ larguraMaxima: maxWidth, qualidadeJpegWebp: quality, nota: 'A interface mostra o botão Confirmar. Nada mudou: as imagens só se comprimem quando o utilizador carregar. Não há volta atrás, só reimportando as originais.' }) };
     },
 };

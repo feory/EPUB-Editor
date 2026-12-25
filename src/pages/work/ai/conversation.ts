@@ -9,6 +9,7 @@ import { aiErrorMessage } from './aiError';
 import { compactHistory, type StoredChat } from './chatStore';
 import { surveyBook } from '../../../utils/book-survey';
 import { changeAction } from './tools/revertChange';
+import type { CompressChoice } from './tools/compressImages';
 import type { Proposal, Suggestion } from './tools/aiTool';
 import type { Card } from './cards';
 import { runDirect, type DirectTool } from './directRun';
@@ -23,6 +24,8 @@ export interface ConversationState {
     report: string | null;
     /** A alteração que o utilizador tem de confirmar reverter (ou repor). */
     pendingRevert: AiChange | null;
+    /** As imagens que o utilizador tem de confirmar comprimir (não se desfaz). */
+    pendingCompress: CompressChoice | null;
     /** Versões gravadas pela última proposta aplicada: o painel mostra Reverter ao lado da confirmação. */
     lastApplied: { htmlFile?: string; cssFile?: string } | null;
     /** Botões do passo seguinte, até ao pedido seguinte. */
@@ -58,7 +61,7 @@ const hasSurvey = (m: AgentMessage) => typeof m.content === 'string' && m.conten
 const dropSurvey = (m: AgentMessage): AgentMessage => (hasSurvey(m) ? { ...m, content: (m.content as string).replace(SURVEY_RE, '[Resumo antigo do livro omitido.]\n') } : m);
 const LOST_PROPOSAL = 'A proposta que estava por aplicar perdeu-se ao recarregar a página; nada foi alterado. Pede de novo se a quiseres.';
 const note = (text: string): AgentMessage => ({ role: 'user', content: `[Sistema: ${text}]` });
-const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, lastApplied: null, suggestions: [], busy: false, step: '', draft: '', error: '' };
+const EMPTY: ConversationState = { lines: [], proposal: null, report: null, pendingRevert: null, pendingCompress: null, lastApplied: null, suggestions: [], busy: false, step: '', draft: '', error: '' };
 
 export function createConversation({ workspace, chat, stored, save }: {
     workspace: AiWorkspace;
@@ -100,7 +103,7 @@ export function createConversation({ workspace, chat, stored, save }: {
         const abort = controller = new AbortController();
         abandon();
         say('user', request);
-        set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true });
+        set({ proposal: null, pendingRevert: null, pendingCompress: null, lastApplied: null, suggestions: [], error: '', busy: true });
         try {
             const asked = block ? blockContext(workspace.parts(), block) + request : request;
             // O resumo do livro (~10k tokens) vai no histórico UMA vez, no pedido em que foi enviado: assim fica no prefixo que o fornecedor
@@ -123,7 +126,7 @@ export function createConversation({ workspace, chat, stored, save }: {
             const text = result.proposal ? '' : result.text || (result.card ? '' : '(sem resposta)');
             set({
                 lines: text || result.card ? [...state.lines, { role: 'assistant', text, ...(result.card && { card: result.card }) }] : state.lines,
-                proposal: result.proposal, pendingRevert: result.revert, suggestions: result.suggestions, report: result.report ?? state.report,
+                proposal: result.proposal, pendingRevert: result.revert, pendingCompress: result.compress, suggestions: result.suggestions, report: result.report ?? state.report,
             });
             return true;
         } catch (e) {
@@ -141,7 +144,7 @@ export function createConversation({ workspace, chat, stored, save }: {
         request = ask;
         abandon();
         say('user', ask);
-        set({ proposal: null, pendingRevert: null, lastApplied: null, suggestions: [], error: '', busy: true, step: stepLabel(tool) });
+        set({ proposal: null, pendingRevert: null, pendingCompress: null, lastApplied: null, suggestions: [], error: '', busy: true, step: stepLabel(tool) });
         try {
             const r = await runDirect(tool, workspace, only);
             if (mine !== epoch) return true;
@@ -203,6 +206,21 @@ export function createConversation({ workspace, chat, stored, save }: {
         set({ busy: false, pendingRevert: null, proposal: null, lastApplied: null }); // uma proposta calculada antes já não vale
     }
 
+    async function confirmCompress(): Promise<void> {
+        const choice = state.pendingCompress;
+        if (!choice || state.busy) return;
+        const mine = epoch;
+        set({ busy: true, error: '', step: stepLabel('compress_images') });
+        const res = await workspace.compressImages(choice);
+        if (mine !== epoch) return;
+        if (!res) { set({ busy: false, step: '', error: 'Não foi possível comprimir as imagens.' }); return; }
+        const mb = (n: number) => `${(n / 1e6).toFixed(1)} MB`;
+        const saved = `${res.compressed} de ${res.total}, de ${mb(res.before)} para ${mb(res.after)}`;
+        history = [...history, note(`o utilizador confirmou e COMPRIMIU as imagens: ${saved}. Não se desfaz.`)];
+        say('assistant', `✔ Imagens comprimidas: ${saved}.`);
+        set({ busy: false, step: '', pendingCompress: null });
+    }
+
     /** Reverter a proposta acabada de aplicar: abre o mesmo cartão Confirmar que o revert_change. */
     async function revertLast(): Promise<void> {
         const snap = state.lastApplied;
@@ -215,8 +233,9 @@ export function createConversation({ workspace, chat, stored, save }: {
     return {
         state: () => state,
         subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-        send, direct, warm, starters, apply, confirmRevert, revertLast,
+        send, direct, warm, starters, apply, confirmRevert, confirmCompress, revertLast,
         cancelRevert: () => set({ pendingRevert: null }),
+        cancelCompress: () => set({ pendingCompress: null }),
         /** Parar: cancela o pedido em curso (o modelo deixa de ser chamado; o que a ferramenta já corria acaba sozinho). */
         stop: () => controller?.abort(),
         discard: () => {

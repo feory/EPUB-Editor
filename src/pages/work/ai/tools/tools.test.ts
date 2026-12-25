@@ -30,7 +30,7 @@ const setup = (parts: string[] = [], over = {}, scope: ToolContext['scope'] = nu
     let report: string | null = null;
     let card: Card | null = null;
     const suggestions: Suggestion[] = [];
-    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); } };
+    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, offerCompress: () => {}, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); } };
     return { ctx, proposal: () => proposal, report: () => report, card: () => card, suggestions };
 };
 
@@ -303,14 +303,15 @@ test('sugestões: as verificações com algo corrigível oferecem o passo seguin
     expect(f.suggestions).toEqual([]);
 });
 
-test('compress_images: passa as opções ao editor e resume a poupança; em leitura ou se falhar é erro', async () => {
-    let seen: unknown;
-    const ok = setup([], { compressImages: async (o: unknown) => { seen = o; return { total: 10, compressed: 8, before: 20e6, after: 5e6, maxWidth: 1200, quality: 82 }; } });
-    const out = JSON.parse((await compressImagesTool.run({ max_width: 1200 }, ok.ctx)).content);
-    expect(seen).toEqual({ maxWidth: 1200, quality: undefined });
-    expect(out).toMatchObject({ imagens: 10, comprimidas: 8, antes: '20.0 MB', depois: '5.0 MB', poupado: '75%' });
-
-    expect((await compressImagesTool.run({}, setup([]).ctx)).is_error).toBe(true); // memoryWorkspace: falhou (null)
+test('compress_images: só oferece a confirmação, nunca comprime; fora dos limites ou em leitura é erro', async () => {
+    let ran = false;
+    const offered: unknown[] = [];
+    const ctx = { ...setup([], { compressImages: async () => { ran = true; return null; } }).ctx, offerCompress: (o: unknown) => { offered.push(o); } };
+    expect((await compressImagesTool.run({ max_width: 1200 }, ctx)).content).toContain('Nada mudou');
+    await compressImagesTool.run({}, ctx);
+    expect((await compressImagesTool.run({ max_width: 50 }, ctx)).is_error).toBe(true);
+    expect(offered).toEqual([{ maxWidth: 1200, quality: 82 }, { maxWidth: 1600, quality: 82 }]);
+    expect(ran).toBe(false);
     expect((await compressImagesTool.run({}, setup([], { readOnly: () => true }).ctx)).is_error).toBe(true);
 });
 

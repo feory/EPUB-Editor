@@ -184,7 +184,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     }, [text]);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
     useEffect(() => { if (ai.lines.length === 0) ai.warm(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
-    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
+    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.pendingCompress, ai.busy, ai.error]);
     // Painel vazio: o que o assistente sabe fazer; depois, os passos que as ferramentas oferecem
     const [starters, setStarters] = useState<readonly Suggestion[]>(STARTERS);
     useEffect(() => { let live = true; void ai.starters().then((s) => { if (live) setStarters(s); }); return () => { live = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
@@ -272,6 +272,18 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                             <button onClick={() => void ai.confirmRevert()} disabled={ai.busy || readOnly} title={readOnly ? 'Modo leitura — outro utilizador está a editar' : undefined}
                                 className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"><Undo2 size={14} />Confirmar</button>
                             <button onClick={ai.cancelRevert} disabled={ai.busy} className="px-3 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Cancelar</button>
+                        </div>
+                    </div>
+                )}
+
+                {ai.pendingCompress && (
+                    <div className="rounded-xl border border-border p-3 flex flex-col gap-2">
+                        <p className="font-bold text-slate-700">Comprimir todas as imagens do livro</p>
+                        <p className="text-xs text-slate-600">Largura máxima {ai.pendingCompress.maxWidth} px, qualidade {ai.pendingCompress.quality}. Não se pode desfazer: as originais são substituídas.</p>
+                        <div className="flex gap-2">
+                            <button onClick={() => void ai.confirmCompress()} disabled={ai.busy || readOnly} title={readOnly ? 'Modo leitura — outro utilizador está a editar' : undefined}
+                                className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"><Check size={14} />Confirmar</button>
+                            <button onClick={ai.cancelCompress} disabled={ai.busy} className="px-3 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Cancelar</button>
                         </div>
                     </div>
                 )}

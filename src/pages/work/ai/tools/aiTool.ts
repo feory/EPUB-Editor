@@ -10,6 +10,7 @@ import type { AiChange } from '../../../../api/ebooks-api';
 import type { Card } from '../cards';
 import type { AppPlace } from '../aiLinks';
 import type { DirectTool } from '../directRun';
+import type { CompressChoice } from './compressImages';
 
 /** A proposta do modelo: o que mudaria no livro, simulado; só se aplica quando o utilizador carrega em Aplicar. */
 export interface Proposal { styles: PlannedStyle[]; edits: PlannedEdit[]; /** Estilos do utilizador a apagar. */ removals: string[]; rules: BookRule[]; ops: BookOp[]; opResults: OpResult[]; reports: RuleReport[]; structure?: string }
@@ -30,6 +31,8 @@ export interface ToolContext {
     deliver(report: string): void;
     /** Pede ao utilizador que confirme reverter (ou repor) esta alteração. */
     offerRevert(change: AiChange): void;
+    /** Pede ao utilizador que confirme comprimir as imagens (não se desfaz). */
+    offerCompress(choice: CompressChoice): void;
     /** A ferramenta mostra o seu resultado num cartão do painel, desenhado pelo editor: o modelo não o reescreve. */
     card(card: Card): void;
     /** A ferramenta que encontra algo corrigível oferece aqui o passo seguinte (botão no painel, sem depender do modelo). */
