@@ -4,8 +4,6 @@ import type { ImportOptions } from '../../../utils/html-cleaner';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../../../components/ModalCloseButton';
 import { CONVERSION_OPTIONS } from './conversionOptions';
-import { scanDocxStyles } from '../../../services/import/document-importer';
-import { scanIdmlStyles } from '../../../services/import/idml/importer';
 import type { DocxStyleInfo, DocxStyleTarget, DocxStyleMapping, CharStyleTarget } from '../../../services/import/document-importer';
 import { customCharStyle } from '../../../services/import/idml/char-styles';
 import { importEstimate } from '../../../services/import/idml/suggestions';
@@ -133,6 +131,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
         (async () => {
             try {
                 if (isIdml) {
+                    const { scanIdmlStyles } = await import('../../../services/import/idml/importer');
                     const { styles: scanned, charStyles: chars } = await scanIdmlStyles(file);
                     if (cancelled) return;
                     scanned.sort((a, b) => displayStyleName(a.name).localeCompare(displayStyleName(b.name), 'pt'));
@@ -143,6 +142,7 @@ const ImportOptionsModalComponent: React.FC<ImportOptionsModalProps> = ({ file, 
                         ...chars.map(c => [c.styleId, { target: 'auto', char: 'auto' }]),
                     ]) });
                 } else {
+                    const { scanDocxStyles } = await import('../../../services/import/document-importer');
                     const scanned = await scanDocxStyles(await file.arrayBuffer());
                     if (cancelled) return;
                     scanned.sort((a, b) => displayStyleName(a.name).localeCompare(displayStyleName(b.name), 'pt'));

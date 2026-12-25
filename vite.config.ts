@@ -23,8 +23,8 @@ export default defineConfig({
         strictExecutionOrder: true,
         // Granular chunking for better caching and performance
         manualChunks: (id) => {
-          // PDF.js workers
-          if (id.includes('pdfjs-dist')) {
+          // PDF.js (sem o CSS: usa-o o editor, e no mesmo bloco trazia o pdf.js inteiro ao abrir um livro)
+          if (id.includes('pdfjs-dist') && !id.endsWith('.css')) {
             return 'pdf-worker';
           }
           // TinyMCE core + plugins bundled together

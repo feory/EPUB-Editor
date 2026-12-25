@@ -3,6 +3,8 @@ import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { Check, X, ChevronLeft, ChevronRight, Loader2, Settings, Image as ImageIcon } from 'lucide-react';
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+
 export interface ImageSettings {
   compress: boolean;
   quality: number;

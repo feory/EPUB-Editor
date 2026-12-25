@@ -6,7 +6,6 @@ import { MetadataModal } from './work/modals/MetadataModal';
 import { useCoverEditor } from './home/useCoverEditor';
 import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
-import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
 import { ConfirmModal, type Confirmation } from './work/modals/ConfirmModal';
 import { ConversionsModal } from './work/modals/ConversionsModal';
@@ -15,7 +14,6 @@ import { exportBlockers } from './work/utils/export-blockers';
 import { PagelistUpdateModal } from './work/modals/PagelistUpdateModal';
 import type { PageAnchor } from '../services/page-list/pdf-text';
 import { EpubMappingModal } from './EpubMappingModal';
-import { scanEpubClasses } from '../services/import/epub-importer';
 import { detectFormat } from '../services/import/import-file';
 import type { EpubClassInfo } from '../services/import/epub-legacy';
 import type { ImportOptions } from '../utils/html-cleaner';
@@ -84,6 +82,7 @@ const CompressImagesModal = lazy(() => import('./work/modals/CompressImagesModal
 const StatisticsModal = lazy(() => import('./work/modals/StatisticsModal').then(m => ({ default: m.StatisticsModal })));
 const EpubPreviewModal = lazy(() => import('./work/components/EpubPreviewModal').then(m => ({ default: m.EpubPreviewModal })));
 const StyleEditorModal = lazy(() => import('./work/components/StyleEditorModal').then(m => ({ default: m.StyleEditorModal })));
+const MarginPreview = lazy(() => import('../components/MarginPreview').then(m => ({ default: m.MarginPreview })));
 const FontModal = lazy(() => import('./work/components/FontModal').then(m => ({ default: m.FontModal })));
 
 function ModalLoadingFallback() {
@@ -293,7 +292,7 @@ export function WorkPage() {
       return;
     }
     if (format !== 'epub') { setPendingImportFile(file); return; }
-    scanEpubClasses(file)
+    import('../services/import/epub-importer').then(({ scanEpubClasses }) => scanEpubClasses(file))
       .then(({ legacy, classes }) => {
         if (legacy && classes.length) setEpubMapping({ file, classes });
         else setPendingImportFile(file);
@@ -648,11 +647,13 @@ export function WorkPage() {
         style={!isFocusMode && panels.rightPad !== undefined ? { paddingRight: panels.rightPad } : undefined}
       >
         {showPreview && currentFile ? (
-          <MarginPreview
-            file={currentFile}
-            onConfirm={(h, f, settings) => { setShowPreview(false); work.handleImportPdf(currentFile, h, f, settings, importOptions ?? { indentAllParagraphs: false, topOnBoldParagraphs: false, noIndentAfterBold: false, wrapBoldWithNext: false, convertListsToDialogue: false }); setCurrentFile(null); setImportOptions(null); }}
-            onCancel={() => { setShowPreview(false); setCurrentFile(null); setImportOptions(null); }}
-          />
+          <ErrorBoundary><Suspense fallback={<ModalLoadingFallback />}>
+            <MarginPreview
+              file={currentFile}
+              onConfirm={(h, f, settings) => { setShowPreview(false); work.handleImportPdf(currentFile, h, f, settings, importOptions ?? { indentAllParagraphs: false, topOnBoldParagraphs: false, noIndentAfterBold: false, wrapBoldWithNext: false, convertListsToDialogue: false }); setCurrentFile(null); setImportOptions(null); }}
+              onCancel={() => { setShowPreview(false); setCurrentFile(null); setImportOptions(null); }}
+            />
+          </Suspense></ErrorBoundary>
         ) : (
           <div className="flex gap-4 items-start relative">
             <ChapterSidebar
