@@ -189,6 +189,7 @@ export function WorkPage() {
 
   const diff = useDiffComparison({
     htmlContent: work.htmlContent,
+    activeChapterIndex: work.activeChapterIndex,
     editorRef,
     onOpen: () => {
       sidebars.closeAllPanels();
@@ -897,10 +898,11 @@ export function WorkPage() {
       {sidebars.showImageGallerySidebar && (
         <ImageGallerySidebar
           isbn={isbn!}
-          htmlContent={work.htmlContent}
+          bookHtml={work.fullHtmlContent}
           onClose={panels.close}
           editorRef={editorRef}
-          onContentUpdate={work.setHtmlContent}
+          onRenameImage={work.handleRenameImage}
+          onRemoveImages={work.handleRemoveImages}
           onGoToImage={handleGoToImage}
           refreshKey={galleryRefreshKey}
           workspace={workspace}

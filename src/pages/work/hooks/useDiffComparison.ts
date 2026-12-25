@@ -2,16 +2,18 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type React from 'react';
 import type { DiffItem } from '../../../workers/diff.worker';
 import type { WorkEditorRef } from '../components/WorkEditor';
+import { useLive } from '../../../hooks/useLive';
 import { useNotification } from '../../../context/NotificationContext';
 import { extractParagraphs } from '../../../utils/diff-text';
 
 interface UseDiffComparisonOptions {
     htmlContent: string;
+    activeChapterIndex: number;
     editorRef: React.RefObject<WorkEditorRef | null>;
     onOpen: () => void;
 }
 
-export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffComparisonOptions) {
+export function useDiffComparison({ htmlContent, activeChapterIndex, editorRef, onOpen }: UseDiffComparisonOptions) {
     const { showNotification } = useNotification();
     const [showDiffSidebar, setShowDiffSidebar] = useState(false);
     const [diffItems, setDiffItems] = useState<DiffItem[]>([]);
@@ -23,6 +25,7 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
     const diffDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const showDiffSidebarRef = useRef(false);
     const diffIdCounterRef = useRef(0);
+    const live = useLive({ htmlContent, activeChapterIndex });
 
     useEffect(() => {
         diffWorkerRef.current = new Worker(
@@ -32,10 +35,12 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
         return () => { diffWorkerRef.current?.terminate(); diffWorkerRef.current = null; };
     }, []);
 
-    const runDiff = useCallback(async (editorParagraphs: string[], refParas: string[]) => {
+    const runDiff = useCallback(async (refParas: string[]) => {
         if (!diffWorkerRef.current) throw new Error('Worker não disponível');
         const id = `diff-${++diffIdCounterRef.current}`;
         const worker = diffWorkerRef.current;
+        const chapter = live.current.activeChapterIndex;
+        const editorParagraphs = extractParagraphs(live.current.htmlContent); // o texto de agora: ler o ficheiro demora
         const result = await new Promise<DiffItem[]>((resolve, reject) => {
             const timeout = setTimeout(() => {
                 worker.removeEventListener('message', handler);
@@ -51,12 +56,14 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
             worker.addEventListener('message', handler);
             worker.postMessage({ type: 'diff', payload: { editorParagraphs, refParagraphs: refParas }, id });
         });
+        // Outro capítulo aberto entretanto, ou uma comparação mais recente a caminho: este resultado já não é do que está no editor.
+        if (live.current.activeChapterIndex !== chapter || id !== `diff-${diffIdCounterRef.current}`) return;
         setDiffItems(result);
         // Only highlight if sidebar is still open (race guard)
         if (showDiffSidebarRef.current) {
             editorRef.current?.highlightDiffContent(result);
         }
-    }, [editorRef]);
+    }, [editorRef, live]);
 
     const handleCompareFile = useCallback(async (file: File) => {
         setDiffFileName(file.name);
@@ -95,7 +102,7 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
                 refText = await file.text();
             }
             refParagraphsRef.current = refText.split(/\n+/).map(l => l.trim()).filter(l => l.length > 0);
-            await runDiff(extractParagraphs(htmlContent), refParagraphsRef.current);
+            await runDiff(refParagraphsRef.current);
         } catch (err) {
             console.error('Diff error:', err);
             showNotification('error', 'Erro ao comparar ficheiros.');
@@ -104,7 +111,7 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
         } finally {
             setIsDiffLoading(false);
         }
-    }, [htmlContent, showNotification, runDiff, editorRef, onOpen]);
+    }, [showNotification, runDiff, editorRef, onOpen]);
 
     useEffect(() => {
         if (!showDiffSidebar || isDiffLoading || refParagraphsRef.current.length === 0) return;
@@ -112,7 +119,7 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
         diffDebounceRef.current = setTimeout(async () => {
             setIsDiffUpdating(true);
             try {
-                await runDiff(extractParagraphs(htmlContent), refParagraphsRef.current);
+                await runDiff(refParagraphsRef.current);
             } catch (err) {
                 console.error('Auto-diff error:', err);
             } finally {

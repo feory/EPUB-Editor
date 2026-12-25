@@ -20,10 +20,12 @@ export type GalleryTab = 'images' | 'alt';
 
 interface ImageGallerySidebarProps {
     isbn: string;
-    htmlContent: string;
+    /** O livro inteiro, não só o capítulo aberto: é com ele que se sabe se uma imagem está em uso. */
+    bookHtml: string;
     onClose: () => void;
     editorRef: React.RefObject<WorkEditorRef | null>;
-    onContentUpdate: (newHtml: string) => void;
+    onRenameImage: (oldId: string, newId: string) => void;
+    onRemoveImages: (ids: readonly string[]) => void;
     onGoToImage?: (imageId: string) => boolean;
     refreshKey?: number;
     workspace: AiWorkspace;
@@ -38,7 +40,7 @@ interface ImageGallerySidebarProps {
 }
 
 const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
-    isbn, htmlContent, onClose, editorRef, onContentUpdate, onGoToImage, refreshKey, workspace, readOnly, tab, altAsk = false, onAltAsked, onTabChange, width, onResize,
+    isbn, bookHtml, onClose, editorRef, onRenameImage, onRemoveImages, onGoToImage, refreshKey, workspace, readOnly, tab, altAsk = false, onAltAsked, onTabChange, width, onResize,
 }) => {
     // Estado próprio (não o do assistente): abrir um não descarta os rascunhos do outro.
     const alt = useAltReview({ isbn, workspace });
@@ -58,10 +60,10 @@ const ImageGallerySidebarComponent: React.FC<ImageGallerySidebarProps> = ({
     const { cancel: cancelAlt } = alt;
     useEffect(() => cancelAlt, [cancelAlt]); // fechar a galeria pára a geração: os textos seguintes perdiam-se
     const frame = useEditorFrame(); // mesma moldura dos outros painéis
-    // com texto (ou decorativas), no livro inteiro como a lista do separador; htmlContent é o que muda quando se edita ou grava
+    // com texto (ou decorativas), no livro inteiro como a lista do separador; bookHtml é o que muda quando se edita ou grava
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    const withAlt = useMemo(() => scanImages(workspace.parts()).filter((im) => !needsAlt(im.alt, im.decorative)).length, [workspace, htmlContent]);
-    const gallery = useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate, onGoToImage, refreshKey });
+    const withAlt = useMemo(() => scanImages(workspace.parts()).filter((im) => !needsAlt(im.alt, im.decorative)).length, [workspace, bookHtml]);
+    const gallery = useImageGallery({ isbn, bookHtml, getBookHtml: () => workspace.parts().join(''), editorRef, onRenameImage, onRemoveImages, onGoToImage, refreshKey });
 
     const [isDragging, setIsDragging] = useState(false);
     const dragDepth = useRef(0);

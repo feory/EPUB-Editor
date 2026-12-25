@@ -23,7 +23,7 @@ import { createSaver } from './saver';
 import * as bookEdit from './bookEdit';
 import type { Book, BookEdit } from './bookEdit';
 import type { AiPlanInput, AiCssSide } from './ai/aiPlan';
-import { createAiTransactions, type ApplyResult } from './ai/aiTransaction';
+import { createAiTransactions, BookChangedError, type ApplyResult } from './ai/aiTransaction';
 import { ebooksAiHistory } from './ai/aiHistoryPort';
 import type { ChapterActions } from './chapterActions';
 import { contentReducer, initialContentState } from './hooks/contentReducer';
@@ -105,7 +105,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     // Gravar usa SEMPRE o getter "latest" (inclui a edição ainda presa no debounce) — não o
     // getSyncedHtmlContent, que só vê o que já passou pelo reducer.
     const { getLatestHtmlContent } = chapterSync;
-    const live = useLive({ getLatestHtmlContent, readOnly });
+    // `chapterSync` e o capítulo ativo também: uma operação com await (PDF, assistente) acaba muitos renders depois de começar.
+    const live = useLive({ getLatestHtmlContent, readOnly, chapterSync, activeChapterIndex: contentState.activeChapterIndex });
 
     // `live` só é lido dentro dos callbacks do saver (efeitos/eventos), nunca no render.
     const saver = useMemo(() => !isbn ? null : createSaver({
@@ -222,7 +223,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     // capitulares, page-list) — reorder/delete de capítulo NÃO usam isto: index deixa de ser
     // válido depois de mover/eliminar, restaurar seria a posição errada.
     const commitHtml = useCallback((html: string) => {
-        const prevIndex = contentState.activeChapterIndex;
+        const prevIndex = live.current.activeChapterIndex;
         // Sincroniza o editor DIRETAMENTE (dom.setHTML + undoManager.add(), ver
         // syncExternalContent em WorkEditor.tsx) antes do dispatch — devolve o fullHtml com o
         // segmento aberto RESERIALIZADO pelo TinyMCE, para bater certo com o que o wrapper
@@ -233,13 +234,14 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         dispatch({ type: 'LOAD_CONTENT', payload: syncedHtml });
         if (prevIndex !== -1) dispatch({ type: 'CHANGE_CHAPTER', index: prevIndex });
         if (isbn) save(syncedHtml);
-    }, [isbn, save, contentState.activeChapterIndex, editorRef]);
+    }, [isbn, save, live, editorRef]);
 
     // --- Edição do livro (bookEdit.ts decide o quê; aqui só se aplica e se avisa) ---
     const getBook = useCallback((): Book => {
-        const html = chapterSync.getLatestHtmlContent();
-        return { html, parts: chapterSync.splitHtmlIntoParts(html), chapters: chapterSync.chapters };
-    }, [chapterSync]);
+        const sync = live.current.chapterSync;
+        const html = sync.getLatestHtmlContent();
+        return { html, parts: sync.splitHtmlIntoParts(html), chapters: sync.chapters };
+    }, [live]);
 
     const applyEdit = useCallback((edit: BookEdit | null) => {
         if (!edit) return;
@@ -282,6 +284,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         applyEdit(bookEdit.removeStyle(getBook(), kind, cls)), [applyEdit, getBook]);
     const handleRemoveCommentAnchor = useCallback((anchorId: string) =>
         applyEdit(bookEdit.removeCommentAnchor(getBook(), anchorId)), [applyEdit, getBook]);
+    const handleRenameImage = useCallback((oldId: string, newId: string) => applyEdit(bookEdit.renameImage(getBook(), oldId, newId)), [applyEdit, getBook]);
+    const handleRemoveImages = useCallback((ids: readonly string[]) => applyEdit(bookEdit.removeImages(getBook(), ids)), [applyEdit, getBook]);
     const handleApplyDropCaps = useCallback(() => applyEdit(bookEdit.applyDropCaps(getBook())), [applyEdit, getBook]);
     const handleLinkIndiceEntries = useCallback((subtitleStyles?: readonly string[]) => applyEdit(bookEdit.linkIndice(getBook(), subtitleStyles)), [applyEdit, getBook]);
     const handleFormatIndex = useCallback((pages: PdfPageText[] | null) => applyEdit(bookEdit.formatIndex(getBook(), pages)), [applyEdit, getBook]);
@@ -291,8 +295,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex, savedSubtitleStyles(isbn ?? '') ?? undefined)), [applyEdit, getBook, isbn]);
     // Lido só ao abrir o dropdown "Ligar a…" (split do livro inteiro — não corre a cada edição).
     const getIndiceSubtitles = useCallback(
-        () => listSubtitles(chapterSync.splitHtmlIntoParts(chapterSync.getLatestHtmlContent()), savedSubtitleStyles(isbn ?? '') ?? undefined),
-        [chapterSync, isbn],
+        () => listSubtitles(getBook().parts, savedSubtitleStyles(isbn ?? '') ?? undefined),
+        [getBook, isbn],
     );
     // Plano da IA: a transação (aplicar / reverter, tudo-ou-nada) vive em ai/aiTransaction.ts; aqui só se ligam as portas ao React.
     const getBookParts = useCallback(() => getBook().parts, [getBook]);
@@ -320,7 +324,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
             return true;
         } catch (e) {
             console.error('[ai-changes] reverter falhou:', e);
-            showNotification('error', 'Não foi possível reverter.');
+            showNotification('error', e instanceof BookChangedError ? e.message : 'Não foi possível reverter.');
             return false;
         }
     }, [aiTransactions, readOnly, showNotification]);
@@ -334,7 +338,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
             return true;
         } catch (e) {
             console.error('[ai-changes] repor falhou:', e);
-            showNotification('error', 'Não foi possível repor.');
+            showNotification('error', e instanceof BookChangedError ? e.message : 'Não foi possível repor.');
             return false;
         }
     }, [aiTransactions, readOnly, showNotification]);
@@ -454,6 +458,8 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         handleGeneratePageList,
         countInWholeBook,
         handleReplaceInWholeBook,
+        handleRenameImage,
+        handleRemoveImages,
         getBookParts,
         handleApplyAiPlan,
         handleRevertAiChange,

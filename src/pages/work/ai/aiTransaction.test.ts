@@ -235,3 +235,12 @@ test('as etiquetas que a transação põe são as que a limpeza reconhece como v
     expect(new Set(labels.map((l) => l.split(':')[0])).size).toBe(3);
     expect(labels.every(isAiVersionLabel)).toBe(true);
 });
+
+test('reverter: recusa se o livro mudou enquanto se lia a versão a repor (nada se perde)', async () => {
+    const { css, log, state } = setup();
+    const history = { saveHtml: async () => 'content_9.html.gz', labelHtml: async () => {}, readHtml: async () => { state.html += '<p>escrito entretanto</p>'; return BOOK; } } as unknown as AiHistoryPort;
+    const tx = createAiTransactions({ history, book: { parts: () => [state.html], html: () => state.html, commit: (html) => { state.html = html; } } });
+    await expect(tx.revert({ id: '1', request: 'x', htmlFile: 'content_antes.html.gz' }, css)).rejects.toThrow('O livro mudou');
+    expect(state.html).toContain('escrito entretanto');
+    expect(log).not.toContain('css.set');
+});
