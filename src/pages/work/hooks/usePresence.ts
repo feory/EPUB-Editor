@@ -45,13 +45,14 @@ export function usePresence(isbn: string | undefined): PresenceState {
             if (readOnlyRef.current === null) readOnlyRef.current = !s.canEdit; // fixa na 1ª resposta
             else if (!readOnlyRef.current && !s.canEdit) lostRef.current = readOnlyRef.current = true; // até recarregar: o texto daqui já não é o último
             const readOnly = readOnlyRef.current;
-            setState({
+            const next: PresenceState = {
                 readOnly,
                 lost: lostRef.current,
                 holderEmail: s.holderEmail,
                 others: s.others,
                 freed: readOnly && s.canEdit, // era leitura, agora podia editar
-            });
+            };
+            setState(prev => JSON.stringify(prev) === JSON.stringify(next) ? prev : next); // sem novidades não redesenha a página do editor
         };
 
         const beat = () => ebooksApi.heartbeat(isbn).then(r => apply(r.data)).catch(() => { /* TTL trata */ });
