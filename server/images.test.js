@@ -60,3 +60,19 @@ test('batchImages: uma escrita que falha não perde a imagem que lá estava', as
   expect(readdirSync(dir)).toContain('capitulo.png');
   rmSync(join(dir, 'capitulo.jpg.tmp'), { recursive: true });
 });
+
+test('renameImage: recusa um nome já usado por outra imagem, mesmo com outra extensão', async () => {
+  const { renameImage } = await import('./routes/images.js');
+  const rename = (id, newName) => renameImage(new Request('http://x', { method: 'PUT', body: JSON.stringify({ newName }) }), isbn, id);
+  await upload('origem.png', 'image/png');
+  await upload('ocupado.jpg', 'image/jpeg');
+
+  const res = await rename('origem', 'ocupado');
+  expect(res.status).toBe(409);
+  expect((await res.json()).error).toContain('Já existe');
+  const files = readdirSync(join(DATA_DIR, isbn, 'images'));
+  expect(files).toContain('origem.png');
+  expect(files).not.toContain('ocupado.png');
+
+  expect((await rename('origem', 'livre')).status).toBe(200);
+});

@@ -214,7 +214,11 @@ export async function renameImage(req, isbn, imageId) {
   if (!sanitizedName.match(/\.(png|jpg|jpeg|gif|webp)$/i)) sanitizedName += `.${extension}`;
 
   const newPath = join(imagesDir, sanitizedName);
-  if (existsSync(newPath)) return Response.json({ error: "File with this name already exists" }, { status: 409, headers: corsHeaders });
+  const newImageId = sanitizedName.replace(/\.(png|jpg|jpeg|gif|webp)$/i, '');
+  // O livro liga a imagem pelo id (o nome sem extensão): `b.jpg` ocupa o nome `b`, também para um PNG.
+  const taken = await findImagePath(imagesDir, newImageId);
+  if (existsSync(newPath) || (taken && taken !== oldPath))
+    return Response.json({ error: 'Já existe uma imagem com este nome.' }, { status: 409, headers: corsHeaders });
 
   await Bun.write(newPath, Bun.file(oldPath));
   safeUnlink(oldPath);
@@ -227,7 +231,6 @@ export async function renameImage(req, isbn, imageId) {
     debugLog(`Thumbnail renomeado: ${oldFilename} → ${sanitizedName}`);
   }
 
-  const newImageId = sanitizedName.replace(/\.(png|jpg|jpeg|gif|webp)$/i, '');
   debugLog(`Imagem renomeada: ${imageId} → ${newImageId}`);
   return Response.json({ message: 'Image renamed', oldId: imageId, newId: newImageId, filename: sanitizedName }, { headers: corsHeaders });
 }
