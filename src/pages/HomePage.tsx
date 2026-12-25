@@ -10,7 +10,7 @@ import type { AxiosError } from 'axios';
 import { useNotification } from '../context/NotificationContext';
 import { scanEpubClasses } from '../services/import/epub-importer';
 import { importEpub } from '../services/import/import-epub';
-import type { EpubClassInfo } from '../services/import/epub-importer';
+import type { EpubClassInfo } from '../services/import/epub-legacy';
 import { MetadataModal } from './work/modals/MetadataModal';
 import { CreateEbookModal } from './home/CreateEbookModal';
 import { useCoverEditor } from './home/useCoverEditor';

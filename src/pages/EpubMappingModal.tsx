@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, FileUp, Info } from 'lucide-react';
-import type { EpubClassInfo } from '../services/import/epub-importer';
+import type { EpubClassInfo } from '../services/import/epub-legacy';
 import { groupClasses } from '../services/import/epub-class-styles';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { ModalCloseButton } from '../components/ModalCloseButton';
