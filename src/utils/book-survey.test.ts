@@ -1,4 +1,4 @@
-import { test, expect } from 'bun:test';
+import { test, expect, spyOn } from 'bun:test';
 import '../services/indesign/happy-dom'; // DOMParser no bun
 import { surveyBook } from './book-survey';
 
@@ -80,4 +80,18 @@ test('inlineStyles: os style inline mais comuns de cada padrão (só se houver)'
     const p = surveyBook(withStyle).blocks.find((b) => b.key === 'p')!;
     expect(p.inlineStyles).toEqual([{ style: 'margin-left: 2.15em;', count: 2 }, { style: 'color: red;', count: 1 }]);
     expect(surveyBook(parts).blocks.find((b) => b.key === 'p')!.inlineStyles).toBeUndefined();
+});
+
+test('o livro lê-se uma vez por resumo, e o mesmo livro não se volta a ler', () => {
+    const book = [chapter('Dez', '<p><span style="color:red">a</span></p>'), chapter('Onze', '<p>b</p>')];
+    const parse = spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+        const first = surveyBook(book, '.p-x { color: red; }');
+        expect(parse).toHaveBeenCalledTimes(2);
+        expect(surveyBook([...book], '.p-x { color: red; }')).toEqual(first);
+        expect(parse).toHaveBeenCalledTimes(2);
+        expect(surveyBook([book[0]], '.p-x { color: red; }').chapters).toHaveLength(1); // o livro mudou: volta a ler
+        expect(parse).toHaveBeenCalledTimes(3);
+        expect(first.inlineSpans).toHaveLength(1);
+    } finally { parse.mockRestore(); }
 });

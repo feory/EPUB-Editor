@@ -20,14 +20,13 @@ const isMarker = (el: Element) => /\bchapter-(break|anchor)/.test(el.className);
 const flat = (s: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 const clip = (s: string) => flat(s).slice(0, TEXT_LEN);
 
-export function auditBook(parts: string[], customCss = ''): BookAudit {
+export function auditBook(docs: Document[], customCss = ''): BookAudit {
     const jumps: BookAudit['headingJumps'] = [];
     const outliers: BookAudit['inlineStyleOutliers'] = [];
     const uses = new Map<string, number>();
     let prevLevel = 0;
 
-    parts.forEach((part, ci) => {
-        const doc = new DOMParser().parseFromString(part, 'text/html');
+    docs.forEach((doc, ci) => {
         for (const el of Array.from(doc.body.querySelectorAll('*'))) for (const c of Array.from(el.classList)) uses.set(c, (uses.get(c) ?? 0) + 1);
         for (const h of Array.from(doc.body.querySelectorAll('h1,h2,h3,h4,h5,h6'))) {
             const level = Number(h.tagName[1]);

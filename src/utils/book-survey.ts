@@ -67,7 +67,16 @@ function surveyTables(docs: Document[]): BookSurvey['tables'] {
     return [...groups.values()].sort((a, b) => b.count - a.count).map(({ chapters, ...g }) => ({ ...g, inChapters: chapters.size }));
 }
 
+// O último resumo: cada mensagem ao assistente pede-o, quase sempre sobre o mesmo livro.
+let last: { parts: string[]; css: string; maxBlocks: number; survey: BookSurvey } | null = null;
+
 export function surveyBook(parts: string[], customCss = '', maxBlocks = 60): BookSurvey {
+    if (!(last?.css === customCss && last.maxBlocks === maxBlocks && last.parts.length === parts.length && last.parts.every((p, i) => p === parts[i])))
+        last = { parts: [...parts], css: customCss, maxBlocks, survey: readBook(parts, customCss, maxBlocks) };
+    return last.survey;
+}
+
+function readBook(parts: string[], customCss: string, maxBlocks: number): BookSurvey {
     const chapters = parts.map((p, index) => ({ index, ...classifyChapterPart(p, index) })).map(({ index, title, level }) => ({ index, title, level }));
     const seen = new Map<string, { count: number; chapters: Set<number>; samples: string[]; styles: Map<string, number> }>();
 
@@ -91,5 +100,5 @@ export function surveyBook(parts: string[], customCss = '', maxBlocks = 60): Boo
 
     const allowedClasses = [...classesForRules(customCss)].sort();
     const all = [...seen].map(([key, v]) => ({ key, count: v.count, inChapters: v.chapters.size, samples: v.samples, ...(v.styles.size ? { inlineStyles: [...v.styles].sort((a, b) => b[1] - a[1]).slice(0, MAX_STYLES).map(([style, count]) => ({ style, count })) } : {}) })).sort((a, b) => b.count - a.count);
-    return { chapters, blocks: all.slice(0, maxBlocks), omittedBlocks: Math.max(0, all.length - maxBlocks), customStyles: customStyleClasses(customCss), tables: surveyTables(docs), inlineSpans: scanSpanStyles(parts), allowedClasses, audit: auditBook(parts, customCss), styleRules: Object.fromEntries([...allowedClasses, ...HEADING_SELECTORS].map((c) => [c, readRuleBody(customCss, selectorOf(c))]).filter(([, body]) => body)) };
+    return { chapters, blocks: all.slice(0, maxBlocks), omittedBlocks: Math.max(0, all.length - maxBlocks), customStyles: customStyleClasses(customCss), tables: surveyTables(docs), inlineSpans: scanSpanStyles(docs), allowedClasses, audit: auditBook(docs, customCss), styleRules: Object.fromEntries([...allowedClasses, ...HEADING_SELECTORS].map((c) => [c, readRuleBody(customCss, selectorOf(c))]).filter(([, body]) => body)) };
 }
