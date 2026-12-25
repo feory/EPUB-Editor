@@ -67,7 +67,6 @@ export function createIndesignAssistant({ chat, api }: {
         const own = session;
         const offer: { list: AltSuggestion[] | null; clean: CleanProposal | null } = { list: null, clean: null };
         const content = (pendingNote ? `${pendingNote}\n` : '') + text.trim();
-        pendingNote = null;
         set({ lines: [...state.lines, { role: 'user', text: shown.trim() }], choices: [], cleanPlan: null, error: '', busy: true });
         const execute = async (call: Block) => {
             const tool = INDESIGN_TOOLS.find((t) => t.name === call.name);
@@ -82,6 +81,7 @@ export function createIndesignAssistant({ chat, api }: {
             });
             if (mine !== epoch) return true;
             history = result.messages;
+            pendingNote = null; // só agora: um pedido falhado ou cancelado não entra no histórico, e o seguinte tem de levar o anexo
             if (offer.list) revokeAlts();
             const converted = own === session ? own?.result : undefined; // um anexo novo entretanto: o resultado já não é dele
             set({

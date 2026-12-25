@@ -355,3 +355,17 @@ test('validate_indesign: conta as notas de um EPUB do InDesign por converter', a
     const { json } = await run('validate_indesign', { type: 'notes' }, ctxOf(session));
     expect(json.notes).toEqual({ ok: true, notas: 1, chamadas: 1, problemas: [] });
 });
+
+test('pedido falhado: a nova tentativa volta a levar o anexo', async () => {
+    const calls: string[] = [];
+    let fail = true;
+    const ai = createIndesignAssistant({ api: api(), chat: async (messages) => { calls.push(JSON.stringify(messages)); if (fail) throw new Error('rede'); return { content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }; } });
+    const { file, bytes } = await sessionOf();
+    ai.attach(file, bytes);
+    expect(await ai.send('Analisa')).toBe(false);
+    fail = false;
+    expect(await ai.send('Analisa')).toBe(true);
+    expect(calls[1]).toContain('[Anexo:');
+    await ai.send('mais');
+    expect(calls[2].match(/\[Anexo:/g)).toHaveLength(1); // uma só vez
+});
