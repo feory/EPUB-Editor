@@ -248,14 +248,15 @@ export const generateEpubBlob = async (htmlContent: string, metadata: BookMetada
 
     const pageEntries: { section: number; page: number }[] = [];
     sections.forEach((section, i) => {
-        const sectionLinked = linkFootnotes(section.content, `s${i + 1}-`);
+        // Na página inteira, notas incluídas: também têm endereços, marcas de página e ligações.
+        const sectionLinked = linkUrls(convertIndexLinks(convertPageBreaks(linkFootnotes(section.content, `s${i + 1}-`), i + 1, pageEntries), idToSection, i + 1));
 
         const asideBlocks: string[] = [];
-        const mainContent = linkUrls(convertIndexLinks(convertPageBreaks(sectionLinked.replace(
+        const mainContent = sectionLinked.replace(
             /<div class="footnotes-section">([\s\S]*?)<\/div>/g,
             // <aside epub:type="footnote"> fica escondido em leitores como o Apple Books; em <div> a nota vê-se no fim do capítulo.
             (_, inner) => { asideBlocks.push(inner.trim().replace(/<(\/?)aside\b/g, '<$1div')); return ''; },
-        ).trim(), i + 1, pageEntries), idToSection, i + 1));
+        ).trim();
         const hasFootnotes = asideBlocks.length > 0 && asideBlocks.some(b => b.trim().length > 0);
 
         oebps.file(`section${i + 1}.xhtml`, `<?xml version="1.0" encoding="UTF-8"?>
