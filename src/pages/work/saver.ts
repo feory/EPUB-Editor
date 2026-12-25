@@ -47,6 +47,7 @@ export function createSaver(deps: SaverDeps) {
     let draftTimer: ReturnType<typeof setTimeout> | undefined;
     let interval: ReturnType<typeof setInterval> | undefined;
     let draftChecked = false;
+    const running = new Set<Promise<void>>();
 
     const busy = (delta: 1 | -1) => {
         inflight += delta;
@@ -59,7 +60,13 @@ export function createSaver(deps: SaverDeps) {
         return content && content !== saved ? content : null;
     };
 
-    async function send(content: string, notify: boolean, exit = false): Promise<void> {
+    function send(content: string, notify: boolean, exit = false): Promise<void> {
+        const sending = sendNow(content, notify, exit).finally(() => running.delete(sending));
+        running.add(sending);
+        return sending;
+    }
+
+    async function sendNow(content: string, notify: boolean, exit: boolean): Promise<void> {
         busy(1);
         try {
             await deps.send(content);
@@ -155,6 +162,11 @@ export function createSaver(deps: SaverDeps) {
             if (kind === 'unload') deps.sendOnUnload(content);
             else void send(content, false, true);
             return true;
+        },
+
+        /** Resolve quando não há nenhuma gravação a decorrer (com ou sem sucesso). */
+        async idle(): Promise<void> {
+            await Promise.allSettled(running);
         },
     };
     return api;

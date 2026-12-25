@@ -5,6 +5,14 @@ import { useNotification } from '../../../context/NotificationContext';
 
 const HEARTBEAT_MS = 5_000;
 
+const open = new Map<string, number>(); // livros abertos neste separador
+
+/** Liberta o livro para outro utilizador só depois de `saved`: antes, a gravação da saída chegava já sem o lock e era recusada. */
+export async function releaseAfter(isbn: string, saved: Promise<void>): Promise<void> {
+    await saved;
+    if (!open.get(isbn)) ebooksApi.releasePresence(isbn); // reaberto entretanto: o lock é desse
+}
+
 export interface PresenceState {
     readOnly: boolean;          // fixado na 1ª resposta — define a sessão
     holderEmail: string | null; // quem está a editar
@@ -20,6 +28,7 @@ export function usePresence(isbn: string | undefined): PresenceState {
     useEffect(() => {
         if (!isbn) return;
         let cancelled = false;
+        open.set(isbn, (open.get(isbn) ?? 0) + 1);
 
         const apply = (s: PresenceStatus) => {
             if (cancelled) return;
@@ -51,7 +60,7 @@ export function usePresence(isbn: string | undefined): PresenceState {
             clearInterval(interval);
             window.removeEventListener('pagehide', onHide);
             setLockedHandler(null);
-            ebooksApi.releasePresence(isbn);
+            open.set(isbn, (open.get(isbn) ?? 1) - 1); // quem liberta é a saída do editor, depois de gravar (releaseAfter)
         };
     }, [isbn, showNotification]);
 

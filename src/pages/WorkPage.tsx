@@ -864,7 +864,7 @@ export function WorkPage() {
         </Suspense></ErrorBoundary>
       )}
 
-      {showMetadata && work.ebook && <MetadataModal ebook={work.ebook} onClose={() => setShowMetadata(false)} onSave={(data) => updateMetadata.mutate(data)} />}
+      {showMetadata && work.ebook && <MetadataModal ebook={work.ebook} onClose={() => setShowMetadata(false)} onSave={(data) => updateMetadata.mutate(data)} lockIsbn />}
       {cover.element}
       {showShortcuts && (
         <ErrorBoundary><Suspense fallback={<ModalLoadingFallback />}>

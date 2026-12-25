@@ -34,7 +34,7 @@ import { useEbookValidation } from './hooks/useEbookValidation';
 import { useEbookHistory } from './hooks/useEbookHistory';
 import { useVersionDiff } from './hooks/useVersionDiff';
 import { useEbookGrammar } from './hooks/useEbookGrammar';
-import { usePresence } from './hooks/usePresence';
+import { usePresence, releaseAfter } from './hooks/usePresence';
 import type { WorkEditorRef } from './components/WorkEditor';
 import type { UserStyleKind } from '../../utils/user-styles';
 
@@ -151,8 +151,12 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         return () => window.removeEventListener('online', onOnline);
     }, [saver]);
 
-    // Sair do editor (voltar, ebook concluído, troca de rota): gravar o que ficou por gravar.
-    useEffect(() => () => { saver?.exit('app'); }, [saver]);
+    // Sair do editor (voltar, ebook concluído, troca de rota): gravar o que ficou por gravar e só depois libertar o livro.
+    useEffect(() => () => {
+        if (!saver || !isbn) return;
+        saver.exit('app');
+        void releaseAfter(isbn, saver.idle());
+    }, [saver, isbn]);
 
     // Fechar/recarregar o separador: keepalive; o browser avisa que há alterações por gravar.
     useEffect(() => {

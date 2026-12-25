@@ -17,7 +17,7 @@ const ch = (title: string, body: string) => `<p class="chapter-break-h1" data-ti
 const BOOK = ch('Um', 'texto um') + ch('Dois', 'texto dois');
 const wait = (ms: number) => act(async () => { await Bun.sleep(ms); });
 
-async function withBook(run: (work: () => ReturnType<typeof useEbookWork>) => Promise<void>, api: Partial<typeof ebooksApi> = {}) {
+async function withBook(run: (work: () => ReturnType<typeof useEbookWork>, leave: () => void, enter: () => void) => Promise<void>, api: Partial<typeof ebooksApi> = {}) {
     const original = { ...ebooksApi };
     const never = () => new Promise<never>(() => {});
     Object.assign(ebooksApi, { get: never, getHistory: never, heartbeat: never, releasePresence: () => {}, saveContent: async () => {}, ...api });
@@ -26,11 +26,13 @@ async function withBook(run: (work: () => ReturnType<typeof useEbookWork>) => Pr
     let work!: ReturnType<typeof useEbookWork>;
     function Harness() { work = useEbookWork('978'); return null; }
     const root = createRoot(document.createElement('div'));
-    act(() => { root.render(<QueryClientProvider client={client}><NotificationProvider><StyleProvider><Harness /></StyleProvider></NotificationProvider></QueryClientProvider>); });
+    const enter = () => act(() => { root.render(<QueryClientProvider client={client}><NotificationProvider><StyleProvider><Harness /></StyleProvider></NotificationProvider></QueryClientProvider>); });
+    enter();
     try {
-        await run(() => work);
+        await run(() => work, () => act(() => root.render(null)), enter);
     } finally {
         act(() => root.unmount());
+        await Bun.sleep(30); // a gravação da saída e a libertação do livro acabam antes de se repor a API
         client.clear();
         Object.assign(ebooksApi, original);
     }
@@ -67,4 +69,49 @@ test('assistente: aplicar é recusado se o livro mudou enquanto se guardava a ve
         expect(work().fullHtmlContent).toContain('NOVO');
         expect(work().fullHtmlContent).not.toContain('Outro');
     }, { saveContent: async () => { await saving; return { data: { filename: 'content_1.html.gz' } }; }, setHistoryLabel: async () => {}, addAiChange: async () => {} } as never);
+});
+
+/** Sair com texto por gravar: `log` guarda a ordem dos pedidos; `finish` conclui a gravação. */
+function exitApi() {
+    const log: string[] = [];
+    let finish!: (error?: Error) => void;
+    const saving = new Promise<void>((ok, fail) => { finish = (e) => (e ? fail(e) : ok()); });
+    const api = { saveContent: async () => { log.push('gravar'); await saving; log.push('gravado'); }, releasePresence: () => { log.push('libertar'); } } as never;
+    return { log, finish: (e?: Error) => act(async () => { finish(e); await Bun.sleep(20); }), api };
+}
+const edit = (work: () => ReturnType<typeof useEbookWork>) => {
+    act(() => work().setActiveChapterIndex(0));
+    act(() => work().setHtmlContent(ch('Um', 'texto um NOVO')));
+};
+
+test('sair do livro: só se liberta para outro utilizador depois de a gravação terminar', () => {
+    const { log, finish, api } = exitApi();
+    return withBook(async (work, leave) => {
+        edit(work);
+        leave();
+        await wait(50);
+        expect(log).toEqual(['gravar']);
+        await finish();
+        expect(log).toEqual(['gravar', 'gravado', 'libertar']);
+    }, api);
+});
+
+test('sair do livro: sem nada por gravar, ou se a gravação falhar, liberta na mesma', async () => {
+    const clean = exitApi();
+    await withBook(async (_work, leave) => { leave(); await wait(10); expect(clean.log).toEqual(['libertar']); }, clean.api);
+    const failed = exitApi();
+    await withBook(async (work, leave) => { edit(work); leave(); await wait(50); await failed.finish(new Error('rede')); expect(failed.log).toEqual(['gravar', 'libertar']); }, failed.api);
+});
+
+test('voltar a abrir o livro antes de a gravação terminar: não se liberta o que está outra vez aberto', () => {
+    const { log, finish, api } = exitApi();
+    return withBook(async (work, leave, enter) => {
+        edit(work);
+        leave();
+        enter();
+        await wait(50);
+        await finish();
+        expect(log).toContain('gravado');
+        expect(log).not.toContain('libertar');
+    }, api);
 });
