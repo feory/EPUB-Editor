@@ -45,14 +45,19 @@ export const server = Bun.serve({
 
 console.log(`Server running at http://localhost:${server.port}`);
 
-function shutdown(signal) {
+const SHUTDOWN_WAIT = 8000; // o Docker mata o processo aos 10 s
+let stopping = false;
+async function shutdown(signal) {
+  if (stopping) return; // o terminal e o `bun run` mandam o sinal duas vezes
+  stopping = true;
   console.log(`\n${signal} received. Shutting down gracefully...`);
   clearInterval(cleanupInterval);
   stopBackupScheduler();
   stopScheduledCleanup();
   console.log('→ Cleanup interval cleared');
-  server.stop();
-  console.log('→ Server stopped accepting connections');
+  // Deixa de aceitar ligações e espera pelos pedidos em curso (uma gravação, uma importação).
+  await Promise.race([server.stop(), Bun.sleep(SHUTDOWN_WAIT)]);
+  console.log('→ Server stopped');
   db.close();
   console.log('→ Database connection closed');
   cleanupTempDir();
