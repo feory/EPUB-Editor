@@ -193,12 +193,12 @@ const livroFigura = chapter('Um', ['Primeiro', 'Segundo', 'Terceiro', 'Quarto'].
 
 test('check_text: sem PDF é erro; com PDF agrupa as linhas em falta por página, mostra células, ordem e texto a mais, mas não o das figuras', async () => {
     expect((await checkTextTool.run({}, setup().ctx)).is_error).toBe(true);
-    const textAudit = async () => ({ reworded: [{ page: 8, text: 'A Escolha Estratégia', pdf: 'A Escolha Estratégica' }], pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida um' }, { page: 3, text: 'linha perdida dois' }], extra: [{ chapter: 'Cap 1', text: 'só no livro' }], columnPages: [5, 6], columnBlocks: 2, moved: [{ page: 4, text: 'trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }], figureText: [{ page: 8, text: 'texto de diagrama' }] });
+    const textAudit = async () => ({ joined: [{ page: 9, text: 'fim de um. | Começo de outro' }], reworded: [{ page: 8, text: 'A Escolha Estratégia', pdf: 'A Escolha Estratégica' }], pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida um' }, { page: 3, text: 'linha perdida dois' }], extra: [{ chapter: 'Cap 1', text: 'só no livro' }], columnPages: [5, 6], columnBlocks: 2, moved: [{ page: 4, text: 'trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }], figureText: [{ page: 8, text: 'texto de diagrama' }] });
     const out = JSON.parse((await checkTextTool.run({}, setup([], { textAudit }).ctx)).content);
-    expect(out.resumo).toEqual({ linhasDoPdf: 40, textosComLetrasDiferentes: 1, linhasQueFaltamNoLivro: 2, celulasQueFaltam: 1, trechosForaDeOrdem: 1, blocosSoNoLivro: 1 });
+    expect(out.resumo).toEqual({ linhasDoPdf: 40, textosComLetrasDiferentes: 1, paragrafosColados: 1, linhasQueFaltamNoLivro: 2, celulasQueFaltam: 1, trechosForaDeOrdem: 1, blocosSoNoLivro: 1 });
     expect(out.foraDeOrdem).toEqual([{ paginaPdf: 4, linhas: 3, comeca: 'trocado' }]);
     expect(out.faltaNoLivro).toEqual([{ paginaPdf: 3, linhas: 2, exemplos: ['linha perdida um', 'linha perdida dois'] }]);
-    expect(Object.keys(out).sort()).toEqual(['celulasQueFaltam', 'faltaNoLivro', 'foraDeOrdem', 'nota', 'paginasComFaltas', 'resumo', 'soNoLivroAConfirmar', 'textosComLetrasDiferentes']);
+    expect(Object.keys(out).sort()).toEqual(['celulasQueFaltam', 'faltaNoLivro', 'foraDeOrdem', 'nota', 'paginasComFaltas', 'paragrafosColados', 'resumo', 'soNoLivroAConfirmar', 'textosComLetrasDiferentes']);
     expect(JSON.stringify(out)).not.toContain('texto de diagrama');
 });
 
@@ -243,13 +243,13 @@ test('build_report: entrega o texto à interface com cada falha localizada; a re
 test('build_report: inclui o texto, as ênfases e as imagens comparados com o PDF; o que só o livro tem não conta', async () => {
     const { ctx, report } = setup([chapter('Um', '<p>Primeiro paragrafo do livro</p>')], {
         pdfStyles: async () => ({ body: 11, pages: [] }),
-        textAudit: async () => ({ reworded: [{ page: 8, text: 'A Escolha Estratégia', pdf: 'A Escolha Estratégica' }], pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida' }], extra: [{ chapter: 'Um', text: 'só no livro' }], columnPages: [], columnBlocks: 0, figureText: [], moved: [{ page: 4, text: 'trecho trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }] }),
+        textAudit: async () => ({ joined: [{ page: 9, text: 'fim de um. | Começo de outro' }], reworded: [{ page: 8, text: 'A Escolha Estratégia', pdf: 'A Escolha Estratégica' }], pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida' }], extra: [{ chapter: 'Um', text: 'só no livro' }], columnPages: [], columnBlocks: 0, figureText: [], moved: [{ page: 4, text: 'trecho trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }] }),
         fidelityAudit: async () => ({ checked: 9, emphasis: [{ page: 6, text: 'outsourcing', kind: 'itálico' as const, missingIn: 'livro' as const }], caps: [], missingImages: [{ page: 7, after: 'antes da imagem' }] }),
     });
     const out = JSON.parse((await buildReportTool.run({}, ctx)).content);
-    expect(out.falhasPorSecao).toMatchObject({ estilos: 1, figuras: 1, textoPdf: 4 });
+    expect(out.falhasPorSecao).toMatchObject({ estilos: 1, figuras: 1, textoPdf: 5 });
     const text = report()!;
-    for (const s of ['"linha perdida"', 'no PDF: "A Escolha Estratégica"', '"4521"', '"trecho trocado" (3 linhas)', '"só no livro"', '"outsourcing": falta itálico no livro', 'depois de "antes da imagem"']) expect(text).toContain(s);
+    for (const s of ['"linha perdida"', '"fim de um. | Começo de outro"', 'no PDF: "A Escolha Estratégica"', '"4521"', '"trecho trocado" (3 linhas)', '"só no livro"', '"outsourcing": falta itálico no livro', 'depois de "antes da imagem"']) expect(text).toContain(s);
 });
 
 test('search_docs: acha a secção dos guias que responde à pergunta; sem assunto conhecido não inventa', async () => {

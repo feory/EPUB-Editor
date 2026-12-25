@@ -24,3 +24,20 @@ test('títulos parecidos que são outros: só muda o número, ou o do PDF está 
     expect(auditDetails(pdf, ps('Quadro 13 Evolução do mercado nacional')).reworded).toEqual([]);
     expect(auditDetails(pdf, ps('Transporte de cargas aéreas', 'Transporte de carga aérea')).reworded).toEqual([]);
 });
+
+const A = ['Primeiro parágrafo com texto que enche a linha toda', 'e que acaba aqui nesta segunda linha mais curta.'], B = ['Segundo parágrafo com texto que também enche a linha', 'e que continua por mais uma linha inteira do livro'];
+
+test('parágrafos colados: pelo recuo da 1.ª linha e pela última linha curta', () => {
+    const recuado = [page([A[0]], [A[1]], [B[0], 77], [B[1]])];
+    const curta = [page([A[0]], [A[1], 60, 200], [B[0]], [B[1]])];
+    for (const pdf of [recuado, curta]) {
+        expect(auditDetails(pdf, ps(A.join(' '), B.join(' '))).joined).toEqual([]);
+        expect(auditDetails(pdf, ps([...A, ...B].join(' '))).joined).toEqual([{ page: 1, text: 'esta segunda linha mais curta. | Segundo parágrafo com texto qu' }]);
+        expect(auditDetails(pdf, ps(`${A.join(' ')}<br>${B.join(' ')}`)).joined).toEqual([]);
+    }
+});
+
+test('uma bibliografia (1.ª linha encostada, as outras recuadas) não são parágrafos colados', () => {
+    const nota = ['Autor Primeiro, Título de uma obra bastante comprida.', 'Editora da Universidade de Coimbra, primeira edição'];
+    expect(auditDetails([page([nota[0]], [nota[1], 77])], ps(nota.join(' '))).joined).toEqual([]);
+});
