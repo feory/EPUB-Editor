@@ -6,8 +6,8 @@ import { StyleProvider } from './context/StyleContext';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
+import { PageLoader } from './components/PageLoader';
 import { NewVersionNotice } from './components/NewVersionNotice';
-import { Loader2 } from 'lucide-react';
 
 const HomePage  = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
 const WorkPage  = lazy(() => import('./pages/WorkPage').then(m => ({ default: m.WorkPage })));
@@ -23,15 +23,6 @@ const queryClient = new QueryClient({
     },
   },
 });
-
-const PageLoader = () => (
-  <div className="min-h-screen flex items-center justify-center bg-bg-color">
-    <div className="flex flex-col items-center gap-4">
-      <Loader2 size={48} className="animate-spin text-primary" />
-      <p className="text-sm font-semibold text-text-muted">A carregar...</p>
-    </div>
-  </div>
-);
 
 function App() {
   return (

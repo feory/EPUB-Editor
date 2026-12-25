@@ -13,7 +13,7 @@ afterEach(() => {
 
 /** Um pedido com o token expirado; a renovação responde `refreshStatus` (null = sem rede). */
 async function expiredRequest(refreshStatus: number | null) {
-    const location = { href: '/livro' };
+    const location = { reloaded: false, reload() { this.reloaded = true; } };
     Object.defineProperty(globalThis, 'window', { value: { location }, configurable: true, writable: true });
     setAccessToken('expirado');
     apiClient.defaults.adapter = async (config) => {
@@ -21,14 +21,14 @@ async function expiredRequest(refreshStatus: number | null) {
         throw new AxiosError('falhou', undefined, config, null, status === null ? undefined : { status, data: {}, config, headers: {}, statusText: '' } as AxiosResponse);
     };
     await expect(apiClient.get('/ebooks')).rejects.toThrow('falhou');
-    return { href: location.href, token: getAccessToken() };
+    return { reloaded: location.reloaded, token: getAccessToken() };
 }
 
-test('renovação recusada (401): a sessão acabou, vai para o login', async () => {
-    expect(await expiredRequest(401)).toEqual({ href: '/login', token: null });
+test('renovação recusada (401): a sessão acabou, recarrega a página (que pede o login e volta ao mesmo endereço)', async () => {
+    expect(await expiredRequest(401)).toEqual({ reloaded: true, token: null });
 });
 
 test('renovação com falha passageira (502 ou sem rede): fica na página, sem perder a sessão', async () => {
-    expect(await expiredRequest(502)).toEqual({ href: '/livro', token: 'expirado' });
-    expect(await expiredRequest(null)).toEqual({ href: '/livro', token: 'expirado' });
+    expect(await expiredRequest(502)).toEqual({ reloaded: false, token: 'expirado' });
+    expect(await expiredRequest(null)).toEqual({ reloaded: false, token: 'expirado' });
 });
