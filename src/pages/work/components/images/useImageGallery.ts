@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import type { AxiosError } from 'axios';
 import { ebooksApi } from '../../../../api/ebooks-api';
+import { useLive } from '../../../../hooks/useLive';
 import { useNotification } from '../../../../context/NotificationContext';
 import { sanitizeImageFilename } from '../../../../utils/format';
 import { useImageCrop } from './useImageCrop';
 import type { WorkEditorRef } from '../WorkEditor';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-import { imageSrc, imageTag, renameImageIn } from '../../../../utils/book-image';
+import { countImageUsage, imageSrc, imageTag, renameImageIn } from '../../../../utils/book-image';
 
 export interface ImageData {
     id: string;
@@ -22,25 +23,20 @@ export interface ImageData {
 
 interface UseImageGalleryOptions {
     isbn: string;
-    htmlContent: string;
+    /** HTML do livro inteiro (contagens). */
+    bookHtml: string;
+    /** O mesmo, lido na hora: inclui o que ainda está no debounce. */
+    getBookHtml: () => string;
     editorRef: React.RefObject<WorkEditorRef | null>;
-    onContentUpdate: (newHtml: string) => void;
+    onRenameImage: (oldId: string, newId: string) => void;
+    onRemoveImages: (ids: readonly string[]) => void;
     // localizar imagem usada num capítulo diferente do aberto (muda de capítulo e faz scroll lá);
     // sem isto, "localizar" só encontra a imagem se já estiver no capítulo certo.
     onGoToImage?: (imageId: string) => boolean;
     refreshKey?: number;
 }
 
-// One pass over the HTML → count per image id (vs O(images × |html|) when done per image)
-function countAllImageUsage(html: string): Map<string, number> {
-    const counts = new Map<string, number>();
-    for (const m of html.matchAll(/data-image-id="([^"]+)"/g)) {
-        counts.set(m[1], (counts.get(m[1]) ?? 0) + 1);
-    }
-    return counts;
-}
-
-export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate, onGoToImage, refreshKey }: UseImageGalleryOptions) {
+export function useImageGallery({ isbn, bookHtml, getBookHtml, editorRef, onRenameImage, onRemoveImages, onGoToImage, refreshKey }: UseImageGalleryOptions) {
     const { showNotification } = useNotification();
     const [images, setImages] = useState<Map<string, ImageData>>(new Map());
     const [searchQuery, setSearchQuery] = useState('');
@@ -61,14 +57,7 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
     const exportMenuRef = useRef<HTMLDivElement>(null);
     const imagesRef = useRef(images);
     useEffect(() => { imagesRef.current = images; }, [images]);
-    // Fresh htmlContent via ref → callbacks below stay stable (don't depend on htmlContent)
-    const htmlContentRef = useRef(htmlContent);
-    useEffect(() => { htmlContentRef.current = htmlContent; });
-
-    const countImageUsage = useCallback((html: string, imageId: string): number => {
-        const matches = html.match(new RegExp(`data-image-id="${imageId}"`, 'g'));
-        return matches ? matches.length : 0;
-    }, []);
+    const live = useLive({ getBookHtml, onRenameImage, onRemoveImages });
 
     // Load image list from server — only on isbn change
     useEffect(() => {
@@ -76,11 +65,12 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
             try {
                 const response = await ebooksApi.listImages(isbn);
                 const newImages = new Map<string, ImageData>();
+                const counts = countImageUsage(live.current.getBookHtml());
                 response.data.images.forEach(img => {
                     newImages.set(img.id, {
                         id: img.id, url: '', blob: null, loading: false, error: false,
                         size: img.size, dimensions: img.dimensions || undefined,
-                        usageCount: countImageUsage(htmlContent, img.id),
+                        usageCount: counts.get(img.id) ?? 0,
                     });
                 });
                 setImages(newImages);
@@ -92,24 +82,33 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
         load();
     }, [isbn, refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    const applyUsage = useCallback((counts: Map<string, number>) => setImages(prev => {
+        // Preserve object identity for unchanged images → React.memo on ImageCard skips them
+        let changed = false;
+        const updated = new Map(prev);
+        prev.forEach((img, id) => {
+            const c = counts.get(id) ?? 0;
+            if (img.usageCount !== c) { updated.set(id, { ...img, usageCount: c }); changed = true; }
+        });
+        return changed ? updated : prev;
+    }), []);
+
+    // Apagar é definitivo: uma imagem que a galeria mostra como não usada mas que já está no livro não se apaga.
+    const refuseIfNowUsed = useCallback((ids: string[]): boolean => {
+        const counts = countImageUsage(live.current.getBookHtml());
+        if (!ids.some(id => !imagesRef.current.get(id)?.usageCount && counts.has(id))) return false;
+        applyUsage(counts);
+        showNotification('error', 'Nada apagado: há imagens desta seleção que entretanto passaram a ser usadas no livro.', 6000);
+        return true;
+    }, [live, applyUsage, showNotification]);
+
     // Update usage counts when content changes (debounced; single scan for all images)
     useEffect(() => {
         const t = setTimeout(() => {
-            const counts = countAllImageUsage(htmlContent);
-            setImages(prev => {
-                if (prev.size === 0) return prev;
-                // Preserve object identity for unchanged images → React.memo on ImageCard skips them
-                let changed = false;
-                const updated = new Map(prev);
-                prev.forEach((img, id) => {
-                    const c = counts.get(id) ?? 0;
-                    if (img.usageCount !== c) { updated.set(id, { ...img, usageCount: c }); changed = true; }
-                });
-                return changed ? updated : prev;
-            });
+            applyUsage(countImageUsage(bookHtml));
         }, 400);
         return () => clearTimeout(t);
-    }, [htmlContent]);
+    }, [bookHtml, applyUsage]);
 
     const loadImage = useCallback(async (imageId: string, force = false) => {
         // Skip if already loaded/loading (cards re-mount on virtual-scroll → avoid re-fetch).
@@ -203,8 +202,8 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
         try {
             const response = await ebooksApi.renameImage(isbn, imageId, newImageName);
             const { newId, oldId } = response.data;
-            const updatedHtml = renameImageIn(htmlContentRef.current, oldId, newId);
-            onContentUpdate(updatedHtml);
+            const counts = countImageUsage(renameImageIn(live.current.getBookHtml(), oldId, newId));
+            live.current.onRenameImage(oldId, newId);
 
             const imagesResponse = await ebooksApi.listImages(isbn);
             setImages(prev => {
@@ -218,7 +217,7 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
                         blob: img.id === newId ? null : (existing?.blob || null),
                         loading: false, error: false,
                         size: img.size, dimensions: img.dimensions || undefined,
-                        usageCount: countImageUsage(updatedHtml, img.id),
+                        usageCount: counts.get(img.id) ?? 0,
                     });
                 });
                 return newImages;
@@ -231,7 +230,7 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
             console.error('Failed to rename image:', error);
             showNotification('error', (error as AxiosError<{ error: string }>).response?.data?.error || 'Erro ao renomear imagem');
         }
-    }, [isbn, countImageUsage, onContentUpdate, loadImage, showNotification]);
+    }, [isbn, live, loadImage, showNotification]);
 
     const toggleSelection = useCallback((imageId: string) => {
         setSelectedIds(prev => {
@@ -267,28 +266,25 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
         setConfirmDeleteSelected(false);
         try {
             const idsToRemove = Array.from(selectedIds);
-            if (editorRef.current) {
-                const newHtml = editorRef.current.removeImagesById(idsToRemove);
-                if (newHtml !== undefined) onContentUpdate(newHtml);
-            } else {
-                const baseHtml = htmlContentRef.current;
-                let newHtml = baseHtml;
-                for (const id of idsToRemove) newHtml = newHtml.replace(new RegExp(`<img[^>]*data-image-id="${id}"[^>]*>`, 'g'), '');
-                if (newHtml !== baseHtml) onContentUpdate(newHtml);
-            }
+            if (refuseIfNowUsed(idsToRemove)) return;
+            live.current.onRemoveImages(idsToRemove);
+            const deleted: string[] = [];
             for (const id of idsToRemove) {
+                try { await ebooksApi.deleteImage(isbn, id); } catch (e) { console.error(`Failed to delete ${id}:`, e); continue; }
+                deleted.push(id);
                 const img = images.get(id);
-                try { await ebooksApi.deleteImage(isbn, id); } catch (e) { console.error(`Failed to delete ${id}:`, e); }
                 if (img?.url) URL.revokeObjectURL(img.url);
             }
-            setImages(prev => { const m = new Map(prev); selectedIds.forEach(id => m.delete(id)); return m; });
+            setImages(prev => { const m = new Map(prev); deleted.forEach(id => m.delete(id)); return m; });
             clearSelection();
-            showNotification('success', `${selectedIds.size} imagens apagadas`, 2000);
+            const failed = idsToRemove.length - deleted.length;
+            if (failed) showNotification('error', `${failed} de ${idsToRemove.length} imagens não foram apagadas`);
+            else showNotification('success', `${deleted.length} imagens apagadas`, 2000);
         } catch (error) {
             console.error('Failed to delete images:', error);
             showNotification('error', 'Erro ao apagar imagens');
         }
-    }, [selectedIds, images, isbn, editorRef, onContentUpdate, clearSelection, showNotification]);
+    }, [selectedIds, images, isbn, live, refuseIfNowUsed, clearSelection, showNotification]);
 
     const handleReplaceImage = useCallback(async (imageId: string, file: File) => {
         try {
@@ -373,14 +369,8 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
     const handleDeleteImage = useCallback(async (imageData: ImageData) => {
         setConfirmDeleteId(null);
         try {
-            if (editorRef.current) {
-                const newHtml = editorRef.current.removeImagesById([imageData.id]);
-                if (newHtml !== undefined) onContentUpdate(newHtml);
-            } else {
-                const baseHtml = htmlContentRef.current;
-                const newHtml = baseHtml.replace(new RegExp(`<img[^>]*data-image-id="${imageData.id}"[^>]*>`, 'g'), '');
-                if (newHtml !== baseHtml) onContentUpdate(newHtml);
-            }
+            if (refuseIfNowUsed([imageData.id])) return;
+            live.current.onRemoveImages([imageData.id]);
             await ebooksApi.deleteImage(isbn, imageData.id);
             if (imageData.url) URL.revokeObjectURL(imageData.url);
             setImages(prev => { const m = new Map(prev); m.delete(imageData.id); return m; });
@@ -389,7 +379,7 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
             console.error('Failed to delete image:', error);
             showNotification('error', 'Erro ao apagar imagem');
         }
-    }, [isbn, editorRef, onContentUpdate, showNotification]);
+    }, [isbn, live, refuseIfNowUsed, showNotification]);
 
     const handleFileUpload = useCallback(async (files: FileList | null) => {
         if (!files || files.length === 0) return;
@@ -408,11 +398,12 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
             await ebooksApi.uploadImages(isbn, formData);
             const response = await ebooksApi.listImages(isbn);
             const newImages = new Map<string, ImageData>();
+            const counts = countImageUsage(live.current.getBookHtml());
             response.data.images.forEach(img => {
                 newImages.set(img.id, {
                     id: img.id, url: '', blob: null, loading: false, error: false,
                     size: img.size, dimensions: img.dimensions || undefined,
-                    usageCount: countImageUsage(htmlContent, img.id),
+                    usageCount: counts.get(img.id) ?? 0,
                 });
             });
             setImages(prev => {
@@ -424,7 +415,7 @@ export function useImageGallery({ isbn, htmlContent, editorRef, onContentUpdate,
             console.error('Failed to upload images:', error);
             showNotification('error', 'Erro ao carregar imagens');
         } finally { setIsUploading(false); }
-    }, [isbn, htmlContent, countImageUsage, showNotification]);
+    }, [isbn, live, showNotification]);
 
     const handleDrop = useCallback((e: React.DragEvent) => {
         e.preventDefault(); e.stopPropagation(); handleFileUpload(e.dataTransfer.files);

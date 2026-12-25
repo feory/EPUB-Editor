@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AxiosError } from 'axios';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi, type AuthUser } from '../api/auth-api';
 import { refreshSession, setAccessToken } from '../api/client';
@@ -6,10 +7,14 @@ import { refreshSession, setAccessToken } from '../api/client';
 interface AuthContextType {
   user: AuthUser | null;
   isLoading: boolean;
+  serverDown: boolean; // ao abrir, o servidor não respondeu: ainda não se sabe se há sessão
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: AuthUser) => void; // depois de editar o próprio perfil
 }
+
+export const SERVER_DOWN = 'O servidor não responde. A tentar outra vez…';
+const RETRY_MS = 2000;
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
@@ -17,6 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [serverDown, setServerDown] = useState(false);
 
   const setAuth = useCallback((token: string, authUser: AuthUser) => {
     setAccessToken(token);
@@ -30,10 +36,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (didInitRef.current) return;
     didInitRef.current = true;
-    refreshSession(authApi.refresh)
-      .then(({ data }) => setAuth(data.accessToken, data.user))
-      .catch(() => { /* no session */ })
-      .finally(() => setIsLoading(false));
+    const resume = () => refreshSession(authApi.refresh)
+      .then(({ data }) => { setAuth(data.accessToken, data.user); setIsLoading(false); })
+      .catch((e: AxiosError) => {
+        const status = e.response?.status;
+        if (status && status < 500) { setIsLoading(false); return; } // o servidor respondeu: não há sessão
+        setServerDown(true); // a reiniciar ou sem rede: pedir o login aqui fazia sair quem tem sessão
+        setTimeout(resume, RETRY_MS);
+      });
+    void resume();
   }, [setAuth]);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -49,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, setUser }}>
+    <AuthContext.Provider value={{ user, isLoading, serverDown, login, logout, setUser }}>
       {children}
     </AuthContext.Provider>
   );

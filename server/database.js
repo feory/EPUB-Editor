@@ -6,6 +6,7 @@ import { displayNameSql } from './display-name.js';
 
 export const db = new Database(DB_PATH);
 
+db.run("PRAGMA busy_timeout = 5000"); // base ocupada por outro processo: espera, em vez de falhar logo. Antes do WAL, que também precisa dela livre.
 db.run("PRAGMA journal_mode = WAL");
 db.run("PRAGMA synchronous = NORMAL");
 db.run("PRAGMA cache_size = -128000");
@@ -154,12 +155,16 @@ db.run(`CREATE TABLE IF NOT EXISTS notifications (
 )`);
 db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at)");
 
+// A lista vai sem a sinopse, que pesava mais do que o resto todo junto: quem a mostra ou grava pede o livro (getEbook).
+const LIST_COLUMNS = ['ebook_isbn', 'physical_isbn', 'title', 'author', 'publisher', 'language', 'subjects', 'pub_date', 'status', 'created_at', 'deleted_at', 'user_id', 'legacy_loaded_at']
+  .map((c) => `e.${c}`).join(', ');
+
 export const stmt = {
   // ebooks
   // owner_email: a lista mostra "partilhado por X" nos ebooks que não são do próprio utilizador.
-  listEbooks:           db.prepare(`SELECT e.*, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id WHERE e.deleted_at IS NULL ORDER BY e.created_at DESC`),
+  listEbooks:           db.prepare(`SELECT ${LIST_COLUMNS}, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id WHERE e.deleted_at IS NULL ORDER BY e.created_at DESC`),
   listEbooksByUser:     db.prepare(`
-    SELECT e.*, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id
+    SELECT ${LIST_COLUMNS}, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id
     WHERE e.deleted_at IS NULL AND (e.user_id = ? OR e.ebook_isbn IN
       (SELECT ebook_isbn FROM ebook_shares WHERE user_id = ?)) ORDER BY e.created_at DESC
   `),
@@ -200,6 +205,8 @@ export const stmt = {
   // refresh tokens
   insertRefreshToken:   db.prepare('INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)'),
   getRefreshToken:      db.prepare("SELECT * FROM refresh_tokens WHERE token_hash = ? AND expires_at > datetime('now')"),
+  // Token já trocado: ainda serve 30 s, para o caso de a resposta com o novo se perder. Nunca alarga um prazo mais curto.
+  retireRefreshToken:   db.prepare("UPDATE refresh_tokens SET expires_at = datetime('now', '+30 seconds') WHERE token_hash = ? AND expires_at > datetime('now', '+30 seconds')"),
   deleteRefreshToken:   db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?'),
   deleteUserTokens:     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?'),
   purgeExpiredTokens:   db.prepare("DELETE FROM refresh_tokens WHERE expires_at < datetime('now')"),

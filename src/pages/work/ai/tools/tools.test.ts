@@ -1,4 +1,5 @@
 import { reviewStyles } from '../../../../services/page-list/style-audit';
+import { cardAsText } from '../cards';
 import { revertChangeTool } from './revertChange';
 // Cada ferramenta testada pela sua interface (`run`), sem o ciclo do agente nem modelo falso.
 import { test, expect } from 'bun:test';
@@ -30,7 +31,7 @@ const setup = (parts: string[] = [], over = {}, scope: ToolContext['scope'] = nu
     let report: string | null = null;
     let card: Card | null = null;
     const suggestions: Suggestion[] = [];
-    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); } };
+    const ctx: ToolContext = { workspace: memoryWorkspace({ parts, css }, over), scope, propose: (p) => { proposal = p; }, deliver: (r) => { report = r; }, offerRevert: () => {}, offerCompress: () => {}, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); } };
     return { ctx, proposal: () => proposal, report: () => report, card: () => card, suggestions };
 };
 
@@ -192,12 +193,12 @@ const livroFigura = chapter('Um', ['Primeiro', 'Segundo', 'Terceiro', 'Quarto'].
 
 test('check_text: sem PDF é erro; com PDF agrupa as linhas em falta por página, mostra células, ordem e texto a mais, mas não o das figuras', async () => {
     expect((await checkTextTool.run({}, setup().ctx)).is_error).toBe(true);
-    const textAudit = async () => ({ pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida um' }, { page: 3, text: 'linha perdida dois' }], extra: [{ chapter: 'Cap 1', text: 'só no livro' }], columnPages: [5, 6], columnBlocks: 2, moved: [{ page: 4, text: 'trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }], figureText: [{ page: 8, text: 'texto de diagrama' }] });
+    const textAudit = async () => ({ punctuation: [{ page: 10, text: 'http:/pubs', pdf: 'http://pubs' }], joined: [{ page: 9, text: 'fim de um. | Começo de outro' }], reworded: [{ page: 8, text: 'A Escolha Estratégia', pdf: 'A Escolha Estratégica' }], pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida um' }, { page: 3, text: 'linha perdida dois' }], extra: [{ chapter: 'Cap 1', text: 'só no livro' }], columnPages: [5, 6], columnBlocks: 2, moved: [{ page: 4, text: 'trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }], figureText: [{ page: 8, text: 'texto de diagrama' }] });
     const out = JSON.parse((await checkTextTool.run({}, setup([], { textAudit }).ctx)).content);
-    expect(out.resumo).toEqual({ linhasDoPdf: 40, linhasQueFaltamNoLivro: 2, celulasQueFaltam: 1, trechosForaDeOrdem: 1, blocosSoNoLivro: 1 });
+    expect(out.resumo).toEqual({ linhasDoPdf: 40, textosComLetrasDiferentes: 1, paragrafosColados: 1, pontuacaoDiferente: 1, linhasQueFaltamNoLivro: 2, celulasQueFaltam: 1, trechosForaDeOrdem: 1, blocosSoNoLivro: 1 });
     expect(out.foraDeOrdem).toEqual([{ paginaPdf: 4, linhas: 3, comeca: 'trocado' }]);
     expect(out.faltaNoLivro).toEqual([{ paginaPdf: 3, linhas: 2, exemplos: ['linha perdida um', 'linha perdida dois'] }]);
-    expect(Object.keys(out).sort()).toEqual(['celulasQueFaltam', 'faltaNoLivro', 'foraDeOrdem', 'nota', 'paginasComFaltas', 'resumo', 'soNoLivroAConfirmar']);
+    expect(Object.keys(out).sort()).toEqual(['celulasQueFaltam', 'faltaNoLivro', 'foraDeOrdem', 'nota', 'paginasComFaltas', 'paragrafosColados', 'pontuacaoDiferente', 'resumo', 'soNoLivroAConfirmar', 'textosComLetrasDiferentes']);
     expect(JSON.stringify(out)).not.toContain('texto de diagrama');
 });
 
@@ -242,13 +243,13 @@ test('build_report: entrega o texto à interface com cada falha localizada; a re
 test('build_report: inclui o texto, as ênfases e as imagens comparados com o PDF; o que só o livro tem não conta', async () => {
     const { ctx, report } = setup([chapter('Um', '<p>Primeiro paragrafo do livro</p>')], {
         pdfStyles: async () => ({ body: 11, pages: [] }),
-        textAudit: async () => ({ pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida' }], extra: [{ chapter: 'Um', text: 'só no livro' }], columnPages: [], columnBlocks: 0, figureText: [], moved: [{ page: 4, text: 'trecho trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }] }),
-        fidelityAudit: async () => ({ checked: 9, emphasis: [{ page: 6, text: 'outsourcing', kind: 'itálico' as const, missingIn: 'livro' as const }], missingImages: [{ page: 7, after: 'antes da imagem' }] }),
+        textAudit: async () => ({ punctuation: [{ page: 10, text: 'http:/pubs', pdf: 'http://pubs' }], joined: [{ page: 9, text: 'fim de um. | Começo de outro' }], reworded: [{ page: 8, text: 'A Escolha Estratégia', pdf: 'A Escolha Estratégica' }], pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida' }], extra: [{ chapter: 'Um', text: 'só no livro' }], columnPages: [], columnBlocks: 0, figureText: [], moved: [{ page: 4, text: 'trecho trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }] }),
+        fidelityAudit: async () => ({ checked: 9, emphasis: [{ page: 6, text: 'outsourcing', kind: 'itálico' as const, missingIn: 'livro' as const }], caps: [], missingImages: [{ page: 7, after: 'antes da imagem' }] }),
     });
     const out = JSON.parse((await buildReportTool.run({}, ctx)).content);
-    expect(out.falhasPorSecao).toMatchObject({ estilos: 1, figuras: 1, textoPdf: 3 });
+    expect(out.falhasPorSecao).toMatchObject({ estilos: 1, figuras: 1, textoPdf: 6 });
     const text = report()!;
-    for (const s of ['"linha perdida"', '"4521"', '"trecho trocado" (3 linhas)', '"só no livro"', '"outsourcing": falta itálico no livro', 'depois de "antes da imagem"']) expect(text).toContain(s);
+    for (const s of ['"linha perdida"', '"http:/pubs"', '"fim de um. | Começo de outro"', 'no PDF: "A Escolha Estratégica"', '"4521"', '"trecho trocado" (3 linhas)', '"só no livro"', '"outsourcing": falta itálico no livro', 'depois de "antes da imagem"']) expect(text).toContain(s);
 });
 
 test('search_docs: acha a secção dos guias que responde à pergunta; sem assunto conhecido não inventa', async () => {
@@ -303,14 +304,15 @@ test('sugestões: as verificações com algo corrigível oferecem o passo seguin
     expect(f.suggestions).toEqual([]);
 });
 
-test('compress_images: passa as opções ao editor e resume a poupança; em leitura ou se falhar é erro', async () => {
-    let seen: unknown;
-    const ok = setup([], { compressImages: async (o: unknown) => { seen = o; return { total: 10, compressed: 8, before: 20e6, after: 5e6, maxWidth: 1200, quality: 82 }; } });
-    const out = JSON.parse((await compressImagesTool.run({ max_width: 1200 }, ok.ctx)).content);
-    expect(seen).toEqual({ maxWidth: 1200, quality: undefined });
-    expect(out).toMatchObject({ imagens: 10, comprimidas: 8, antes: '20.0 MB', depois: '5.0 MB', poupado: '75%' });
-
-    expect((await compressImagesTool.run({}, setup([]).ctx)).is_error).toBe(true); // memoryWorkspace: falhou (null)
+test('compress_images: só oferece a confirmação, nunca comprime; fora dos limites ou em leitura é erro', async () => {
+    let ran = false;
+    const offered: unknown[] = [];
+    const ctx = { ...setup([], { compressImages: async () => { ran = true; return null; } }).ctx, offerCompress: (o: unknown) => { offered.push(o); } };
+    expect((await compressImagesTool.run({ max_width: 1200 }, ctx)).content).toContain('Nada mudou');
+    await compressImagesTool.run({}, ctx);
+    expect((await compressImagesTool.run({ max_width: 50 }, ctx)).is_error).toBe(true);
+    expect(offered).toEqual([{ maxWidth: 1200, quality: 82 }, { maxWidth: 1600, quality: 82 }]);
+    expect(ran).toBe(false);
     expect((await compressImagesTool.run({}, setup([], { readOnly: () => true }).ctx)).is_error).toBe(true);
 });
 
@@ -321,7 +323,7 @@ test('build_report: o hífen partido do PDF aparece em qualquer capítulo e as p
     const out = JSON.parse((await buildReportTool.run({}, ctx)).content);
     expect(out.falhasPorSecao).toMatchObject({ textoPdf: 2 });   // palavras coladas só contam no Índice Remissivo
     const text = report()!;
-    expect(text).toContain('TEXTO (erros do PDF por rever)\n===');
+    expect(text).toContain('PALAVRAS PARTIDAS OU COLADAS (erros do PDF por rever)\n===');
     expect(text).toContain('- [Um · hífen partido] "A vulnerabilidade devido à instabili- dade ecológica ficou por resolver."\n    rever "instabili- dade"');
     expect(text).toContain('[ÍNDICE REMISSIVO · palavras coladas] "e eadensidadeenergética, 169"');
     expect(text).toContain('texto do PDF 2');
@@ -359,4 +361,17 @@ test('run_validation, find_text e build_report entregam o cartão que o painel d
     const r = setup([chapter('Um', '<p>a</p>')]);
     await buildReportTool.run({}, r.ctx);
     expect(r.card()?.kind).toBe('counts');
+});
+
+test('cartão de estilos: o negrito/itálico dentro do texto vem com a página, o texto e o que falta, mesmo sem outras diferenças', async () => {
+    const emphasis = [{ page: 7, text: 'Os Maias', kind: 'itálico' as const, missingIn: 'livro' as const }, { page: 48, text: 'nota do autor', kind: 'negrito' as const, missingIn: 'pdf' as const }];
+    const a = setup([chapter('Um', '<p>Outro texto qualquer do livro</p>')], { pdfStyles: async () => pdfRecuado, fidelityAudit: async () => ({ checked: 9, emphasis, caps: [{ page: 110, text: 'Bibliografia recomendada', upperIn: 'pdf' as const }], missingImages: [] }) });
+    await checkStylesTool.run({}, a.ctx);
+    const card = a.card()!;
+    expect(card).toEqual({ kind: 'styles', groups: [], emphasis: [
+        { page: 7, text: 'Os Maias', what: 'falta itálico no livro' },
+        { page: 48, text: 'nota do autor', what: 'negrito a mais no livro' },
+        { page: 110, text: 'Bibliografia recomendada', what: 'em maiúsculas no PDF' },
+    ] });
+    expect(cardAsText(card)).toContain('p. 7 «Os Maias»: falta itálico no livro');
 });

@@ -104,3 +104,14 @@ test('quem ouve o NodeChange já vê a resposta nova — mesmo registado ANTES d
     t.moveTo('c');
     expect(seen).toBe(t.$('c'));
 });
+
+test('as medidas do bloco ativo ficam numa regra só dele, nunca no body (herdadas, refaziam o livro inteiro)', () => {
+    const { moveTo, body, $ } = setup();
+    const margin = () => (win.document.querySelector('#ps-active-vars') as unknown as HTMLStyleElement).sheet!.cssRules[0].cssText;
+    $('b').style.marginLeft = '30px';
+    moveTo('b');
+    expect(margin()).toContain('--ps-ml: 30px');
+    expect(body.getAttribute('style')).toBeNull();
+    moveTo('c');
+    expect(win.document.querySelectorAll('#ps-active-vars')).toHaveLength(1);
+});

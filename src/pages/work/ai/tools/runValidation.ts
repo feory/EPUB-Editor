@@ -22,6 +22,6 @@ export const runValidationTool: AiTool = {
         })) });
         if (done.some((x) => x.problemas > 0)) suggest({ label: 'Propor correções', prompt: 'Propõe correções para os problemas das validações', edits: true });
         if (done.every((d) => d.erro)) return { content: 'Não foi possível correr a validação (modo leitura ou falhou). Diz ao utilizador para a correr no menu Validações.', is_error: true };
-        return { content: JSON.stringify({ validacoes: done, nota: 'a interface mostra o resultado em cartão (uma linha por validação e as regras com problemas): não o repitas; diz o veredicto e o que fazer em cada problema' }) };
+        return { content: JSON.stringify({ validacoes: done, nota: 'a interface mostra o resultado em cartão (uma linha por validação e as regras com problemas): não o repitas; diz o veredicto e o que fazer em cada problema, uma frase curta por problema' }) };
     },
 };

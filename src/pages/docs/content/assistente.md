@@ -172,7 +172,7 @@ Procura incoerências na formatação do livro:
 - parágrafos com formatação "à mão" que os vizinhos não têm;
 - estilos criados mas nunca usados.
 
-Explica por ordem de importância, diz o capítulo e dá um exemplo. Lembra sempre que **pode ser intencional**, porque quem decide és tu. Se não encontrar nada, diz só: *«A auditoria não detetou nenhum problema.»*
+Explica por ordem de importância, diz o capítulo e dá um exemplo. Lembra sempre que **pode ser intencional**, porque quem decide és tu. Primeiro explica; se der para corrigir, oferece um botão, e só então mostra a proposta. Se não encontrar nada, diz só: *«A auditoria não detetou nenhum problema.»*
 
 **Exemplos**
 
@@ -199,7 +199,7 @@ Quando é possível, propõe a correção (por exemplo, melhorar uma cor com pou
 
 ### 4.3 «O livro está pronto?»
 
-Faz uma lista de verificação antes de exportar: dados do livro (metadados), capa, texto alternativo das imagens, entradas do Índice, lista de páginas e as quatro validações acima. Cada item aparece como ✔ (ok), ✘ (falta), ⚠ (aviso) ou ℹ (informação), e diz onde resolver o que faltar.
+Faz uma lista de verificação antes de exportar: dados do livro (metadados), capa, texto alternativo das imagens, entradas do Índice, lista de páginas e as quatro validações acima. Cada item aparece como ✔ (ok), ✘ (falta), ⚠ (aviso) ou ℹ (informação), e diz onde resolver o que faltar. Os botões só aparecem nos itens com problema.
 
 **Exemplos**
 
@@ -218,15 +218,15 @@ Se estiver tudo certo, responde só: *«Está tudo pronto para exportar.»*
 Se o livro tem o **PDF de impressão carregado** (painel do PDF, o ícone de página na barra do editor), o assistente compara o livro com ele. Sem PDF, diz-te que não consegue.
 
 - **Lista de páginas** — *«Que páginas não têm marcador?»* Diz quantas páginas têm marcador e porque faltam as outras: em branco, do Índice, só figura, abre com figura, ou fora de ordem (as duas últimas são as que vale a pena rever). O botão **Corrigir lista de páginas** insere os marcadores que faltam.
-- **Estilos** — *«Os estilos batem com o PDF?»* Compara os parágrafos soltos com o impresso: indentação, negrito/itálico, centrado, letra pequena e espaço acima. O botão **Corrigir estilos pelo PDF** aplica as diferenças (como sempre, primeiro vês a proposta). Só vê parágrafos soltos que encontra no PDF: caixas, listas, tabelas, citações, legendas, notas, Índice e ficha técnica ficam de fora.
+- **Estilos** — *«Os estilos batem com o PDF?»* Compara os parágrafos soltos com o impresso: indentação, negrito/itálico, centrado, letra pequena e espaço acima. O botão **Corrigir estilos pelo PDF** aplica as diferenças (como sempre, primeiro vês a proposta). Mostra também a lista do negrito e itálico **dentro do texto** que não bate com o PDF, com a página e o texto de cada caso, também no Índice, e os títulos em **maiúsculas** só no PDF ou só no livro (*«BIBLIOGRAFIA»* e *«Bibliografia»*); esses corrigem-se à mão. O resto só vê parágrafos soltos que encontra no PDF: caixas, listas, tabelas, citações, legendas, notas, Índice e ficha técnica ficam de fora.
 - **Figuras** — *«As figuras estão no sítio certo?»* Compara a posição de cada figura **com legenda** («Figura 3.1 …») com a ordem do PDF e diz as que estão fora do sítio ou com a imagem e a legenda trocadas. No impresso as figuras flutuam para o topo ou o fundo da página, por isso só conta quando a diferença é de duas ou mais páginas. Para corrigir: *«Põe as figuras no sítio.»* Também podes pedir *«Junta cada figura à legenda»*, para não haver quebra de página entre as duas.
-- **Texto** — *«O livro tem o mesmo texto que o impresso?»* Mostra as linhas do PDF que não encontra no livro, por página, cada uma com o botão **p. N ▸**. Ignora espaços, pontuação e hifenização. Só compara texto de corpo: páginas com colunas ou tabelas, texto de diagramas (que no livro são imagens), Índice, ficha técnica e cabeçalhos ficam de fora, e as notas de rodapé podem dar falsos positivos. Não há correção automática: o texto que falta repõe-se à mão.
+- **Texto** — *«O livro tem o mesmo texto que o impresso?»* Mostra as linhas do PDF que não encontra no livro, por página, cada uma com o botão **p. N ▸**. Mostra também os **títulos com letras diferentes** (*«Estratégia»* por *«Estratégica»*) e os **parágrafos colados** (dois no PDF, um só no livro) e a **pontuação diferente**. Nas linhas em falta ignora espaços, pontuação e hifenização. Só compara texto de corpo: páginas com colunas ou tabelas, texto de diagramas (que no livro são imagens), Índice, ficha técnica e cabeçalhos ficam de fora, e as notas de rodapé podem dar falsos positivos. Não há correção automática: o texto que falta repõe-se à mão.
 
 ### 4.6 Relatório de falhas
 
 *«Prepara um relatório com todas as falhas.»* — o assistente junta a lista de verificação para publicar, a lista de páginas, os estilos e as figuras (contra o PDF), os erros que o PDF deixou no texto (hífen partido em qualquer capítulo, palavras coladas no Índice Remissivo) e as validações. Demora um pouco, porque corre as validações. No fim aparece o cartão **Relatório pronto**:
 
-- **Abrir página** — abre o relatório bem organizado (um separador por secção, com subtítulos e listas, com o capítulo e a página do PDF de cada falha) num separador novo. Fica num endereço do servidor que **não pede login**: quem o tiver abre-o. Só se guarda o último relatório de cada livro.
+- **Abrir página** — abre o relatório bem organizado (um separador por secção com o número de falhas, com subtítulos e listas, com o capítulo e a página do PDF de cada falha) num separador novo. Fica num endereço do servidor que **não pede login**: quem o tiver abre-o. Só se guarda o último relatório de cada livro.
 
 Sem PDF carregado, as secções que dependem dele ficam marcadas como não feitas.
 

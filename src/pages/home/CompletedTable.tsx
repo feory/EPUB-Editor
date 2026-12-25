@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useEbookRow, legacyOrigin } from './ebookRow';
 import { OriginTag } from './OriginTag';
 import { ImageIcon, Download, Loader2, RotateCcw, Info, FileInput } from 'lucide-react';
-import type { Ebook } from '../../api/ebooks-api';
+import { useQuery } from '@tanstack/react-query';
+import { ebooksApi, type Ebook } from '../../api/ebooks-api';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useDialog } from '../../hooks/useDialog';
@@ -45,7 +46,7 @@ export const CompletedTable: React.FC<CompletedTableProps> = ({
                         <tr key={ebook.ebook_isbn} className="hover:bg-slate-50/80 transition-colors group">
                             <td className="px-6 py-4">
                                 <div className="mini-cover">
-                                    <img src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}`} alt="" loading="lazy" onLoad={(e) => { e.currentTarget.style.display = ''; const s = e.currentTarget.nextElementSibling as HTMLElement | null; if (s) s.style.display = 'none'; }} onError={(e) => (e.currentTarget.style.display = 'none')} />
+                                    <img src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}&thumbnail=true`} alt="" loading="lazy" onLoad={(e) => { e.currentTarget.style.display = ''; const s = e.currentTarget.nextElementSibling as HTMLElement | null; if (s) s.style.display = 'none'; }} onError={(e) => (e.currentTarget.style.display = 'none')} />
                                     <ImageIcon size={16} className="placeholder-icon" />
                                 </div>
                             </td>
@@ -99,6 +100,12 @@ const LANGUAGES: Record<string, string> = { pt: 'Português', en: 'Inglês', es:
 
 export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> = ({ ebook, onClose }) => {
     const dialogRef = useDialog(onClose);
+    // A lista não traz a sinopse.
+    const { data: full, isError } = useQuery({
+        queryKey: ['ebook', ebook.ebook_isbn],
+        queryFn: async () => (await ebooksApi.get(ebook.ebook_isbn)).data.data,
+    });
+    const synopsis = full ? full.description : isError ? 'Não foi possível carregar a sinopse.' : 'A carregar…';
     const field = (label: string, value?: string) => (
         <div className="space-y-1.5">
             <dt className="text-xs font-black text-text-muted uppercase tracking-wider ml-1">{label}</dt>
@@ -120,7 +127,7 @@ export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> 
                         {field('Título', ebook.title)}
                         {field('Autor', ebook.author)}
                     </div>
-                    {field('Sinopse / Descrição', ebook.description)}
+                    {field('Sinopse / Descrição', synopsis)}
                     <div className="grid grid-cols-2 gap-6">
                         {field('Editora', ebook.publisher)}
                         {field('Data de Publicação', ebook.pub_date)}

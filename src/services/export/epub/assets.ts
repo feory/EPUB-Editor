@@ -10,11 +10,17 @@ export interface CoverAssets {
     meta: string;
 }
 
+/** Os capítulos de topo que o índice mostra. Todos escondidos → o primeiro: um índice vazio é inválido. */
+const tocRoots = (sections: Section[]): Set<number> => {
+    const shown = sections.flatMap((s, i) => (s.parentIdx === -1 && !s.hiddenFromToc ? [i] : []));
+    return new Set(shown.length ? shown : [0]);
+};
+
 export const generateNavXhtml = (sections: Section[], pageEntries: { section: number; page: number }[] = [], lang = 'pt'): string => {
+    const roots = tocRoots(sections);
     const navItems = sections
         .map((sec, i) => {
-            if (sec.parentIdx !== -1) return null;
-            if (sec.hiddenFromToc) return null;
+            if (!roots.has(i)) return null;
 
             let html = `<li><a href="section${i + 1}.xhtml">${prepareTextForXml(sec.title)}</a>`;
             const visibleChildren = sec.childIndices.filter(cidx => !sections[cidx].hiddenFromToc);
@@ -92,8 +98,8 @@ export const generateContentOpf = (
     <meta property="dcterms:modified">${new Date().toISOString().split('.')[0]}Z</meta>
     ${metadata.description ? `<dc:description>${escapeXml(metadata.description)}</dc:description>` : ''}
     ${metadata.publisher ? `<dc:publisher>${escapeXml(metadata.publisher)}</dc:publisher>` : ''}
-    ${metadata.pub_date ? `<dc:date>${metadata.pub_date}</dc:date>` : ''}
-    ${metadata.subjects ? metadata.subjects.split(',').map(s => `<dc:subject>${escapeXml(s.trim())}</dc:subject>`).join('\n    ') : ''}
+    ${metadata.pub_date ? `<dc:date>${escapeXml(metadata.pub_date)}</dc:date>` : ''}
+    ${metadata.subjects ? metadata.subjects.split(',').filter(s => s.trim()).map(s => `<dc:subject>${escapeXml(s.trim())}</dc:subject>`).join('\n    ') : ''}
     ${(metadata.physical_isbn || hasPageList) ? `<dc:source id="src-id">${escapeXml(metadata.physical_isbn || 'Edição impressa')}</dc:source>` : ''}
     ${cover.meta}
 
@@ -136,10 +142,10 @@ export const generateContentOpf = (
 export const generateTocNcx = (sections: Section[], uniqueId: string, title: string): string => {
     let playOrder = 1;
     const navPointsList: string[] = [];
+    const roots = tocRoots(sections);
 
     sections.forEach((sec, i) => {
-        if (sec.parentIdx !== -1) return;
-        if (sec.hiddenFromToc) return;
+        if (!roots.has(i)) return;
 
         let html = `
     <navPoint id="navPoint-${playOrder}" playOrder="${playOrder}">

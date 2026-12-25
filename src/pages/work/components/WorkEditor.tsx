@@ -61,11 +61,11 @@ import type { TinyMCEEditor } from '../editor/types';
 import { attachContentChannel, type ContentChannel } from '../editor/contentChannel';
 import { pickFolio } from '../../../services/page-list/nearest-page';
 import { normalizeEditorBody } from '../editor/normalizeBody';
-import type { IndiceLinkSubtitle } from '../editor/overlays/IndiceLinkPanel';
-import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
+import { useIndiceLinkPanel, type IndiceLinkTargets } from '../editor/overlays/useIndiceLinkPanel';
 import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
 import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
+import { clearDiffMarks, paintDiffMarks } from '../editor/diffMarks';
 import { ImageInsertModal, type ImageChoice, type CurrentImage } from './ImageInsertModal';
 
 tinymce.addI18n('en', TABLE_I18N);
@@ -96,7 +96,7 @@ interface WorkEditorProps {
     toggles?: EditorToggles;                        // botões de alternar da barra (Ver PDF, Modo livre, Modo Foco): ligado + clique
     onVisiblePageChange?: (page: number) => void;
     onLinkIndiceEntry?: (pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
-    getIndiceSubtitles?: () => IndiceLinkSubtitle[];
+    getIndiceTargets?: (current: string) => IndiceLinkTargets;
     onAddComment?: (anchorId: string) => void;
     onOpenPanel?: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => void; // abre o painel de edição do bloco ('box', com `tab` o separador) ou do texto selecionado ('text')
     textPanelOpen?: boolean;
@@ -143,7 +143,6 @@ export interface WorkEditorRef {
     clearDiffHighlights: () => void;
 
     // Imagens
-    removeImagesById: (imageIds: string[]) => string;
     refreshImage: (imageId: string) => void;
 
     // Conteúdo / sincronização
@@ -184,7 +183,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, getBookPages, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceTargets, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, getBookPages, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -197,7 +196,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
         onSave, onExport, onGrammarClick, onAddComment,
     });
-    const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getSubtitles: getIndiceSubtitles, onLink: onLinkIndiceEntry });
+    const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getTargets: getIndiceTargets, onLink: onLinkIndiceEntry });
     const syncEditorHeightRef = useRef<() => void>(() => {});
     const overlays = useBlockOverlays(editorRef, {
         activeChapterIndex, onCountInWholeBook, onReplaceInWholeBook,
@@ -350,7 +349,6 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         highlightDiffContent: (items) => {
             const editor = editorRef.current;
             if (!editor) return;
-            const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const body = editor.getBody();
             // Edição ainda por reportar: reportá-la antes — com a flag ligada os reports param.
             channelRef.current?.flush();
@@ -366,63 +364,20 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 const allBlocksBefore = getNonEmptyBlocks(body);
                 const cursorIdx = cursorBlock ? allBlocksBefore.indexOf(cursorBlock) : -1;
 
-                // Unwrap any existing diff spans
-                body.querySelectorAll('span.diff-char-add, span.diff-char-del').forEach((span: Element) => {
-                    span.replaceWith(document.createTextNode(span.textContent ?? ''));
-                });
-                body.querySelectorAll('.diff-highlight, .diff-modify').forEach((el: Element) =>
-                    el.classList.remove('diff-highlight', 'diff-modify'));
-
+                clearDiffMarks(body);
                 const blocks = getNonEmptyBlocks(body);
-                let cursorBlockHasAdds = false;
-                let cursorBlockInnerHTMLReplaced = false;
-
-                for (const item of items) {
-                    if (item.editorIndex == null) continue;
-                    const block = blocks[item.editorIndex] as HTMLElement | undefined;
-                    if (!block) continue;
-
-                    if (item.type === 'insert') {
-                        block.classList.add('diff-highlight');
-                    } else if (item.type === 'modify' && item.charDiff) {
-                        // Guard: any element children means inline markup — use class-only fallback
-                        if (block.children.length > 0) {
-                            block.classList.add('diff-highlight');
-                        } else {
-                            // 'delete' parts are reference-only — never inject into editor DOM
-                            block.innerHTML = item.charDiff.map(p => {
-                                const t = escHtml(p.text);
-                                if (p.type === 'insert') return `<span class="diff-char-add">${t}</span>`;
-                                if (p.type === 'delete') return '';
-                                return t;
-                            }).join('');
-                            block.classList.add('diff-modify');
-
-                            if (item.editorIndex === cursorIdx) {
-                                cursorBlockInnerHTMLReplaced = true;
-                                cursorBlockHasAdds = item.charDiff.some(p => p.type === 'insert');
-                            }
-                        }
-                    }
-                }
+                const rewritten = paintDiffMarks(blocks, items);
 
                 // Restore cursor: manual placement when innerHTML was replaced (bookmark would be stale)
-                if (cursorBlockInnerHTMLReplaced && cursorIdx >= 0) {
+                if (rewritten.has(cursorIdx)) {
                     const target = blocks[cursorIdx] as HTMLElement | undefined;
                     if (target) {
                         try {
                             const doc = editor.getDoc();
                             const range = doc.createRange();
-                            if (cursorBlockHasAdds) {
-                                // After last added span
-                                const addSpans = target.querySelectorAll('span.diff-char-add');
-                                const last = addSpans[addSpans.length - 1];
-                                if (last) {
-                                    range.setStartAfter(last);
-                                } else {
-                                    range.selectNodeContents(target);
-                                    range.collapse(false);
-                                }
+                            const last = [...target.querySelectorAll('span.diff-char-add')].at(-1);
+                            if (last) {
+                                range.setStartAfter(last);
                             } else {
                                 // At first child (chars were removed)
                                 range.setStart(target, 0);
@@ -463,10 +418,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
             } catch { /* no cursor */ }
 
             // Unwrap diff spans — text preserved, wrappers removed
-            body.querySelectorAll('span.diff-char-add, span.diff-char-del').forEach((span: Element) =>
-                span.replaceWith(document.createTextNode(span.textContent ?? '')));
-            body.querySelectorAll('.diff-highlight, .diff-modify').forEach((el: Element) =>
-                el.classList.remove('diff-highlight', 'diff-modify'));
+            clearDiffMarks(body);
             body.normalize();
 
             // Restore cursor by char offset
@@ -796,20 +748,9 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 editor.getBody(),
                 live.current.grammarCache,
                 live.current.onGrammarCheck,
-                (on) => editor.setProgressState(on),
+                (on) => { editor.setProgressState(on); grammar.hold(on); },
                 live.current.activeChapterIndex === -1,
             );
-        },
-
-        removeImagesById: (imageIds: string[]): string => {
-            const editor = editorRef.current;
-            if (!editor) return '';
-            const ids = new Set(imageIds);
-            editor.getBody().querySelectorAll('img').forEach((img: HTMLImageElement) => {
-                if (imageIdsOf(img).some(id => ids.has(id))) img.remove();
-            });
-            editor.dispatch('change');
-            return editor.getContent();
         },
 
         refreshImage: (imageId: string) => refreshImageInEditor(editorRef.current, imageId),

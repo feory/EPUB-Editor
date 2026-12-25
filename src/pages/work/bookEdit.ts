@@ -13,6 +13,7 @@ import { renameChapterPart, changeChapterLevel, hideChapterPart, showChapterPart
 import type { ChapterLevel } from '../../utils/chapters';
 import { applyDropCapToFirstParagraph, countOccurrences, replaceOccurrences } from '../../utils/html-cleaner';
 import { linkIndiceEntries, linkOneIndiceEntry, unlinkOneIndiceEntry, listSubtitles } from '../../utils/indice-links';
+import { renameImageIn, removeImagesIn } from '../../utils/book-image';
 import { unwrapCommentAnchor } from '../../utils/comment-anchor';
 import type { UserStyleKind } from '../../utils/user-styles';
 import { fixLinks, validateLinks } from '../../services/validation/link-validator';
@@ -208,5 +209,17 @@ export function replaceInBook(book: Book, find: string, replaceWith: string): { 
 /** Tira a âncora de um Comment do livro inteiro (o capítulo pode não estar montado no editor). */
 export function removeCommentAnchor(book: Book, anchorId: string): BookEdit | null {
     const html = unwrapCommentAnchor(book.html, anchorId);
+    return html === book.html ? null : { html, commit: 'keep' };
+}
+
+/** Imagem renomeada no servidor: troca a referência no livro inteiro (o ficheiro com o id antigo já não existe). */
+export function renameImage(book: Book, oldId: string, newId: string): BookEdit | null {
+    const html = renameImageIn(book.html, oldId, newId);
+    return html === book.html ? null : { html, commit: 'keep' };
+}
+
+/** Imagens a apagar do servidor: tira-as do livro inteiro. */
+export function removeImages(book: Book, ids: readonly string[]): BookEdit | null {
+    const html = removeImagesIn(book.html, ids);
     return html === book.html ? null : { html, commit: 'keep' };
 }

@@ -47,6 +47,7 @@ export function createSaver(deps: SaverDeps) {
     let draftTimer: ReturnType<typeof setTimeout> | undefined;
     let interval: ReturnType<typeof setInterval> | undefined;
     let draftChecked = false;
+    const running = new Set<Promise<boolean>>();
 
     const busy = (delta: 1 | -1) => {
         inflight += delta;
@@ -59,7 +60,13 @@ export function createSaver(deps: SaverDeps) {
         return content && content !== saved ? content : null;
     };
 
-    async function send(content: string, notify: boolean, exit = false): Promise<void> {
+    function send(content: string, notify: boolean, exit = false): Promise<boolean> {
+        const sending = sendNow(content, notify, exit).finally(() => running.delete(sending));
+        running.add(sending);
+        return sending;
+    }
+
+    async function sendNow(content: string, notify: boolean, exit: boolean): Promise<boolean> {
         busy(1);
         try {
             await deps.send(content);
@@ -71,9 +78,11 @@ export function createSaver(deps: SaverDeps) {
             if (!holdDrafts) void deps.drafts.clear(isbn, deps.getContent() === content ? undefined : content);
             deps.onSaved(content, notify);
             deps.onDirty?.(pending() !== null);
+            return true;
         } catch (error) {
             failed = true;
             deps.onFailed(notify, exit, error);
+            return false;
         } finally {
             busy(-1);
         }
@@ -85,11 +94,18 @@ export function createSaver(deps: SaverDeps) {
             if (saved === null) saved = deps.getContent();
         },
 
-        /** Grava `content` já (manual, estrutural, importação). Não verifica "por gravar". */
+        /** Grava `content` já (manual, estrutural, importação). Não verifica "por gravar". Devolve se ficou gravado. */
         save: (content: string, notify = false) => {
             // Um livro nunca se grava vazio: é sempre um texto ainda por carregar, não uma edição.
-            if (!content.trim()) return Promise.resolve();
+            if (!content.trim()) return Promise.resolve(false);
             return send(content, notify);
+        },
+
+        /** Grava o que falta, antes de o substituir. `true` = o servidor tem o texto todo. */
+        async flush(): Promise<boolean> {
+            const content = pending();
+            if (content) await send(content, false);
+            return pending() === null;
         },
 
         /** Intervalo: grava se há algo por gravar e nenhum save a decorrer. */
@@ -126,6 +142,12 @@ export function createSaver(deps: SaverDeps) {
             }, deps.draftDelayMs ?? 2000);
         },
 
+        /** Perdida a vez de editar (`readOnly` já ligado): o que faltava gravar só pode ficar neste computador. */
+        keepDraft() {
+            const content = deps.getContent();
+            if (content && saved !== null && content !== saved && !holdDrafts) void deps.drafts.save(isbn, content);
+        },
+
         /** Ao abrir (uma vez): devolve o rascunho a oferecer; apaga o que já não difere do servidor. */
         async checkDraft(): Promise<Draft | null> {
             if (draftChecked || deps.readOnly()) return null;
@@ -155,6 +177,11 @@ export function createSaver(deps: SaverDeps) {
             if (kind === 'unload') deps.sendOnUnload(content);
             else void send(content, false, true);
             return true;
+        },
+
+        /** Resolve quando não há nenhuma gravação a decorrer (com ou sem sucesso). */
+        async idle(): Promise<void> {
+            await Promise.allSettled(running);
         },
     };
     return api;

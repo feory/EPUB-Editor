@@ -14,6 +14,7 @@ export const CASES = [
   { ask: 'Comprime as imagens.', tools: ['compress_images'] },
   { ask: 'Põe sem avanço os parágrafos que vêm logo a seguir a um título.', tools: ['preview_rules'] },
   { ask: 'Reverte a última alteração.', tools: ['revert_change'] },
-  { ask: 'O ebook está muito pesado.', tools: [] }, // vago: pergunta antes de comprimir (não se desfaz)
+  { ask: 'O ebook está muito pesado.', tools: ['compress_images'] }, // vago: a ferramenta só mostra o botão Confirmar
+  { ask: 'O que está inconsistente na formatação?', tools: [] }, // explica primeiro: com uma proposta, a interface não mostra o texto
   { ask: 'Olá, o que consegues fazer?', tools: [] },
 ];

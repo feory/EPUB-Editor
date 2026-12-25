@@ -1,15 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Loader2, Search, X, Trash2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { ebooksApi } from '../api/ebooks-api';
 import type { Ebook } from '../api/ebooks-api';
 import type { AxiosError } from 'axios';
 import { useNotification } from '../context/NotificationContext';
-import { scanEpubClasses } from '../services/import/epub-importer';
-import { importEpub } from '../services/import/import-epub';
 import type { EpubClassInfo } from '../services/import/epub-legacy';
 import { MetadataModal } from './work/modals/MetadataModal';
 import { CreateEbookModal } from './home/CreateEbookModal';
@@ -25,17 +24,24 @@ import { UserMenu } from './home/UserMenu';
 import { labelOf } from '../utils/person';
 import { NotificationsBell } from './home/NotificationsBell';
 import { AccountModal } from './home/AccountModal';
-import { EpubMappingModal } from './EpubMappingModal';
-import { IndesignImportModal } from './IndesignImportModal';
-import { IndesignAssistantPanel } from './indesign-ai/IndesignAssistantPanel';
 import { AiLauncher } from './work/components/AiLauncher';
-import { analyzeBook, optimizeBook, type BookMap, type LineBreakSummary } from '../services/indesign/commands';
+import type { BookMap, LineBreakSummary } from '../services/indesign/commands';
 import type { Endnotes } from '../services/indesign/endnotes';
-import { editorExportCss } from '../services/indesign/editor';
-import baseStyles from '../services/indesign/estilos-base.json';
 import { DEFAULT_CSS } from '../context/StyleContext';
+import { pages } from './routes';
+
+// A importação e o assistente só se descarregam quando se usam.
+const EpubMappingModal = lazy(() => import('./EpubMappingModal').then(m => ({ default: m.EpubMappingModal })));
+const IndesignImportModal = lazy(() => import('./IndesignImportModal').then(m => ({ default: m.IndesignImportModal })));
+const IndesignAssistantPanel = lazy(() => import('./indesign-ai/IndesignAssistantPanel').then(m => ({ default: m.IndesignAssistantPanel })));
 
 type ViewMode = 'table' | 'grid';
+
+/** O motivo de um 409 já escrito pelo servidor (ISBN ocupado…); 'locked' e 'trashed' são códigos, não frases. */
+const conflictMessage = (e: AxiosError<{ error: string }>) => {
+    const reason = e.response?.status === 409 ? e.response.data?.error : undefined;
+    return reason && !['locked', 'trashed'].includes(reason) ? reason : undefined;
+};
 
 export function HomePage() {
     const navigate = useNavigate();
@@ -87,6 +93,12 @@ export function HomePage() {
         queryKey: ['ebooks'],
         queryFn: async () => (await ebooksApi.getAll()).data.data,
     });
+    // Com a lista no ecrã, adianta o código do editor (900 KB): o primeiro livro abre sem esperar por ele.
+    useEffect(() => {
+        if (loading) return;
+        const timer = setTimeout(() => { pages.work().catch(() => {}); }, 200);
+        return () => clearTimeout(timer);
+    }, [loading]);
     const { data: trashEbooks = [] } = useQuery({
         queryKey: ['trash'],
         queryFn: async () => (await ebooksApi.getTrash()).data.data,
@@ -95,7 +107,7 @@ export function HomePage() {
     const updateMetadataMutation = useMutation({
         mutationFn: ({ isbn, data }: { isbn: string; data: Partial<Ebook> }) => ebooksApi.updateMetadata(isbn, data),
         onSuccess: (_data, variables) => { queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['ebook', variables.isbn] }); setShowMetadataModal(false); showNotification('success', 'Metadados atualizados!'); },
-        onError: () => { showNotification('error', 'Erro ao atualizar metadados.'); },
+        onError: (e: AxiosError<{ error: string }>) => { showNotification('error', conflictMessage(e) ?? 'Erro ao atualizar metadados.', 6000); },
     });
     // Ebook acabado de criar (novo ou importado) com o ISBN de um que foi apagado nesta sessão: o cache
     // desse ISBN (conteúdo com staleTime: Infinity, histórico…) é do ebook antigo — o editor mostrava-o e
@@ -104,7 +116,7 @@ export function HomePage() {
     const createEbookMutation = useMutation({
         mutationFn: (data: Omit<Ebook, 'status'>) => ebooksApi.create(data),
         onSuccess: (_, variables) => { forgetEbookCache(variables.ebook_isbn); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); setIsModalOpen(false); navigate(`/work/${variables.ebook_isbn}`); },
-        onError: () => { showNotification('error', 'Erro ao criar ebook. Verifica se o ISBN já existe.'); },
+        onError: (e: AxiosError<{ error: string }>) => { showNotification('error', conflictMessage(e) ?? 'Erro ao criar ebook.', 6000); },
     });
 
     // Importar EPUB → cria ebook Em Progresso + metadados do OPF + conteúdo/imagens, e abre o editor.
@@ -115,12 +127,13 @@ export function HomePage() {
     const importEpubMutation = useMutation({
         // `into`: livro da plataforma antiga que já existe; passa a Em Progresso só depois de o conteúdo estar gravado.
         mutationFn: async ({ file, mapping, into }: { file: File; mapping?: Record<string, string>; into?: string }) => {
+            const { importEpub } = await import('../services/import/import-epub');
             const isbn = await importEpub(file, mapping, ebooksApi, setImportStep, into);
             if (into) await ebooksApi.updateStatus(into, 'in_progress');
             return isbn;
         },
         onSuccess: (isbn) => { forgetEbookCache(isbn); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); navigate(`/work/${isbn}`); },
-        onError: (e: AxiosError) => { showNotification('error', e?.response?.status === 409 ? 'Já existe um ebook com este ISBN.' : 'Erro ao importar o EPUB.'); },
+        onError: (e: AxiosError<{ error: string }>) => { showNotification('error', conflictMessage(e) ?? 'Erro ao importar o EPUB.', 6000); },
     });
     // Importação InDesign: analisa o EPUB (mapa de estilos sugerido) → modal de revisão → optimiza para os
     // estilos do editor (src/services/indesign) → verifica contra o original → importa como EPUB normal.
@@ -137,6 +150,8 @@ export function HomePage() {
         setImportStep('A analisar o EPUB do InDesign…');
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
+            const { analyzeBook } = await import('../services/indesign/commands');
+            const { default: baseStyles } = await import('../services/indesign/estilos-base.json');
             const { map, alreadyOptimized, lineBreaks, endnotes } = await analyzeBook(bytes, { baseStyles });
             // já no formato da app (ex. ficheiro de optimizados/): nada a decidir nem a optimizar → importa direto
             if (alreadyOptimized) {
@@ -156,6 +171,8 @@ export function HomePage() {
         setIndesignBusy(true);
         setImportStep('A optimizar para os estilos do editor…');
         try {
+            const { optimizeBook } = await import('../services/indesign/commands');
+            const { editorExportCss } = await import('../services/indesign/editor');
             // Política (o que bloqueia / o que só avisa) vive em optimizeBook — igual à CLI.
             const { bytes, problems, warnings } = await optimizeBook(indesign.bytes, map, editorExportCss(DEFAULT_CSS), { joinLineBreaks, moveEndnotes });
             const listed = problems.map(p => p.message).join(' · ');
@@ -185,6 +202,7 @@ export function HomePage() {
         setScanningEpub(true);
         setImportStep('A analisar o EPUB…');
         try {
+            const { scanEpubClasses } = await import('../services/import/epub-importer');
             const { legacy, classes } = await scanEpubClasses(file);
             if (legacy && classes.length) setEpubMapping({ file, classes, into });
             else importEpubMutation.mutate({ file, into });
@@ -216,6 +234,7 @@ export function HomePage() {
             if (variables.status === 'completed') showNotification('success', `Ebook ${variables.title} concluído!`, 3000);
             else showNotification('success', `Ebook ${variables.title} reaberto.`, 3000);
         },
+        onError: (_e, variables) => { showNotification('error', `Erro ao alterar o estado de ${variables.title}.`); },
     });
     const deleteEbookMutation = useMutation({
         mutationFn: (vars: { isbn: string; title: string }) => ebooksApi.deleteEbook(vars.isbn),
@@ -251,9 +270,14 @@ export function HomePage() {
         onError: () => { showNotification('error', 'Erro ao eliminar permanentemente.'); },
     });
     const permanentDeleteAllMutation = useMutation({
-        mutationFn: (isbns: string[]) => Promise.all(isbns.map((isbn) => ebooksApi.permanentDelete(isbn))),
-        onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['trash'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); showNotification('success', 'Reciclagem esvaziada.', 3000); },
-        onError: () => { showNotification('error', 'Erro ao esvaziar a reciclagem.'); },
+        // Espera por todos, mesmo que um falhe: a lista só se relê no fim, e diz-se quantos ficaram.
+        mutationFn: async (isbns: string[]) => (await Promise.allSettled(isbns.map((isbn) => ebooksApi.permanentDelete(isbn)))).filter(r => r.status === 'rejected').length,
+        onSuccess: (failed, isbns) => {
+            queryClient.invalidateQueries({ queryKey: ['trash'] });
+            queryClient.invalidateQueries({ queryKey: ['activity-log'] });
+            if (failed) showNotification('error', `${failed} de ${isbns.length} ebooks não foram eliminados.`);
+            else showNotification('success', 'Reciclagem esvaziada.', 3000);
+        },
     });
     const toggleStatus = (e: React.MouseEvent, ebook: Ebook) => {
         e.stopPropagation();
@@ -261,6 +285,15 @@ export function HomePage() {
         updateStatusMutation.mutate({ isbn: ebook.ebook_isbn, status: newStatus, title: ebook.title });
     };
 
+    // A lista vem sem a sinopse, e a janela grava todos os campos: abre só com o livro completo, senão apagava-a.
+    const openMetadata = async (_e: React.MouseEvent, { ebook_isbn: isbn }: Ebook) => {
+        try {
+            setSelectedEbook((await ebooksApi.get(isbn)).data.data);
+            setShowMetadataModal(true);
+        } catch {
+            showNotification('error', 'Não foi possível abrir os metadados deste livro.');
+        }
+    };
     const openShareModal = (e: React.MouseEvent, ebook: Ebook) => {
         e.stopPropagation();
         setSharingEbook(ebook);
@@ -402,7 +435,7 @@ export function HomePage() {
                                         searchSlot={searchControl}
                                         ebooks={inProgressEbooks}
                                         onNavigate={(isbn) => navigate(`/work/${isbn}`)}
-                                        onOpenMetadata={(_e, ebook) => { setSelectedEbook(ebook); setShowMetadataModal(true); }}
+                                        onOpenMetadata={openMetadata}
                                         onOpenCover={openCoverModal}
                                         onComplete={toggleStatus}
                                         onShare={openShareModal}
@@ -418,7 +451,7 @@ export function HomePage() {
                                     <EbookGrid
                                         ebooks={inProgressEbooks}
                                         onNavigate={(isbn) => navigate(`/work/${isbn}`)}
-                                        onOpenMetadata={(_e, ebook) => { setSelectedEbook(ebook); setShowMetadataModal(true); }}
+                                        onOpenMetadata={openMetadata}
                                         onOpenCover={openCoverModal}
                                         onComplete={toggleStatus}
                                         onShare={openShareModal}
@@ -508,6 +541,7 @@ export function HomePage() {
                 />
             )}
 
+            <ErrorBoundary><Suspense fallback={<BusyOverlay fixed message="A abrir…" />}>
             {indesign && (
                 <IndesignImportModal
                     fileName={indesign.file.name}
@@ -530,6 +564,7 @@ export function HomePage() {
                     onConfirm={(mapping) => { importEpubMutation.mutate({ file: epubMapping.file, mapping, into: epubMapping.into }); setEpubMapping(null); }}
                 />
             )}
+            </Suspense></ErrorBoundary>
         </div>
     );
 }

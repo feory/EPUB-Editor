@@ -10,7 +10,8 @@ export type Card =
     | { kind: 'checklist'; items: ChecklistItem[] }
     | { kind: 'validations'; results: { name: string; ok: boolean; problems: number; error?: string; groups: { rule: string; severity: string; count: number; brief: string }[] }[] }
     | { kind: 'matches'; query: string; total: number; hits: { capitulo: number; bloco: number; titulo: string; excerto: string }[] }
-    | { kind: 'styles'; groups: StyleGroup[] }
+    /** `emphasis`: negrito/itálico dentro do texto e maiúsculas (corrigem-se à mão); cartões guardados antes não o têm. */
+    | { kind: 'styles'; groups: StyleGroup[]; emphasis?: { page: number; text: string; what: string }[] }
     | { kind: 'counts'; rows: { label: string; n: number }[]; skipped: string[] };
 
 /** A descrição de uma regra de validação só até onde diz O QUE está mal: o "onde resolver" que vem a seguir ("…: em Galeria → …") já está no botão. */
@@ -56,7 +57,7 @@ export function cardAsText(card: Card): string {
         case 'checklist': return card.items.map((i) => `${i.estado === 'ok' ? '✔' : i.estado === 'falta' ? '✘' : i.estado === 'aviso' ? '⚠' : 'ℹ'} ${i.item}${i.detalhe ? ` — ${i.detalhe}` : ''}`).join('\n');
         case 'counts': return card.rows.map((r) => `${r.label}: ${r.n}`).join('\n');
         case 'validations': return card.results.map((r) => `${r.ok ? '✔' : '✘'} ${r.name}${r.problems ? ` — ${r.problems}` : ''}${r.error ? ` — ${r.error}` : ''}`).join('\n');
-        case 'styles': return card.groups.map((g) => `${g.why}: ${g.cases.length}`).join('\n');
+        case 'styles': return [...card.groups.map((g) => `${g.why}: ${g.cases.length}`), ...(card.emphasis ?? []).map((e) => `p. ${e.page} «${e.text}»: ${e.what}`)].join('\n');
         case 'matches': return `"${card.query}": ${card.total} blocos`;
     }
 }

@@ -3,8 +3,8 @@ import { mkdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { db, stmt } from './database.js';
 import { DATA_DIR } from './config.js';
-import { deleteEbook, unshareEbook, listEbooks } from './routes/ebooks.js';
-import { makeUser, makeEbook } from './test-helpers.js';
+import { deleteEbook, getEbook, unshareEbook, listEbooks } from './routes/ebooks.js';
+import { makeUser, makeEbook, uid } from './test-helpers.js';
 
 // SQL real, base em memória (test-setup.js).
 const owner = makeUser({ first: 'Rita', last: 'Dias' });
@@ -57,4 +57,17 @@ test('needs_import: só livros da plataforma antiga ainda sem conteúdo no edito
   mkdirSync(join(DATA_DIR, legacy, 'history'), { recursive: true });
   expect((await needs())[legacy]).toBe(false);
   rmSync(join(DATA_DIR, legacy), { recursive: true });
+});
+
+test('lista: vem sem a sinopse (pesa mais do que tudo o resto junto); o livro aberto tem-na', async () => {
+  const user = makeUser(), admin = makeUser({ role: 'admin' }), isbn = uid('isbn');
+  stmt.insertEbook.run(isbn, null, 'T', 'A', 'in_progress', user.id, 'Sinopse longa', 'Editora', 'pt', '2026-01-01');
+  const req = new Request('http://x');
+  for (const who of [user, admin]) {
+    const row = (await listEbooks(req, who).json()).data.find(e => e.ebook_isbn === isbn);
+    expect(row).not.toHaveProperty('description');
+    expect(row).toMatchObject({ title: 'T', author: 'A', publisher: 'Editora', language: 'pt', pub_date: '2026-01-01', status: 'in_progress', user_id: user.id, owner_email: user.email });
+    for (const col of ['physical_isbn', 'subjects', 'created_at', 'legacy_loaded_at']) expect(row).toHaveProperty(col);
+  }
+  expect((await getEbook(isbn).json()).data.description).toBe('Sinopse longa');
 });

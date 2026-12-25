@@ -17,6 +17,7 @@ export function sanitizeImageFilename(name: string): { filename: string; imageId
     .normalize('NFC') // pastas/ficheiros extraídos no macOS vêm em NFD ("ç" = "c"+cedilha combinável)
     .replace(/[^a-zA-Z0-9._-]/g, '_') // ASCII-only, como o servidor
     .replace(/_{2,}/g, '_')
+    .replace(/\.{2,}/g, '.')
     .replace(/^[._]+|[._]+$/g, '');
   if (!filename) filename = 'image';
   if (!filename.match(/\.(png|jpg|jpeg|gif|webp)$/i)) filename += '.png';

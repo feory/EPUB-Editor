@@ -77,7 +77,7 @@ const StyleChoice: React.FC<{ groups: StyleGroup[]; isbn: string; render: (text:
                 </li>
             ))}
             {hidden > 0 && <li className="text-slate-500">{hidden} {hidden === 1 ? 'caso ignorado' : 'casos ignorados'}. <button onClick={() => keep(new Set([...ignored].filter((k) => !here.has(k))))} className={LINK_BTN}>Repor</button></li>}
-            <li><button onClick={() => onFix(chosen.map((g) => g.why), total)} disabled={disabled || !total} className="px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50">Corrigir {total} {total === 1 ? 'selecionado' : 'selecionados'}</button></li>
+            {groups.length > 0 && <li><button onClick={() => onFix(chosen.map((g) => g.why), total)} disabled={disabled || !total} className="px-3 h-8 rounded-lg bg-slate-700 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50">Corrigir {total} {total === 1 ? 'selecionado' : 'selecionados'}</button></li>}
         </>
     );
 };
@@ -87,9 +87,9 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
     <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2 text-xs">
         {card.kind === 'checklist' && card.items.map((it) => {
             // Cartões guardados antes dos botões (sem `acao`): Capa e Metadados ganham-nos; a Capa deixa o caminho da Home
-            // (a ligação abria a janela da informação, não a da capa).
+            // (a ligação abria a janela da informação, não a da capa). Um item que está bem não tem botão: não há nada a resolver.
             const capa = it.item === 'Capa';
-            const i = { ...it, acao: it.acao ?? (capa ? 'editar_capa' as const : it.item === 'Metadados' ? 'editar_info' as const : undefined), resolver: capa ? undefined : it.resolver };
+            const i = { ...it, acao: it.estado === 'ok' ? undefined : it.acao ?? (capa ? 'editar_capa' as const : it.item === 'Metadados' ? 'editar_info' as const : undefined), resolver: capa ? undefined : it.resolver };
             return (
             <li key={i.item} className="flex gap-2">
                 <span className={`${STATE_TONE[i.estado]} w-4 shrink-0 text-center font-bold`} aria-label={i.estado}>{STATE_ICON[i.estado]}</span>
@@ -115,6 +115,19 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
             </li>
         ))}
         {card.kind === 'styles' && <StyleChoice groups={card.groups} isbn={isbn} render={render} onFix={onFixStyles} disabled={disabled} />}
+        {card.kind === 'styles' && card.emphasis && (
+            <li>
+                <span className="font-semibold">Negrito, itálico e maiúsculas</span><span className="text-slate-600"> ({card.emphasis.length}), a corrigir à mão</span>
+                <ul className="mt-1 flex flex-col gap-1 max-h-60 overflow-y-auto">
+                    {card.emphasis.map((e, i) => (
+                        <li key={i} className="flex items-baseline gap-1 text-slate-600">
+                            <span className="shrink-0">{render(`[[pdf:${e.page}]]`)}</span>
+                            <span className="min-w-0">«{e.text}» <span className="text-slate-500">({e.what})</span></span>
+                        </li>
+                    ))}
+                </ul>
+            </li>
+        )}
         {card.kind === 'counts' && card.rows.map((r) => (
             <li key={r.label} className="flex gap-2">{r.n ? BAD : OK}<span><span className="font-semibold">{r.label}</span><span className="text-slate-600"> — {r.n ? `${r.n} ${r.n === 1 ? 'falha' : 'falhas'}` : 'sem falhas'}</span></span></li>
         ))}
@@ -184,7 +197,7 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
     }, [text]);
     // Ao chegar uma resposta (ou a proposta, ou um erro) a lista desce até ao fim.
     useEffect(() => { if (ai.lines.length === 0) ai.warm(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
-    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.busy, ai.error]);
+    useEffect(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; }, [ai.lines, ai.draft, ai.proposal, ai.pendingRevert, ai.pendingCompress, ai.busy, ai.error]);
     // Painel vazio: o que o assistente sabe fazer; depois, os passos que as ferramentas oferecem
     const [starters, setStarters] = useState<readonly Suggestion[]>(STARTERS);
     useEffect(() => { let live = true; void ai.starters().then((s) => { if (live) setStarters(s); }); return () => { live = false; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps -- só ao abrir
@@ -272,6 +285,18 @@ export const AiSidebar: React.FC<{ ai: Ai; chapterTitles: string[]; onGoTo: (cha
                             <button onClick={() => void ai.confirmRevert()} disabled={ai.busy || readOnly} title={readOnly ? 'Modo leitura — outro utilizador está a editar' : undefined}
                                 className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"><Undo2 size={14} />Confirmar</button>
                             <button onClick={ai.cancelRevert} disabled={ai.busy} className="px-3 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Cancelar</button>
+                        </div>
+                    </div>
+                )}
+
+                {ai.pendingCompress && (
+                    <div className="rounded-xl border border-border p-3 flex flex-col gap-2">
+                        <p className="font-bold text-slate-700">Comprimir todas as imagens do livro</p>
+                        <p className="text-xs text-slate-600">Largura máxima {ai.pendingCompress.maxWidth} px, qualidade {ai.pendingCompress.quality}. Não se pode desfazer: as originais são substituídas.</p>
+                        <div className="flex gap-2">
+                            <button onClick={() => void ai.confirmCompress()} disabled={ai.busy || readOnly} title={readOnly ? 'Modo leitura — outro utilizador está a editar' : undefined}
+                                className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"><Check size={14} />Confirmar</button>
+                            <button onClick={ai.cancelCompress} disabled={ai.busy} className="px-3 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold">Cancelar</button>
                         </div>
                     </div>
                 )}

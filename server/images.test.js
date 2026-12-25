@@ -60,3 +60,29 @@ test('batchImages: uma escrita que falha não perde a imagem que lá estava', as
   expect(readdirSync(dir)).toContain('capitulo.png');
   rmSync(join(dir, 'capitulo.jpg.tmp'), { recursive: true });
 });
+
+test('renameImage: recusa um nome já usado por outra imagem, mesmo com outra extensão', async () => {
+  const { renameImage } = await import('./routes/images.js');
+  const rename = (id, newName) => renameImage(new Request('http://x', { method: 'PUT', body: JSON.stringify({ newName }) }), isbn, id);
+  await upload('origem.png', 'image/png');
+  await upload('ocupado.jpg', 'image/jpeg');
+
+  const res = await rename('origem', 'ocupado');
+  expect(res.status).toBe(409);
+  expect((await res.json()).error).toContain('Já existe');
+  const files = readdirSync(join(DATA_DIR, isbn, 'images'));
+  expect(files).toContain('origem.png');
+  expect(files).not.toContain('ocupado.png');
+
+  expect((await rename('origem', 'livre')).status).toBe(200);
+});
+
+test('nomes com pontos seguidos ficam com um id que se abre e se apaga, igual ao que o cliente prevê', async () => {
+  const { sanitizeImageFilename } = await import('../src/utils/format.ts');
+  const { safeSegment } = await import('./response.js');
+  for (const name of ['a..b.png', 'Figura 1...png', '.escondida.jpg', 'fim._.png', '___.png', '....png']) {
+    const { saved: [{ id, filename }] } = await (await upload(name, 'image/png')).json();
+    expect(safeSegment(id)).toBe(true);
+    expect({ id, filename }).toEqual({ id: sanitizeImageFilename(name).imageId, filename: sanitizeImageFilename(name).filename });
+  }
+});

@@ -34,6 +34,11 @@ export type ApplyResult =
 /** O mínimo de uma alteração registada que o Reverter precisa. */
 export interface RevertTarget { id: string; request: string; htmlFile?: string; cssFile?: string; restoreHtmlFile?: string; restoreCssFile?: string }
 
+/** O livro mudou enquanto se liam ou guardavam versões: continuar apagava o que se escreveu entretanto. */
+export class BookChangedError extends Error {
+    constructor() { super('O livro mudou enquanto se guardava a versão anterior. Pede de novo.'); }
+}
+
 const labelOf = (prefix: string, request: string) => `${prefix}: ${request}`.slice(0, 80);
 
 export function createAiTransactions(ports: { history: AiHistoryPort; book: AiBookPort }) {
@@ -62,7 +67,7 @@ export function createAiTransactions(ports: { history: AiHistoryPort; book: AiBo
 
         // Gravar as versões demora e o editor continua utilizável: o resultado foi calculado sobre o livro de antes e substituí-lo
         // apagaria o que se escreveu entretanto.
-        if (book.html() !== currentHtml || css.get() !== currentCss) return { status: 'invalid', errors: ['O livro mudou enquanto se guardava a versão anterior. Pede de novo.'] };
+        if (book.html() !== currentHtml || css.get() !== currentCss) return { status: 'invalid', errors: [new BookChangedError().message] };
 
         // Daqui para baixo é tudo síncrono: o CSS e o HTML entram juntos.
         if (cssChanged) css.set(result.css);
@@ -77,16 +82,20 @@ export function createAiTransactions(ports: { history: AiHistoryPort; book: AiBo
      * repor. Devolve os ficheiros do estado que acabou de guardar (o que se perdeu), para o poder repor.
      */
     async function rewind(files: { htmlFile?: string; cssFile?: string }, label: string, css: AiCssSide): Promise<{ htmlFile?: string; cssFile?: string }> {
+        const currentHtml = book.html();
+        const currentCss = css.get();
         const saved: { htmlFile?: string; cssFile?: string } = {};
         if (files.htmlFile) {
-            const file = await history.saveHtml(book.html());
+            const file = await history.saveHtml(currentHtml);
             if (file && file !== files.htmlFile) await history.labelHtml(file, label); // não trocar a etiqueta do ficheiro que se vai repor
             saved.htmlFile = file;
         }
-        if (files.cssFile) saved.cssFile = await history.saveCss(css.get(), label);
+        if (files.cssFile) saved.cssFile = await history.saveCss(currentCss, label);
 
         const html = files.htmlFile ? await history.readHtml(files.htmlFile) : null;
         const cssText = files.cssFile ? await history.readCss(files.cssFile) : null;
+
+        if (book.html() !== currentHtml || css.get() !== currentCss) throw new BookChangedError();
 
         if (cssText !== null) css.set(cssText);
         if (html !== null) book.commit(html, 'reset');

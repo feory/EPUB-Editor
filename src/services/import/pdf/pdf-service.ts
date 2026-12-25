@@ -1,4 +1,3 @@
-import * as pdfjsLib from 'pdfjs-dist';
 import type {
   ExtractionOptions,
   ExtractionResult,
@@ -7,6 +6,8 @@ import type {
   ExtractedImage,
   PdfPage
 } from './types';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { withPdf } from '../../page-list/pdf-pages';
 import { extractImagesFromPage } from './image-processor';
 import { PdfHeuristics } from './heuristics';
 import {
@@ -19,20 +20,16 @@ import {
 // Re-export types for backward compatibility
 export type { ExtractedImage, ExtractionResult };
 
-// Configure the worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString();
-
 /**
  * Extract HTML and images from a PDF file
  */
 export const extractHtmlFromPdf = async (file: File, options: ExtractionOptions = {}): Promise<ExtractionResult> => {
-  const { headerMargin = 0, footerMargin = 0, imageSettings } = options;
-  const arrayBuffer = await file.arrayBuffer();
   // fontExtraProperties: sem isto o pdfjs não dá o nome real da fonte ("…Baskerville-Bold") em commonObjs e getFontStyles nunca vê negrito/itálico (ver readPdfPages).
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer, fontExtraProperties: true }).promise;
+  return withPdf({ data: await file.arrayBuffer(), fontExtraProperties: true }, (pdf) => extractPages(pdf, options));
+};
+
+const extractPages = async (pdf: PDFDocumentProxy, options: ExtractionOptions): Promise<ExtractionResult> => {
+  const { headerMargin = 0, footerMargin = 0, imageSettings } = options;
   const heuristics = new PdfHeuristics();
 
   let fullHtml = '';

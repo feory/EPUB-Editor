@@ -5,8 +5,13 @@ const decodeHtmlEntities = (text: string): string => {
     return doc.body.textContent || text;
 };
 
+// Caracteres que o XML não aceita (vêm colados do Word ou de PDF): um só deixava a página ilegível. A tabulação vertical do Word é uma quebra: fica espaço.
+// eslint-disable-next-line no-control-regex
+const ILLEGAL_XML = /[\x00-\x08\x0E-\x1F\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|&#(?:0*(?:[0-8]|1[124-9]|2\d|3[01])|x0*(?:[0-8bcef]|1[\da-f]));/gi;
+const stripIllegalXml = (text: string): string => text.replace(/[\v\f]/g, ' ').replace(ILLEGAL_XML, '');
+
 export const escapeXml = (unsafe: string): string =>
-    unsafe.replace(/[<>&'"]/g, (c) => {
+    stripIllegalXml(unsafe).replace(/[<>&'"]/g, (c) => {
         switch (c) {
             case '<': return '&lt;';
             case '>': return '&gt;';
@@ -91,7 +96,7 @@ const decodeEntity = (tok: string): string => {
 };
 
 export const cleanHtmlForXhtml = (html: string): string => {
-    let cleaned = html.replace(ENTITY_TOKEN, (tok) => ENTITY_MAP.get(tok) ?? decodeEntity(tok));
+    let cleaned = stripIllegalXml(html).replace(ENTITY_TOKEN, (tok) => ENTITY_MAP.get(tok) ?? decodeEntity(tok));
 
     cleaned = addBoxSemantics(cleanEpubHtml(cleaned));
 
@@ -124,10 +129,12 @@ export const linkUrls = (html: string): string => {
                 const last = url.slice(-1);
                 const entity = url.match(/&#?\w+;$/)?.[0]; // "…?id=453&amp;" — tirar só o ";" partia a entidade (EPUB ilegível)
                 if (entity) url = url.slice(0, -entity.length);
-                else if (/[.,;:!?»]/.test(last) || (last === ')' && url.split(')').length > url.split('(').length)) url = url.slice(0, -1);
+                else if (/[.,;:!?»]/.test(last) || (last === ')' && url.split(')').length > url.split('(').length) || (last === ']' && url.split(']').length > url.split('[').length)) url = url.slice(0, -1);
                 else break;
             }
-            return `<a href="${/^www\./i.test(url) ? `https://${url}` : url}">${url}</a>${raw.slice(url.length)}`;
+            const href = (/^www\./i.test(url) ? `https://${url}` : url).replace(/[[\]{}|\\^`]/g, encodeURIComponent);
+            if (!URL.canParse(href.replace(/&amp;/g, '&')) || /%(?![\da-f]{2})/i.test(href)) return raw; // endereço inválido (ex. "%C3%" cortado) é erro no EPUBCheck
+            return `<a href="${href}">${url}</a>${raw.slice(url.length)}`;
         });
     }).join('');
 };

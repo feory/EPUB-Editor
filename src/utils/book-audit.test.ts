@@ -1,8 +1,9 @@
 import { test, expect } from 'bun:test';
 import '../services/indesign/happy-dom'; // DOMParser no bun
-import { auditBook } from './book-audit';
+import { auditBook as audit } from './book-audit';
 import { surveyBook } from './book-survey';
 
+const auditBook = (parts: string[], css?: string) => audit(parts.map((p) => new DOMParser().parseFromString(p, 'text/html')), css);
 const chapter = (title: string, body: string, tag = 'h1') => `<p class="chapter-break-${tag}" data-title="${title}"></p><${tag}>${title}</${tag}>${body}`;
 const css = '/* === ESTILOS PERSONALIZADOS === */\n.usado { color: red; }\n.uma-vez { color: blue; }\n.nunca { color: green; }\n';
 

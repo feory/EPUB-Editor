@@ -13,8 +13,8 @@ import { classifyChapterPart, matchChapterMarkerElement, flattenHeadingText } fr
 import { LEADING_FILLER_RE } from './chapter-filler';
 import { decodeEntities } from './entities';
 import {
-    chapterTargetId, subTargetId, pickedSubTargetId, pickedSubIdPattern, idxLinkHtml, chapterAnchorHtml,
-    unwrapTrailingIdxLink, stripAutoMarkers, chapterAnchorIdAfter, manualAnchorRe,
+    chapterTargetId, chapterOfTarget, subTargetId, pickedSubTargetId, pickedSubIdPattern, idxLinkHtml, chapterAnchorHtml,
+    unwrapTrailingIdxLink, chapterAnchorIdAfter, manualAnchorRe, chapterAnchorRe, isAutoTarget, targetOf, IDX_LINK_SPAN_RE,
 } from './indice-marker';
 
 // Cópia deliberada do normalize() de page-list.ts (não está exportado de lá, e esse ficheiro é
@@ -58,10 +58,6 @@ const TOC_TITLE = /^(índice|indice|sumário|sumario|conteúdo|conteudo|table of
 export function isIndiceChapterTitle(title: string): boolean {
     return TOC_TITLE.test(title.trim());
 }
-
-// Lookahead até ao </p> (não só o 1º </span>): ver stripAutoMarkers (indice-marker.ts) — um idx-link
-// pode ter um <span> aninhado (marcador de página) e cortar a meio deixava a marcação por fechar.
-const stripPart = stripAutoMarkers;
 
 // Comprimento do prefixo "marcador + heading" no início de uma part h1/h2/h3 — 0 se não houver
 // heading real a seguir ao marcador (quebra sem título / marcador corrompido). Usada para filtrar
@@ -157,7 +153,15 @@ export interface LinkIndiceResult {
 
 /** `subtitleStyles`: classes de parágrafo que contam como subtítulo (as entradas do Índice sem capítulo próprio ligam-se a elas). */
 export function linkIndiceEntries(rawParts: string[], subtitleStyles: readonly string[] = DEFAULT_SUBTITLE_STYLES): LinkIndiceResult {
-    const parts = rawParts.map(stripPart); // reexecução idempotente: tira marcadores desta feature primeiro
+    // Reexecução idempotente: as âncoras de capítulo tiram-se e voltam numeradas pela posição atual; as de subtítulo reaproveitam-se.
+    // As páginas do Índice Remissivo, as ligações à mão e os destinos importados do EPUB não são do lote.
+    const homeOf = new Map<string, number>(); // âncora de capítulo tirada → capítulo onde estava
+    const parts = rawParts.map((p, i) => p.replace(chapterAnchorRe(), (m, id: string) => {
+        if (id !== chapterTargetId(chapterOfTarget(id))) return m;
+        homeOf.set(id, i);
+        return '';
+    }));
+    const liveIds = new Set([...parts.join('').matchAll(/\b(id|data-page)="([^"]+)"/g)].map(m => (m[1] === 'id' ? m[2] : `page-${m[2]}`)));
 
     const classified = parts.map((p, i) => ({ i, ...classifyChapterPart(p, i) }));
     const prefixLen = new Map<number, number>();
@@ -193,9 +197,28 @@ export function linkIndiceEntries(rawParts: string[], subtitleStyles: readonly s
     // Índice ligava sempre ao 1º capítulo com esse título.
     let topSearchFrom = 0;
 
-    const newBody = body.replace(/<p([^>]*)>([\s\S]*?)<\/p>/gi, (m, attrs, inner) => {
+    const newBody = body.replace(/<p\b([^>]*)>([\s\S]*?)<\/p>/gi, (whole, attrs, rawInner) => {
+        let kept = false;        // já ligada a um destino que não é do lote: fica como está
+        let previous = '';       // destino que já tinha: fica com ele se o lote não reconhecer a entrada
+        let previousChapter = -1;
+        const inner: string = rawInner.replace(IDX_LINK_SPAN_RE, (span: string, text: string) => {
+            const target = targetOf(span);
+            if (!isAutoTarget(target) && liveIds.has(target)) { kept = true; return span; }
+            if (homeOf.has(target)) {
+                previous = chapterTargetId(homeOf.get(target)!);
+                previousChapter = homeOf.get(target)!;
+            } else if (liveIds.has(target)) previous = target;
+            return text;
+        });
+        const m = kept ? whole : `<p${attrs}>${inner}</p>`;
+        const unmatched = () => {
+            if (kept || !previous) return m;
+            if (previousChapter >= 0) anchoredChapters.add(previousChapter);
+            linked++;
+            return `<p${attrs}>${idxLinkHtml(previous, inner)}</p>`;
+        };
         const lineNorm = normalizeText(flattenHeadingText(inner));
-        if (lineNorm.length < MIN_TITLE) return m;
+        if (lineNorm.length < MIN_TITLE) return unmatched();
 
         // 1. entrada de topo (capítulo/parte) — muda o "capítulo corrente" para as sub-entradas seguintes
         let topTarget: (typeof targets)[number] | undefined;
@@ -224,8 +247,9 @@ export function linkIndiceEntries(rawParts: string[], subtitleStyles: readonly s
             if (lineNorm.length >= topTargetNorm.length) topSearchFrom = topTargetIdx + 1;
             else titleContinuation = true;
             currentChapter = topTarget;
-            anchoredChapters.add(topTarget.i);
             linked++;
+            if (kept) return m;
+            anchoredChapters.add(topTarget.i);
             // Só tira o nº de página impresso ("Cena 1 23" → "Cena 1") quando a linha tem mesmo
             // mais do que o título. Se já for exatamente o título normalizado (reexecução sobre
             // uma entrada já ligada, sem nº de página — ex. "Cena 1"), NÃO mexe:
@@ -241,6 +265,7 @@ export function linkIndiceEntries(rawParts: string[], subtitleStyles: readonly s
         titleContinuation = false;
         if (continuing && currentChapter && titlesMatch(normalizeText(stripTrailingPageNum(flattenHeadingText(inner))), normalizeText(currentChapter.title))) {
             linked++;
+            if (kept) return m;
             return `<p${attrs}>${idxLinkHtml(chapterTargetId(currentChapter.i), stripTrailingPageNum(inner))}</p>`;
         }
 
@@ -251,28 +276,34 @@ export function linkIndiceEntries(rawParts: string[], subtitleStyles: readonly s
             if (match) {
                 used.add(match.start);
                 usedSubHeadings.set(currentChapter.i, used);
-                anchorSeq++;
-                const id = subTargetId(currentChapter.i, anchorSeq);
-                const list = subAnchorsByChapter.get(currentChapter.i) ?? [];
-                list.push({ pos: match.end, id });
-                subAnchorsByChapter.set(currentChapter.i, list);
                 linked++;
+                if (kept) return m;
+                let id = chapterAnchorIdAfter(parts[currentChapter.i], match.end);
+                if (!id) {
+                    do id = subTargetId(currentChapter.i, ++anchorSeq); while (liveIds.has(id));
+                    const list = subAnchorsByChapter.get(currentChapter.i) ?? [];
+                    list.push({ pos: match.end, id });
+                    subAnchorsByChapter.set(currentChapter.i, list);
+                }
                 const text = lineNorm === match.headingNorm ? inner : stripTrailingPageNum(inner);
                 return `<p${attrs}>${idxLinkHtml(id, text)}</p>`;
             }
         }
-        return m;
+        return unmatched();
     });
     if (linked === 0) return { parts: rawParts, linked: 0, anchored: 0 };
 
     parts[tocEntry.i] = before + newBody;
+    // Ligações de fora do Índice (outro capítulo que liga a um destino do lote): o capítulo tem de voltar a ter âncora.
+    const outside = parts.flatMap((p, i) => (i === tocEntry.i ? [] : [...p.matchAll(IDX_LINK_SPAN_RE)].map(m => targetOf(m[0]))));
+    for (const id of outside) if (homeOf.has(id)) anchoredChapters.add(homeOf.get(id)!);
 
     // insere as âncoras de cada capítulo (nível + sub-secções) numa só passagem, das posições
     // maiores para as menores — não desloca as posições ainda por inserir.
     const chaptersToPatch = new Set([...anchoredChapters, ...subAnchorsByChapter.keys()]);
     for (const chapterIdx of chaptersToPatch) {
         const insertions = (subAnchorsByChapter.get(chapterIdx) ?? []).slice();
-        if (anchoredChapters.has(chapterIdx)) insertions.push({ pos: prefixLen.get(chapterIdx)!, id: chapterTargetId(chapterIdx) });
+        if (anchoredChapters.has(chapterIdx)) insertions.push({ pos: prefixLen.get(chapterIdx) ?? matchChapterMarkerElement(parts[chapterIdx])?.raw.length ?? 0, id: chapterTargetId(chapterIdx) });
         insertions.sort((a, b) => b.pos - a.pos);
         let content = parts[chapterIdx];
         for (const { pos, id } of insertions) {
@@ -280,6 +311,12 @@ export function linkIndiceEntries(rawParts: string[], subtitleStyles: readonly s
         }
         parts[chapterIdx] = content;
     }
+    // As ligações de fora seguem o capítulo, cujo id pode ter mudado; as âncoras de subtítulo a que já nada liga saem.
+    const used = new Set([...outside, ...[...parts[tocEntry.i].matchAll(IDX_LINK_SPAN_RE)].map(m => targetOf(m[0]))]);
+    parts.forEach((p, i) => {
+        parts[i] = p.replace(chapterAnchorRe(), (m, id: string) => (isAutoTarget(id) && id !== chapterTargetId(chapterOfTarget(id)) && !used.has(id) ? '' : m));
+        if (i !== tocEntry.i && outside.length) parts[i] = parts[i].replace(/(<span\b(?=[^>]*\bidx-link\b)[^>]*\bdata-target=")([^"]+)"/g, (m, head: string, id: string) => (homeOf.has(id) ? `${head}${chapterTargetId(homeOf.get(id)!)}"` : m));
+    });
 
     return { parts, linked, anchored: anchoredChapters.size };
 }
@@ -328,7 +365,7 @@ export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: numbe
     const found = findEntryParagraph(entryContent, pIndex);
     if (!found) return { parts: rawParts, ok: false, reason: 'entry-paragraph-not-found' };
 
-    let id = chapterTargetId(targetChapterIndex);
+    let id: string;
     let anchorPos = -1; // -1 = nada a inserir (âncora já existe)
     if (subIndex !== undefined) {
         const sub = findSubtitles(targetContent, styles)[subIndex];
@@ -336,28 +373,33 @@ export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: numbe
         const existing = sub.id ?? chapterAnchorIdAfter(targetContent, sub.end);
         if (existing) id = existing;
         else {
-            const used = [...targetContent.matchAll(pickedSubIdPattern(targetChapterIndex))].map(x => Number(x[1]));
+            const used = [...rawParts.join('').matchAll(pickedSubIdPattern(targetChapterIndex))].map(x => Number(x[1]));
             id = pickedSubTargetId(targetChapterIndex, Math.max(0, ...used) + 1);
             anchorPos = sub.end;
         }
+    } else {
+        // O nº no id é o da posição quando a âncora foi criada: entrando ou saindo capítulos deixa de bater. Usa-se a que o capítulo já tem; sem ela, um id livre.
+        const marker = matchChapterMarkerElement(targetContent);
+        const own = chapterTargetId(targetChapterIndex);
+        const existing = (marker && chapterAnchorIdAfter(targetContent, marker.raw.length)) ?? chapterAnchorIdAfter(targetContent, headingPrefixLength(targetContent))
+            ?? (targetContent.includes(`id="${own}"`) ? own : undefined);
+        if (existing) id = existing;
+        else if (!marker) return { parts: rawParts, ok: false, reason: 'target-marker-missing' }; // marcador corrompido/ausente
+        else {
+            const book = rawParts.join('');
+            let n = targetChapterIndex;
+            if (book.includes(`id="${own}"`)) for (n = rawParts.length; book.includes(`id="${chapterTargetId(n)}"`);) n++;
+            id = chapterTargetId(n);
+            // Logo a seguir ao MARCADOR (não headingPrefixLength: essa exige heading imediatamente a seguir, e pode haver uma imagem entre os dois).
+            anchorPos = marker.raw.length;
+        }
     }
-    // religar: tira um idx-link já existente neste parágrafo antes de pôr o novo (mesmo padrão
-    // de stripPart, mas só neste <p> — nunca toca nas outras entradas do Índice).
+    // religar: tira um idx-link já existente neste parágrafo antes de pôr o novo (só neste <p> —
+    // nunca toca nas outras entradas do Índice).
     const newP = `<p${found.attrs}>${idxLinkHtml(id, unwrapTrailingIdxLink(found.inner))}</p>`;
     const parts = rawParts.slice();
     parts[indiceChapterIndex] = entryContent.slice(0, found.start) + newP + entryContent.slice(found.end);
 
-    // âncora no capítulo alvo — só insere se ainda não lá estiver (reexecução/religação idempotente).
-    // Logo a seguir ao MARCADOR (não headingPrefixLength: essa exige heading imediatamente a
-    // seguir, o que o automático em lote usa para EXCLUIR silenciosamente capítulos sem essa
-    // adjacência dos seus candidatos — aqui o alvo já foi escolhido explicitamente pelo
-    // utilizador no dropdown, por isso não pode falhar só por, p.ex., haver uma imagem entre o
-    // marcador e o heading).
-    if (subIndex === undefined && !targetContent.includes(`id="${id}"`)) {
-        const marker = matchChapterMarkerElement(targetContent);
-        if (!marker) return { parts: rawParts, ok: false, reason: 'target-marker-missing' }; // marcador corrompido/ausente
-        anchorPos = marker.raw.length;
-    }
     if (anchorPos >= 0) parts[targetChapterIndex] = targetContent.slice(0, anchorPos) + chapterAnchorHtml(id) + targetContent.slice(anchorPos);
 
     return { parts, ok: true };

@@ -39,7 +39,7 @@ test('mantém as outras classes e atributos do span', () => {
 });
 
 test('scanSpanStyles: agrupa por style normalizado, com contagem e onde aparece', () => {
-    const found = scanSpanStyles(parts);
+    const found = scanSpanStyles(parts.map((p) => new DOMParser().parseFromString(p, 'text/html')));
     expect(found[0]).toMatchObject({ count: 3, inBlocks: { h1: 2, p: 1 }, sample: '1' });
     expect(found[1]).toMatchObject({ style: 'color: red;', count: 1, inBlocks: { p: 1 } });
 });

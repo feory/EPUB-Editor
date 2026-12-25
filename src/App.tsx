@@ -6,13 +6,19 @@ import { StyleProvider } from './context/StyleContext';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
-import { Loader2 } from 'lucide-react';
+import { PageLoader } from './components/PageLoader';
+import { pageAt, pages } from './pages/routes';
+import { NewVersionNotice } from './components/NewVersionNotice';
 
-const HomePage  = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
-const WorkPage  = lazy(() => import('./pages/WorkPage').then(m => ({ default: m.WorkPage })));
-const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
-const DocsPage = lazy(() => import('./pages/DocsPage').then(m => ({ default: m.DocsPage })));
-const PainelPage = lazy(() => import('./pages/PainelPage').then(m => ({ default: m.PainelPage })));
+const HomePage = lazy(() => pages.home());
+const WorkPage = lazy(() => pages.work());
+const LoginPage = lazy(() => pages.login());
+const DocsPage = lazy(() => pages.docs());
+const PainelPage = lazy(() => pages.painel());
+
+// Começa já a descarregar a página pedida, em vez de esperar pela resposta da sessão. Se falhar, o `lazy` volta a pedir e mostra o erro.
+const first = pageAt(window.location.pathname);
+if (first) pages[first]().catch(() => {});
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -23,46 +29,41 @@ const queryClient = new QueryClient({
   },
 });
 
-const PageLoader = () => (
-  <div className="min-h-screen flex items-center justify-center bg-bg-color">
-    <div className="flex flex-col items-center gap-4">
-      <Loader2 size={48} className="animate-spin text-primary" />
-      <p className="text-sm font-semibold text-text-muted">A carregar...</p>
-    </div>
-  </div>
-);
-
 function App() {
   return (
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <StyleProvider>
-            <NotificationProvider>
-              <BrowserRouter>
-                <Suspense fallback={<PageLoader />}>
-                  <Routes>
-                    <Route path="/login" element={<LoginPage />} />
-                    <Route path="/" element={
-                      <ProtectedRoute><HomePage /></ProtectedRoute>
-                    } />
-                    <Route path="/work/:isbn" element={
-                      <ProtectedRoute><WorkPage /></ProtectedRoute>
-                    } />
-                    <Route path="/documentacao" element={
-                      <ProtectedRoute><DocsPage /></ProtectedRoute>
-                    } />
-                    <Route path="/painel" element={
-                      <ProtectedRoute adminOnly><PainelPage /></ProtectedRoute>
-                    } />
-                  </Routes>
-                </Suspense>
-              </BrowserRouter>
-            </NotificationProvider>
-          </StyleProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    </ErrorBoundary>
+    <>
+      {/* Fora do ErrorBoundary: explica também o erro de um ficheiro que já não existe. */}
+      <NewVersionNotice />
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <StyleProvider>
+              <NotificationProvider>
+                <BrowserRouter>
+                  <Suspense fallback={<PageLoader />}>
+                    <Routes>
+                      <Route path="/login" element={<LoginPage />} />
+                      <Route path="/" element={
+                        <ProtectedRoute><HomePage /></ProtectedRoute>
+                      } />
+                      <Route path="/work/:isbn" element={
+                        <ProtectedRoute><WorkPage /></ProtectedRoute>
+                      } />
+                      <Route path="/documentacao" element={
+                        <ProtectedRoute><DocsPage /></ProtectedRoute>
+                      } />
+                      <Route path="/painel" element={
+                        <ProtectedRoute adminOnly><PainelPage /></ProtectedRoute>
+                      } />
+                    </Routes>
+                  </Suspense>
+                </BrowserRouter>
+              </NotificationProvider>
+            </StyleProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </>
   );
 }
 

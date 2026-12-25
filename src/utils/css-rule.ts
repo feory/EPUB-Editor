@@ -47,7 +47,7 @@ export const removeRule = (css: string, selector: string): string =>
 
 export const hasRule = (css: string, selector: string): boolean => ruleRe(selector).test(css);
 
-export type Effect = 'bold' | 'italic' | 'center' | 'small' | 'indent' | 'top';
+export type Effect = 'bold' | 'italic' | 'center' | 'small' | 'indent' | 'top' | 'upper';
 /** Para cada efeito, as classes do livro cuja regra o dá. */
 export type ClassEffects = Record<Effect, Set<string>>;
 
@@ -65,6 +65,7 @@ const EFFECT_OF: Record<Effect, (d: Map<string, string>) => boolean | undefined>
         return m ? parseFloat(m[1]) < (m[2] === '%' ? 100 : 1) : /^(smaller|small|x-small|xx-small)$/i.test(bare(v));
     },
     indent: (d) => { const v = d.get('text-indent'); return v === undefined ? undefined : parseFloat(bare(v)) > 0; },
+    upper: (d) => { const v = d.get('text-transform'); return v === undefined ? undefined : /^uppercase$/i.test(bare(v)); },
     top: (d) => { const v = d.get('margin-top') ?? d.get('margin')?.split(/\s+/)[0]; return v === undefined ? undefined : parseFloat(bare(v)) > 0; },
 };
 
@@ -86,7 +87,7 @@ export function classEffects(css: string): ClassEffects {
             if (on !== undefined) effects.set(effect, on);
         }
     }
-    const out: ClassEffects = { bold: new Set(), italic: new Set(), center: new Set(), small: new Set(), indent: new Set(), top: new Set() };
+    const out: ClassEffects = { bold: new Set(), italic: new Set(), center: new Set(), small: new Set(), indent: new Set(), top: new Set(), upper: new Set() };
     for (const [cls, effects] of state) for (const [effect, on] of effects) if (on) out[effect].add(cls);
     return out;
 }

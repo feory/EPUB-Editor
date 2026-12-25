@@ -1,16 +1,18 @@
-import { existsSync, mkdirSync, renameSync, unlinkSync } from 'fs';
+import { existsSync, mkdirSync, renameSync, rmSync, utimesSync } from 'fs';
 import { readdir, stat } from 'fs/promises';
 import { join, resolve } from 'path';
 import { corsHeaders, handleGetFile, safeSegment } from '../response.js';
 import { DATA_DIR } from '../config.js';
+import { debugLog } from '../log.js';
 
 const MAX_EPUB_SIZE = 30_000_000;
 const MAX_COVER_SIZE = 3_000_000;
 
 // .tmp + rename: um servidor parado a meio não deixa o CSS ou a capa cortados. Nome único: dois saves em simultâneo não se pisam.
-async function writeAtomic(path, data) {
+async function writeAtomic(path, data, mtime) {
   const tmp = `${path}.${crypto.randomUUID()}.tmp`;
   await Bun.write(tmp, data);
+  if (mtime) utimesSync(tmp, mtime, mtime);
   renameSync(tmp, path);
 }
 
@@ -77,8 +79,25 @@ export async function saveStyle(req, isbn) {
   return Response.json({ ok: true }, { headers: corsHeaders });
 }
 
-export function getCover(isbn) {
-  return handleGetFile(join(DATA_DIR, isbn, 'cover.jpg'), corsHeaders);
+// `?thumbnail=true`: 400 px para as listas da página inicial (cerca de 20× menos bytes). Faz-se no primeiro pedido e leva a data da capa
+// de que veio: data diferente = a capa mudou, refaz-se.
+export async function getCover(req, isbn, url) {
+  const coverPath = join(DATA_DIR, isbn, 'cover.jpg');
+  if (url.searchParams.get('thumbnail') !== 'true' || !existsSync(coverPath)) return handleGetFile(coverPath, corsHeaders, req);
+  const thumbPath = join(DATA_DIR, isbn, 'cover-thumb.jpg');
+  const { mtimeMs, mtime } = await stat(coverPath);
+  const made = await stat(thumbPath).catch(() => null);
+  if (!made || Math.abs(made.mtimeMs - mtimeMs) >= 2) {
+    try {
+      const sharp = (await import('sharp')).default;
+      const data = await sharp(await Bun.file(coverPath).arrayBuffer()).rotate().resize({ width: 400, withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer();
+      await writeAtomic(thumbPath, data, mtime);
+    } catch (err) {
+      debugLog(`[Capa] miniatura de ${isbn} falhou:`, err.message);
+      return handleGetFile(coverPath, corsHeaders, req);
+    }
+  }
+  return handleGetFile(thumbPath, corsHeaders, req);
 }
 
 export async function saveCover(req, isbn) {
@@ -98,7 +117,6 @@ export async function saveCover(req, isbn) {
 }
 
 export function deleteCover(isbn) {
-  const coverPath = join(DATA_DIR, isbn, 'cover.jpg');
-  if (existsSync(coverPath)) unlinkSync(coverPath);
+  for (const name of ['cover.jpg', 'cover-thumb.jpg']) rmSync(join(DATA_DIR, isbn, name), { force: true });
   return Response.json({ message: 'Cover deleted' }, { headers: corsHeaders });
 }

@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Eye, EyeOff } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { SERVER_DOWN, useAuth } from '../context/AuthContext';
+import { PageLoader } from '../components/PageLoader';
 import { ebooksApi } from '../api/ebooks-api';
 import type { AxiosError } from 'axios';
 
 export function LoginPage() {
-  const navigate = useNavigate();
-  const { login } = useAuth();
+  const { user, isLoading: checking, serverDown, login } = useAuth();
+  const from = (useLocation().state as { from?: string } | null)?.from ?? '/'; // o endereço pedido antes do login (ProtectedRoute)
   const { data: health } = useQuery({
     queryKey: ['system-health'],
     queryFn: () => ebooksApi.getHealth().then(r => r.data),
@@ -25,7 +26,6 @@ export function LoginPage() {
     setIsLoading(true);
     try {
       await login(email, password);
-      navigate('/');
     } catch (err) {
       const axiosErr = err as AxiosError;
       const status = axiosErr?.response?.status;
@@ -42,6 +42,9 @@ export function LoginPage() {
       setIsLoading(false);
     }
   }
+
+  if (checking) return <PageLoader message={serverDown ? SERVER_DOWN : undefined} />;
+  if (user) return <Navigate to={from} replace />;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-bg-color px-4">

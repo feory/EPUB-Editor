@@ -266,3 +266,73 @@ test('starters: só o que se aplica ao livro; sem leitura do livro, os de sempre
     expect(clean.map((s) => s.label)).toEqual(['O livro está pronto para exportar?', 'Comparar com o PDF', 'O que está inconsistente?', 'Relatório de falhas']);
     expect((await setup([], { publicationFacts: async () => null }).c.starters()).length).toBe(4);
 });
+
+test('proposta ignorada (outro pedido por cima): o modelo fica a saber que não foi aplicada', async () => {
+    const { c, sent, workspace } = setup([...proposing(), text('ok'), ...proposing()]);
+    await c.send('x', null);
+    await c.send('outra coisa', null);
+    expect(JSON.stringify(sent[2])).toContain('DESCARTOU');
+    await c.send('de novo', null);
+    expect(c.state().proposal).not.toBeNull();
+    (workspace as unknown as { publicationFacts: () => Promise<null> }).publicationFacts = async () => null;
+    await c.direct('Está pronto?', 'check_publication'); // um botão também a abandona
+    await c.send('e agora?', null);
+    expect(JSON.stringify(sent.at(-1)).match(/DESCARTOU/g)).toHaveLength(2);
+});
+
+test('a Estrutura mudou entre a proposta e o Aplicar: recusa, em vez de mexer no capítulo seguinte', async () => {
+    const cap = (t: string) => `<p class="chapter-break-h1" data-title="${t}"></p><h1>${t}</h1><p>texto de ${t}</p>`;
+    let book = ['Um', 'Dois', 'Três'].map(cap);
+    const { createAiTransactions } = await import('./aiTransaction');
+    const history = { saveHtml: async () => 'v.gz', labelHtml: async () => {}, saveCss: async () => 'v.css', record: async () => {} } as never;
+    const tx = createAiTransactions({ history, book: { parts: () => book, html: () => book.join(''), commit: (html) => { book = [html]; } } });
+    const over = { parts: () => book, apply: (plan: never, request: string) => tx.apply(plan, request, { get: () => '', set: () => {} }) } as Partial<AiWorkspace>;
+    const apagar = tool('preview_rules', { rules: [{ select: { tag: ['p'], chapters: [1] }, action: { type: 'addClass', value: 'p-small' } }] });
+    const { c } = setup([apagar, text('feito'), apagar, text('feito')], over);
+    await c.send('x', null);
+    book = book.slice(1); // apagou-se o capítulo "Um": o nº 1 passou a ser "Três"
+    const before = book.join('');
+    await c.apply();
+    expect(book.join('')).toBe(before);
+    expect(c.state().error).toContain('Estrutura mudou');
+    // sem mudança na Estrutura (só texto escrito entretanto), aplica-se
+    await c.send('x', null);
+    book = [book[0], book[1].replace('texto de', 'outro texto de')];
+    await c.apply();
+    expect(c.state().error).toBe('');
+    expect(book.join('')).toContain('p-small');
+});
+
+test('comprimir imagens: só depois de confirmar; a poupança fica na conversa e o modelo fica a saber', async () => {
+    const ran: unknown[] = [];
+    let ok = false;
+    const { c, saved } = setup([tool('compress_images', { max_width: 1200 }), text('Confirma no botão.'), tool('compress_images'), text('Confirma.'), text('outra')], {
+        compressImages: async (o) => { ran.push(o); return ok ? { total: 10, compressed: 8, before: 20e6, after: 5e6, maxWidth: 1200, quality: 82 } : null; },
+    });
+    await c.send('o livro está pesado', null);
+    expect(ran).toEqual([]);
+    expect(c.state().pendingCompress).toEqual({ maxWidth: 1200, quality: 82 });
+    await c.confirmCompress();
+    expect(c.state().error).toContain('Não foi possível comprimir');
+    expect(c.state().pendingCompress).not.toBeNull();
+    ok = true;
+    await c.confirmCompress();
+    expect(ran).toHaveLength(2);
+    expect(c.state().pendingCompress).toBeNull();
+    expect(c.state().lines.at(-1)!.text).toBe('✔ Imagens comprimidas: 8 de 10, de 20.0 MB para 5.0 MB.');
+    expect(lastNote(saved())).toContain('COMPRIMIU');
+    await c.send('mais', null);
+    expect(c.state().pendingCompress).not.toBeNull();
+    await c.send('esquece', null); // um pedido novo tira a confirmação
+    expect(c.state().pendingCompress).toBeNull();
+    expect(ran).toHaveLength(2);
+});
+
+test('uma pergunta respondida com proposta: a explicação aparece logo e não se repete ao aplicar', async () => {
+    const { c } = setup([tool('preview_rules', { rules: [rule] }), text('No capítulo Um há um parágrafo diferente dos vizinhos.')]);
+    await c.send('O que está inconsistente na formatação?', null);
+    expect(c.state().proposal).not.toBeNull();
+    expect(c.state().lines.at(-1)).toEqual({ role: 'assistant', text: 'No capítulo Um há um parágrafo diferente dos vizinhos.' });
+    await c.apply();
+    expect(c.state().lines.filter((l) => l.text.includes('diferente dos vizinhos'))).toHaveLength(1);
+});

@@ -9,9 +9,11 @@ interface MetadataModalProps {
     ebook: Ebook;
     onClose: () => void;
     onSave: (data: Partial<Ebook>) => void;
+    /** No editor: mudar o E-ISBN muda o endereço do livro e as gravações seguintes falhavam. */
+    lockIsbn?: boolean;
 }
 
-const MetadataModalComponent: React.FC<MetadataModalProps> = ({ ebook, onClose, onSave }) => {
+const MetadataModalComponent: React.FC<MetadataModalProps> = ({ ebook, onClose, onSave, lockIsbn = false }) => {
     useBodyScrollLock();
     const dialogRef = useDialog(onClose);
     const [formData, setFormData] = useState({
@@ -58,7 +60,8 @@ const MetadataModalComponent: React.FC<MetadataModalProps> = ({ ebook, onClose, 
                         </div>
                         <div className="space-y-1.5">
                             <label htmlFor="meta-e-isbn" className="text-xs font-black text-text-muted uppercase tracking-wider ml-1">E-ISBN</label>
-                            <input id="meta-e-isbn" name="ebook_isbn" value={formData.ebook_isbn} onChange={handleChange} placeholder="978-972-..." className="w-full px-4 py-2 rounded-xl border border-border focus:border-primary outline-none transition-all" />
+                            <input id="meta-e-isbn" name="ebook_isbn" value={formData.ebook_isbn} onChange={handleChange} readOnly={lockIsbn} aria-describedby={lockIsbn ? 'meta-e-isbn-nota' : undefined} placeholder="978-972-..." className="w-full px-4 py-2 rounded-xl border border-border focus:border-primary outline-none transition-all read-only:bg-slate-100 read-only:text-text-muted" />
+                            {lockIsbn && <p id="meta-e-isbn-nota" className="text-xs text-text-muted ml-1">Muda-se na página inicial.</p>}
                         </div>
                     </div>
 

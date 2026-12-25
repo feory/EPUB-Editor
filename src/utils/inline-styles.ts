@@ -55,11 +55,9 @@ export interface SpanStyleInfo {
 const MAX_SPAN_STYLES = 15;
 
 /** Os <span style> do livro agrupados por style normalizado, do mais frequente para o menos: o que o modelo vê para propor conversões. */
-export function scanSpanStyles(parts: string[]): SpanStyleInfo[] {
+export function scanSpanStyles(docs: Document[]): SpanStyleInfo[] {
     const byKey = new Map<string, SpanStyleInfo>();
-    for (const part of parts) {
-        if (!part.includes('<span')) continue;
-        const doc = new DOMParser().parseFromString(part, 'text/html');
+    for (const doc of docs) {
         for (const span of Array.from(doc.body.querySelectorAll('span[style]'))) {
             const map = parseStyle(span.getAttribute('style'));
             if (!map.size) continue;

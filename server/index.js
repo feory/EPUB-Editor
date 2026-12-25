@@ -5,7 +5,7 @@ import { seedAdmin } from './seed-admin.js';
 import { cleanupTempDir } from './temp-cleanup.js';
 import { handleRequest } from './router.js';
 import { purgeRateLimitStore } from './middleware/rateLimit.js';
-import { startBackupScheduler, stopBackupScheduler } from './backup.js';
+import { closeInterruptedRuns, startBackupScheduler, stopBackupScheduler } from './backup.js';
 import { startScheduledCleanup, stopScheduledCleanup } from './scheduled-cleanup.js';
 
 if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR);
@@ -22,6 +22,7 @@ migrateGrammarToDb();
 
 // Mirror para o B2 (rclone sync) segundo o horário guardado (separador Backup do Painel,
 // backup_schedule em settings — default "0 3 * * *" sem valor guardado) — ver server/backup.js.
+closeInterruptedRuns();
 startBackupScheduler();
 // Limpeza automática de histórico + purga da Reciclagem, horário configurável (separador
 // Sistema do Painel, defaults "0 4 * * *"/"30 4 * * *") — ver server/scheduled-cleanup.js.
@@ -44,14 +45,19 @@ export const server = Bun.serve({
 
 console.log(`Server running at http://localhost:${server.port}`);
 
-function shutdown(signal) {
+const SHUTDOWN_WAIT = 8000; // o Docker mata o processo aos 10 s
+let stopping = false;
+async function shutdown(signal) {
+  if (stopping) return; // o terminal e o `bun run` mandam o sinal duas vezes
+  stopping = true;
   console.log(`\n${signal} received. Shutting down gracefully...`);
   clearInterval(cleanupInterval);
   stopBackupScheduler();
   stopScheduledCleanup();
   console.log('→ Cleanup interval cleared');
-  server.stop();
-  console.log('→ Server stopped accepting connections');
+  // Deixa de aceitar ligações e espera pelos pedidos em curso (uma gravação, uma importação).
+  await Promise.race([server.stop(), Bun.sleep(SHUTDOWN_WAIT)]);
+  console.log('→ Server stopped');
   db.close();
   console.log('→ Database connection closed');
   cleanupTempDir();

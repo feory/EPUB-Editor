@@ -41,3 +41,16 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const renameImageIn = (html: string, oldId: string, newId: string): string =>
     html.replace(new RegExp(`data-image-id="${escapeRe(oldId)}"`, 'g'), `data-image-id="${newId}"`)
         .replace(new RegExp(`/images/${escapeRe(oldId)}(?=["'?/]|$)`, 'g'), `/images/${newId}`);
+
+const IMG_TAG = /<img\b[^>]*>/gi;
+
+/** Quantas <img> do HTML usam cada id (data-image-id ou src). */
+export function countImageUsage(html: string): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const [tag] of html.matchAll(IMG_TAG)) for (const id of collectImageIds(tag)) counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts;
+}
+
+/** Tira do HTML as <img> de qualquer destes ids. */
+export const removeImagesIn = (html: string, ids: readonly string[]): string =>
+    html.replace(IMG_TAG, (tag) => (collectImageIds(tag).some((id) => ids.includes(id)) ? '' : tag));

@@ -18,11 +18,12 @@ export async function runGrammarCheck(
     if (paragraphs.length === 0) return;
 
     setProgress(true);
+    const allMatches: GrammarMatch[] = [];
+    const byParagraph = (list: GrammarMatch[]) => [...list].sort((a, b) => (a.paragraphIndex ?? 0) - (b.paragraphIndex ?? 0));
 
     try {
         const baseUrl = import.meta.env.VITE_LANGUAGETOOL_URL ?? 'https://api.languagetool.org/v2/check';
         const currentCache = { ...(grammarCache || {}) };
-        const allMatches: GrammarMatch[] = [];
         const newCache: Record<string, GrammarMatch[]> = {};
         const paragraphsToCheck: { index: number; text: string; offset: number }[] = [];
         const keep = () => (wholeBook ? Object.keys(newCache) : undefined);
@@ -59,7 +60,6 @@ export async function runGrammarCheck(
             // Pool: há sempre CONCURRENCY pedidos em voo (antes: grupos de 3 à espera do mais lento).
             // O LanguageTool próprio (/api/…) escala com os núcleos; o público limita pedidos.
             const concurrency = baseUrl.startsWith('/api/') ? OWN_SERVER_CONCURRENCY : PUBLIC_CONCURRENCY;
-            const byParagraph = (list: GrammarMatch[]) => [...list].sort((a, b) => (a.paragraphIndex ?? 0) - (b.paragraphIndex ?? 0));
             let next = 0;
             const worker = async () => {
                 while (next < batches.length) {
@@ -72,7 +72,7 @@ export async function runGrammarCheck(
             const addedCache = Object.fromEntries(
                 Object.entries(newCache).filter(([h]) => !currentCache[h])
             );
-            onGrammarCheck?.(allMatches.slice().sort((a, b) => (a.paragraphIndex ?? 0) - (b.paragraphIndex ?? 0)), addedCache, keep());
+            onGrammarCheck?.(byParagraph(allMatches), addedCache, keep());
         } else if (wholeBook) {
             onGrammarCheck?.(allMatches, {}, keep()); // nada novo, mas grava para o servidor esquecer o texto que já não existe
         } else {
@@ -80,6 +80,7 @@ export async function runGrammarCheck(
         }
     } catch (err) {
         console.error('LanguageTool Cache Error:', err);
+        if (allMatches.length) onGrammarCheck?.(byParagraph(allMatches)); // as marcas só se desenham no fim: também com o que se conseguiu
         alert('Erro na verificação inteligente.');
     } finally {
         setProgress(false);

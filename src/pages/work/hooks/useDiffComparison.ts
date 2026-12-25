@@ -2,65 +2,65 @@ import { useState, useRef, useCallback, useEffect } from 'react';
 import type React from 'react';
 import type { DiffItem } from '../../../workers/diff.worker';
 import type { WorkEditorRef } from '../components/WorkEditor';
+import { useLive } from '../../../hooks/useLive';
 import { useNotification } from '../../../context/NotificationContext';
 import { extractParagraphs } from '../../../utils/diff-text';
 
 interface UseDiffComparisonOptions {
     htmlContent: string;
+    activeChapterIndex: number;
     editorRef: React.RefObject<WorkEditorRef | null>;
     onOpen: () => void;
 }
 
-export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffComparisonOptions) {
+export function useDiffComparison({ htmlContent, activeChapterIndex, editorRef, onOpen }: UseDiffComparisonOptions) {
     const { showNotification } = useNotification();
     const [showDiffSidebar, setShowDiffSidebar] = useState(false);
     const [diffItems, setDiffItems] = useState<DiffItem[]>([]);
     const [diffFileName, setDiffFileName] = useState('');
     const [isDiffLoading, setIsDiffLoading] = useState(false);
     const [isDiffUpdating, setIsDiffUpdating] = useState(false);
-    const diffWorkerRef = useRef<Worker | null>(null);
+    const stopDiffRef = useRef<(() => void) | null>(null); // pára a comparação que está a correr
     const refParagraphsRef = useRef<string[]>([]);
     const diffDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const showDiffSidebarRef = useRef(false);
-    const diffIdCounterRef = useRef(0);
+    const live = useLive({ htmlContent, activeChapterIndex });
 
-    useEffect(() => {
-        diffWorkerRef.current = new Worker(
-            new URL('../../../workers/diff.worker.ts', import.meta.url),
-            { type: 'module' },
-        );
-        return () => { diffWorkerRef.current?.terminate(); diffWorkerRef.current = null; };
-    }, []);
+    useEffect(() => () => stopDiffRef.current?.(), []);
 
-    const runDiff = useCallback(async (editorParagraphs: string[], refParas: string[]) => {
-        if (!diffWorkerRef.current) throw new Error('Worker não disponível');
-        const id = `diff-${++diffIdCounterRef.current}`;
-        const worker = diffWorkerRef.current;
-        const result = await new Promise<DiffItem[]>((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                worker.removeEventListener('message', handler);
-                reject(new Error('Diff worker timeout'));
-            }, 30000);
-            const handler = (e: MessageEvent) => {
-                if (e.data.id !== id) return;
-                clearTimeout(timeout);
-                worker.removeEventListener('message', handler);
+    /** `false` se uma comparação mais recente tomou o lugar desta. */
+    const runDiff = useCallback(async (refParas: string[]): Promise<boolean> => {
+        stopDiffRef.current?.(); // a anterior já não interessa: num livro grande demora mais do que a pausa na escrita
+        const chapter = live.current.activeChapterIndex;
+        const editorParagraphs = extractParagraphs(live.current.htmlContent); // o texto de agora: ler o ficheiro demora
+        // Um worker por comparação: só terminando-o se pára a conta a meio, e a memória dela fica livre no fim.
+        const worker = new Worker(new URL('../../../workers/diff.worker.ts', import.meta.url), { type: 'module' });
+        const result = await new Promise<DiffItem[] | null>((resolve, reject) => {
+            const end = () => { clearTimeout(timeout); worker.terminate(); stopDiffRef.current = null; };
+            const timeout = setTimeout(() => { end(); reject(new Error('Diff worker timeout')); }, 30000);
+            stopDiffRef.current = () => { end(); resolve(null); };
+            worker.addEventListener('message', (e: MessageEvent) => {
+                end();
                 if (e.data.error) reject(new Error(e.data.error));
                 else resolve(e.data.result);
-            };
-            worker.addEventListener('message', handler);
-            worker.postMessage({ type: 'diff', payload: { editorParagraphs, refParagraphs: refParas }, id });
+            });
+            worker.postMessage({ type: 'diff', payload: { editorParagraphs, refParagraphs: refParas }, id: 'diff' });
         });
+        if (!result) return false;
+        // Outro capítulo aberto entretanto: este resultado já não é do que está no editor.
+        if (live.current.activeChapterIndex !== chapter) return true;
         setDiffItems(result);
         // Only highlight if sidebar is still open (race guard)
         if (showDiffSidebarRef.current) {
             editorRef.current?.highlightDiffContent(result);
         }
-    }, [editorRef]);
+        return true;
+    }, [editorRef, live]);
 
     const handleCompareFile = useCallback(async (file: File) => {
         setDiffFileName(file.name);
         setIsDiffLoading(true);
+        setIsDiffUpdating(false);
         setShowDiffSidebar(true);
         showDiffSidebarRef.current = true;
         editorRef.current?.clearDiffHighlights();
@@ -75,27 +75,26 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
                 const result = await mammoth.extractRawText({ arrayBuffer: buffer });
                 refText = result.value;
             } else if (nameLower.endsWith('.pdf')) {
-                const pdfjsLib = await import('pdfjs-dist');
-                pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-                const buffer = await file.arrayBuffer();
-                const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-                const pages: string[] = [];
-                for (let p = 1; p <= pdf.numPages; p++) {
-                    const page = await pdf.getPage(p);
-                    const content = await page.getTextContent();
-                    // Use hasEOL to emit paragraph breaks; items without EOL join with space
-                    pages.push(content.items.map(item => {
-                        if (!('str' in item)) return '';
-                        const ti = item as { str: string; hasEOL?: boolean };
-                        return ti.str + (ti.hasEOL ? '\n' : ' ');
-                    }).join(''));
-                }
-                refText = pages.join('\n');
+                const { withPdf } = await import('../../../services/page-list/pdf-pages');
+                refText = await withPdf({ data: await file.arrayBuffer() }, async (pdf) => {
+                    const pages: string[] = [];
+                    for (let p = 1; p <= pdf.numPages; p++) {
+                        const page = await pdf.getPage(p);
+                        const content = await page.getTextContent();
+                        // Use hasEOL to emit paragraph breaks; items without EOL join with space
+                        pages.push(content.items.map(item => {
+                            if (!('str' in item)) return '';
+                            const ti = item as { str: string; hasEOL?: boolean };
+                            return ti.str + (ti.hasEOL ? '\n' : ' ');
+                        }).join(''));
+                    }
+                    return pages.join('\n');
+                });
             } else {
                 refText = await file.text();
             }
             refParagraphsRef.current = refText.split(/\n+/).map(l => l.trim()).filter(l => l.length > 0);
-            await runDiff(extractParagraphs(htmlContent), refParagraphsRef.current);
+            await runDiff(refParagraphsRef.current);
         } catch (err) {
             console.error('Diff error:', err);
             showNotification('error', 'Erro ao comparar ficheiros.');
@@ -104,7 +103,7 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
         } finally {
             setIsDiffLoading(false);
         }
-    }, [htmlContent, showNotification, runDiff, editorRef, onOpen]);
+    }, [showNotification, runDiff, editorRef, onOpen]);
 
     useEffect(() => {
         if (!showDiffSidebar || isDiffLoading || refParagraphsRef.current.length === 0) return;
@@ -112,12 +111,11 @@ export function useDiffComparison({ htmlContent, editorRef, onOpen }: UseDiffCom
         diffDebounceRef.current = setTimeout(async () => {
             setIsDiffUpdating(true);
             try {
-                await runDiff(extractParagraphs(htmlContent), refParagraphsRef.current);
+                if (!await runDiff(refParagraphsRef.current)) return; // a que a substituiu ainda corre
             } catch (err) {
                 console.error('Auto-diff error:', err);
-            } finally {
-                setIsDiffUpdating(false);
             }
+            setIsDiffUpdating(false);
         }, 1500);
         return () => { if (diffDebounceRef.current) clearTimeout(diffDebounceRef.current); };
     }, [htmlContent, showDiffSidebar, isDiffLoading, runDiff]);

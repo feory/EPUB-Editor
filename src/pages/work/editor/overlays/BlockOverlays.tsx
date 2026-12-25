@@ -198,7 +198,7 @@ export function BlockOverlays({
             )}
             {hrCtl && !readOnly && (
                 <div
-                    style={{ position: 'fixed', top: hrCtl.top, left: hrCtl.left, transform: 'translate(-50%, -50%)', zIndex: 100 }}
+                    style={{ position: 'fixed', top: hrCtl.top, left: hrCtl.left, transform: 'translate(-50%, -50%)', zIndex: 35 }}
                     onMouseDown={(ev) => ev.preventDefault()}
                     className="flex gap-0.5 p-0.5 rounded-lg border border-slate-200 bg-white shadow-md ring-1 ring-black/5 text-xs text-slate-600"
                 >
@@ -215,7 +215,7 @@ export function BlockOverlays({
                 <button
                     type="button" title="Opções do bloco (Alt+Shift+M)" aria-label="Opções do bloco" data-block-menu
                     onMouseDown={(ev) => ev.preventDefault()} onClick={(ev) => openElementMenu(ev.currentTarget.getBoundingClientRect())}
-                    style={{ position: 'fixed', top: menuBtn.top, left: menuBtn.left, zIndex: 100 }}
+                    style={{ position: 'fixed', top: menuBtn.top, left: menuBtn.left, zIndex: 35 }}
                     className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                     <MoreVertical size={14} />
@@ -225,7 +225,7 @@ export function BlockOverlays({
                 <button
                     type="button" title={parentHandle.kind === 'grid' ? 'Selecionar a grelha' : 'Selecionar a caixa'}
                     onMouseDown={(ev) => ev.preventDefault()} onClick={selectParent}
-                    style={{ position: 'fixed', top: parentHandle.top, left: parentHandle.left, zIndex: 100 }}
+                    style={{ position: 'fixed', top: parentHandle.top, left: parentHandle.left, zIndex: 35 }}
                     className="w-6 h-6 flex items-center justify-center rounded-md border border-slate-200 bg-white shadow-sm text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors"
                 >
                     {parentHandle.kind === 'grid' ? <LayoutGrid size={14} /> : <Square size={14} />}
@@ -234,7 +234,7 @@ export function BlockOverlays({
             {!readOnly && boxBar && (
                 // Mesmo aspeto do mini-menu do TinyMCE (cartão branco, botões de 36px, ícones grandes, hover cinzento).
                 <div
-                    style={{ position: 'fixed', top: boxBar.top, left: boxBar.left, zIndex: 100 }}
+                    style={{ position: 'fixed', top: boxBar.top, left: boxBar.left, zIndex: 35 }}
                     className="h-12 flex items-center gap-1 px-1.5 rounded-lg border border-slate-200 bg-white shadow-lg"
                 >
                     <button
@@ -279,7 +279,7 @@ export function BlockOverlays({
                 <button
                     type="button" title="Adicionar à grelha"
                     onMouseDown={(ev) => ev.preventDefault()} onClick={(ev) => openGridMenu(ev.currentTarget.getBoundingClientRect())}
-                    style={{ position: 'fixed', top: gridPlus.top, left: gridPlus.left, zIndex: 100 }}
+                    style={{ position: 'fixed', top: gridPlus.top, left: gridPlus.left, zIndex: 35 }}
                     className="w-6 h-6 flex items-center justify-center rounded-full bg-slate-800 text-white shadow-md hover:bg-slate-700 transition-colors"
                 >
                     <Plus size={15} />
@@ -351,7 +351,7 @@ export function BlockOverlays({
             )}
             {dropLine && (
                 <div
-                    style={{ position: 'fixed', top: dropLine.top - 1, left: dropLine.left, width: dropLine.width, height: 2, background: '#475569', zIndex: 100, pointerEvents: 'none' }}
+                    style={{ position: 'fixed', top: dropLine.top - 1, left: dropLine.left, width: dropLine.width, height: 2, background: '#475569', zIndex: 35, pointerEvents: 'none' }}
                 />
             )}
         </>

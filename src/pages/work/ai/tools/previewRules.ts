@@ -1,6 +1,6 @@
 import type { BookRule } from '../../../../utils/book-rules';
 import { planStyles, planStyleEdits, planStyleRemovals, classesForRules, type NewStyle, type StyleEdit } from '../../../../utils/book-styles';
-import { runPlan, type BookOp } from '../aiPlan';
+import { runPlan, structureOf, type BookOp } from '../aiPlan';
 import { scopeRules } from '../aiSelection';
 import { PREVIEW_INPUT_KEYS as SHARED_PREVIEW_INPUT_KEYS } from '../../../../../shared/ai-contract.js';
 import type { AiTool } from './aiTool';
@@ -40,7 +40,7 @@ export const previewRulesTool: AiTool = {
         const removals = planStyleRemovals((input.style_deletes ?? []) as string[], workspace.css(), run.html);
         const errors = [...plan.errors, ...editPlan.errors, ...removals.errors, ...run.errors];
         const changes = run.reports.some((r) => r.changed > 0) || plan.planned.length > 0 || editPlan.planned.length > 0 || removals.planned.length > 0 || run.opResults.some((o) => o.changed);
-        propose(!errors.length && changes ? { styles: plan.planned, edits: editPlan.planned, removals: removals.planned, rules, ops, opResults: run.opResults, reports: run.reports } : null);
+        propose(!errors.length && changes ? { styles: plan.planned, edits: editPlan.planned, removals: removals.planned, rules, ops, opResults: run.opResults, reports: run.reports, structure: structureOf(workspace.parts()) } : null);
         return { content: JSON.stringify({ errors, styles: plan.planned, style_edits: editPlan.planned, style_deletes: removals.planned, operations: run.opResults, reports: run.reports }) };
     },
 };

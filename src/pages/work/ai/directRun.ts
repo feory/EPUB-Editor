@@ -19,7 +19,7 @@ export async function runDirect(name: DirectTool, workspace: AiWorkspace, only?:
     let proposal: Proposal | null = null;
     const suggestions: Suggestion[] = [];
     const ctx: ToolContext = {
-        workspace, scope: null, propose: (p) => { proposal = p; }, offerRevert: () => {},
+        workspace, scope: null, propose: (p) => { proposal = p; }, offerRevert: () => {}, offerCompress: () => {},
         deliver: (r) => { report = r; }, card: (c) => { card = c; }, suggest: (s) => { suggestions.push(s); },
     };
     if (FIXES.has(name)) {

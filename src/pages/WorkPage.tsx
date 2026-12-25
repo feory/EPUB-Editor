@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect, lazy, Suspense } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ebooksApi, type Ebook } from '../api/ebooks-api';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +6,6 @@ import { MetadataModal } from './work/modals/MetadataModal';
 import { useCoverEditor } from './home/useCoverEditor';
 import { Loader2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
-import { MarginPreview } from '../components/MarginPreview';
 import { ImportOptionsModal } from './work/modals/ImportOptionsModal';
 import { ConfirmModal, type Confirmation } from './work/modals/ConfirmModal';
 import { ConversionsModal } from './work/modals/ConversionsModal';
@@ -15,7 +14,6 @@ import { exportBlockers } from './work/utils/export-blockers';
 import { PagelistUpdateModal } from './work/modals/PagelistUpdateModal';
 import type { PageAnchor } from '../services/page-list/pdf-text';
 import { EpubMappingModal } from './EpubMappingModal';
-import { scanEpubClasses } from '../services/import/epub-importer';
 import { detectFormat } from '../services/import/import-file';
 import type { EpubClassInfo } from '../services/import/epub-legacy';
 import type { ImportOptions } from '../utils/html-cleaner';
@@ -50,11 +48,12 @@ import type { SelectedBlocks } from './work/ai/aiSelection';
 import type { BlockInfo } from './work/editor/blockEditing';
 import { useBookCss } from './work/hooks/useBookCss';
 import { useStyleCatalogue } from './work/hooks/useStyleCatalogue';
-import { useResumePosition } from './work/hooks/useResumePosition';
+import { useResumePosition, resumeTarget } from './work/hooks/useResumePosition';
 import { ResumeModal } from './work/components/ResumeModal';
 import { useComments } from './work/hooks/useComments';
 import { useCommentEditorSync } from './work/hooks/useCommentEditorSync';
 import { useAuth } from '../context/AuthContext';
+import { useLive } from '../hooks/useLive';
 import { ValidationSidebar } from './work/components/ValidationSidebar';
 import type { IssueTarget } from './work/components/ValidationContent';
 import { ImageGallerySidebar, type GalleryTab } from './work/components/ImageGallerySidebar';
@@ -83,6 +82,7 @@ const CompressImagesModal = lazy(() => import('./work/modals/CompressImagesModal
 const StatisticsModal = lazy(() => import('./work/modals/StatisticsModal').then(m => ({ default: m.StatisticsModal })));
 const EpubPreviewModal = lazy(() => import('./work/components/EpubPreviewModal').then(m => ({ default: m.EpubPreviewModal })));
 const StyleEditorModal = lazy(() => import('./work/components/StyleEditorModal').then(m => ({ default: m.StyleEditorModal })));
+const MarginPreview = lazy(() => import('../components/MarginPreview').then(m => ({ default: m.MarginPreview })));
 const FontModal = lazy(() => import('./work/components/FontModal').then(m => ({ default: m.FontModal })));
 
 function ModalLoadingFallback() {
@@ -101,8 +101,8 @@ export function WorkPage() {
   const editorRef = useRef<WorkEditorRef>(null);
   const [selectedBlock, setSelectedBlock] = useState<SelectedBlocks | null>(null); // para o assistente de IA ("só estes blocos")
   const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, table: null, selection: null });
-  const work = useEbookWork(isbn, editorRef);
   const { user } = useAuth();
+  const work = useEbookWork(isbn, editorRef, (count) => (isbn && user ? resumeTarget(user.id, isbn, count)?.chapter ?? -1 : -1));
   const comments = useComments(isbn);
   // "Ligar Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
   const handleFormatIndex = async () => {
@@ -189,6 +189,7 @@ export function WorkPage() {
 
   const diff = useDiffComparison({
     htmlContent: work.htmlContent,
+    activeChapterIndex: work.activeChapterIndex,
     editorRef,
     onOpen: () => {
       sidebars.closeAllPanels();
@@ -291,7 +292,7 @@ export function WorkPage() {
       return;
     }
     if (format !== 'epub') { setPendingImportFile(file); return; }
-    scanEpubClasses(file)
+    import('../services/import/epub-importer').then(({ scanEpubClasses }) => scanEpubClasses(file))
       .then(({ legacy, classes }) => {
         if (legacy && classes.length) setEpubMapping({ file, classes });
         else setPendingImportFile(file);
@@ -481,7 +482,10 @@ export function WorkPage() {
 
   const handleApplySuggestion = (index: number, suggestion: string) => {
     if (editorRef.current) {
-      editorRef.current.grammar.apply(index, suggestion);
+      if (!editorRef.current.grammar.apply(index, suggestion)) {
+        showNotification('info', 'Sugestão não aplicada: esta palavra não está marcada no capítulo aberto. Volta a verificar o capítulo.');
+        return;
+      }
       work.handleResolveIssue(index);
       showNotification('success', 'Sugestão aplicada!', 2000);
     }
@@ -507,8 +511,31 @@ export function WorkPage() {
   const startFormatPainter = useCallback((onClick: () => void, onEscape: () => void) => editorRef.current?.startFormatPainter(onClick, onEscape) ?? (() => {}), []);
   const formatPainter = useFormatPainter(blockInfo.text, getCurrentCss(), (edit) => editorRef.current?.editBlock(edit), startFormatPainter);
 
+  // O WorkEditor é memo: com funções novas a cada render redesenhava-se sempre que a página se redesenha (presença, avisos, painéis).
+  const pageActions = useLive({
+    onAddComment: (anchorId: string) => { commentSync.startDraft(anchorId); panels.open('comments'); },
+    onOpenPanel: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => { panels.open(panel); if (panel === 'box') setBlockTab((t) => (tab ? { tab, n: (t?.n ?? 0) + 1 } : null)); },
+    onDrop: handleDrop, getBookPages, onGrammarCheck: handleGrammarCheck, onExport: requestExport,
+    togglePdf: () => panels.toggle('printPdf'), toggleFreeMode, toggleFocusMode: handleToggleFocusMode,
+  });
+  const editorActions = useMemo<Omit<typeof pageActions.current, 'togglePdf' | 'toggleFreeMode' | 'toggleFocusMode'>>(() => ({
+    onAddComment: (...a) => pageActions.current.onAddComment(...a),
+    onOpenPanel: (...a) => pageActions.current.onOpenPanel(...a),
+    onDrop: (...a) => pageActions.current.onDrop(...a),
+    getBookPages: () => pageActions.current.getBookPages(),
+    onGrammarCheck: (...a) => pageActions.current.onGrammarCheck(...a),
+    onExport: () => pageActions.current.onExport(),
+  }), [pageActions]);
+  const editorToggles = useMemo(() => ({
+    pdfview: { on: sidebars.showPrintPdfSidebar, toggle: () => pageActions.current.togglePdf() },
+    freemode: { on: freeMode, toggle: () => pageActions.current.toggleFreeMode() },
+    focusmode: { on: isFocusMode, toggle: () => pageActions.current.toggleFocusMode() },
+  }), [pageActions, sidebars.showPrintPdfSidebar, freeMode, isFocusMode]);
+
   const presence = work.presence;
-  const presenceBanner = work.readOnly
+  const presenceBanner = presence.lost && !presence.freed
+    ? { tone: 'amber', text: `${presence.holderEmail ?? 'Outro utilizador'} passou a editar este projeto e aqui já não se grava. O que faltava gravar ficou neste computador: recarrega a página quando o projeto estiver livre para o recuperar.` }
+    : work.readOnly
     ? (presence.freed
       ? { tone: 'amber', text: 'Edição libertada — recarrega a página para começar a editar.' }
       : { tone: 'amber', text: presence.holderEmail && presence.holderEmail === user?.email
@@ -620,11 +647,13 @@ export function WorkPage() {
         style={!isFocusMode && panels.rightPad !== undefined ? { paddingRight: panels.rightPad } : undefined}
       >
         {showPreview && currentFile ? (
-          <MarginPreview
-            file={currentFile}
-            onConfirm={(h, f, settings) => { setShowPreview(false); work.handleImportPdf(currentFile, h, f, settings, importOptions ?? { indentAllParagraphs: false, topOnBoldParagraphs: false, noIndentAfterBold: false, wrapBoldWithNext: false, convertListsToDialogue: false }); setCurrentFile(null); setImportOptions(null); }}
-            onCancel={() => { setShowPreview(false); setCurrentFile(null); setImportOptions(null); }}
-          />
+          <ErrorBoundary><Suspense fallback={<ModalLoadingFallback />}>
+            <MarginPreview
+              file={currentFile}
+              onConfirm={(h, f, settings) => { setShowPreview(false); work.handleImportPdf(currentFile, h, f, settings, importOptions ?? { indentAllParagraphs: false, topOnBoldParagraphs: false, noIndentAfterBold: false, wrapBoldWithNext: false, convertListsToDialogue: false }); setCurrentFile(null); setImportOptions(null); }}
+              onCancel={() => { setShowPreview(false); setCurrentFile(null); setImportOptions(null); }}
+            />
+          </Suspense></ErrorBoundary>
         ) : (
           <div className="flex gap-4 items-start relative">
             <ChapterSidebar
@@ -653,16 +682,12 @@ export function WorkPage() {
                 ref={editorRef}
                 isbn={isbn}
                 title={work.title}
-                toggles={{
-                  pdfview: { on: sidebars.showPrintPdfSidebar, toggle: () => panels.toggle('printPdf') },
-                  freemode: { on: freeMode, toggle: toggleFreeMode },
-                  focusmode: { on: isFocusMode, toggle: handleToggleFocusMode },
-                }}
+                toggles={editorToggles}
                 onVisiblePageChange={setEditorVisiblePage}
                 onLinkIndiceEntry={work.handleLinkIndiceEntryManual}
-                getIndiceSubtitles={work.getIndiceSubtitles}
-                onAddComment={(anchorId) => { commentSync.startDraft(anchorId); panels.open('comments'); }}
-                onOpenPanel={(panel, tab) => { panels.open(panel); if (panel === 'box') setBlockTab((t) => (tab ? { tab, n: (t?.n ?? 0) + 1 } : null)); }}
+                getIndiceTargets={work.getIndiceTargets}
+                onAddComment={editorActions.onAddComment}
+                onOpenPanel={editorActions.onOpenPanel}
                 textPanelOpen={sidebars.showTextSidebar}
                 onBlockChange={setBlockInfo}
                 onSelectedBlock={setSelectedBlock}
@@ -676,12 +701,12 @@ export function WorkPage() {
                 isDragOver={isDragOver}
                 onDragOver={handleDragOver}
                 onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                getBookPages={getBookPages}
-                onGrammarCheck={handleGrammarCheck}
-                onGrammarClick={(index) => setSelectedGrammarIndex(index)}
+                onDrop={editorActions.onDrop}
+                getBookPages={editorActions.getBookPages}
+                onGrammarCheck={editorActions.onGrammarCheck}
+                onGrammarClick={setSelectedGrammarIndex}
                 onSave={work.saveContent}
-                onExport={requestExport}
+                onExport={editorActions.onExport}
                 grammarCache={work.grammarCache}
                 onImageUploaded={refreshGallery}
                 readOnly={work.readOnly}
@@ -863,7 +888,7 @@ export function WorkPage() {
         </Suspense></ErrorBoundary>
       )}
 
-      {showMetadata && work.ebook && <MetadataModal ebook={work.ebook} onClose={() => setShowMetadata(false)} onSave={(data) => updateMetadata.mutate(data)} />}
+      {showMetadata && work.ebook && <MetadataModal ebook={work.ebook} onClose={() => setShowMetadata(false)} onSave={(data) => updateMetadata.mutate(data)} lockIsbn />}
       {cover.element}
       {showShortcuts && (
         <ErrorBoundary><Suspense fallback={<ModalLoadingFallback />}>
@@ -897,10 +922,11 @@ export function WorkPage() {
       {sidebars.showImageGallerySidebar && (
         <ImageGallerySidebar
           isbn={isbn!}
-          htmlContent={work.htmlContent}
+          bookHtml={work.fullHtmlContent}
           onClose={panels.close}
           editorRef={editorRef}
-          onContentUpdate={work.setHtmlContent}
+          onRenameImage={work.handleRenameImage}
+          onRemoveImages={work.handleRemoveImages}
           onGoToImage={handleGoToImage}
           refreshKey={galleryRefreshKey}
           workspace={workspace}
@@ -938,7 +964,7 @@ export function WorkPage() {
         <ResumeModal
           chapterTitle={resume.pending.chapter === -1 ? 'Documento completo' : work.chapters[resume.pending.chapter]?.title || `Capítulo ${resume.pending.chapter + 1}`}
           onResume={resume.resume}
-          onDismiss={resume.dismiss}
+          onDismiss={() => { resume.dismiss(); work.setActiveChapterIndex(-1); }}
         />
       )}
 

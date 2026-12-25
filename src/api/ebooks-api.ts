@@ -34,7 +34,7 @@ export interface Ebook {
     physical_isbn: string;
     title: string;
     author: string;
-    description?: string;
+    description?: string;               // só em `get`: a lista (`getAll`) vem sem ela
     publisher?: string;
     language?: string;
     subjects?: string;
@@ -115,6 +115,7 @@ export interface BackupRun {
     status: 'running' | 'success' | 'error';
     source: 'manual' | 'cron';
     summary: string | null;
+    progress?: { done: string; total: string; percent: number; speed: string; eta: string | null } | null; // só na que está a correr; null = a preparar
 }
 
 export interface CleanupLastRun {
@@ -122,6 +123,7 @@ export interface CleanupLastRun {
     status: 'success' | 'error';
     deletedCount?: number;
     sizeSavedMB?: string;
+    failedBooks?: number;
     error?: string;
 }
 
@@ -392,7 +394,7 @@ export const ebooksApi = {
     unshareEbook: (isbn: string, userId: number) => apiClient.delete<{ data: ShareUser[] }>(`/ebooks/${isbn}/share/${userId}`),
 
     // Maintenance
-    cleanupHistory: () => apiClient.post<{ deletedCount: number, sizeSavedMB: string }>('/maintenance/cleanup-history'),
+    cleanupHistory: () => apiClient.post<{ deletedCount: number, sizeSavedMB: string, failedBooks: number }>('/maintenance/cleanup-history'),
     getCleanupSettings: () => apiClient.get<CleanupSettings>('/maintenance/cleanup-settings'),
     setCleanupSettings: (retentionDays: number, schedule: string) =>
         apiClient.put<{ retentionDays: number, schedule: string }>('/maintenance/cleanup-settings', { retentionDays, schedule }),

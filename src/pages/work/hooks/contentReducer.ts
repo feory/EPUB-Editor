@@ -1,5 +1,4 @@
-import { cleanHeadings } from '../../../utils/html-cleaner';
-import { splitChapters } from '../../../utils/chapters';
+import { splitBook } from '../../../utils/chapters';
 
 // Desfazer/refazer é do undoManager do TinyMCE (botões da toolbar E ⌘Z, desde 0.9.5.6).
 // Existia aqui uma 2ª pilha (past/future, snapshots do livro inteiro) ligada só ao atalho:
@@ -27,15 +26,13 @@ export const initialContentState: ContentState = {
 // Escreve o conteúdo de UM capítulo dentro do livro (índice -1 = o conteúdo já é o livro todo).
 // `null` = o índice já não existe. Partilhado com o `getLatestHtmlContent` do useChapterSync,
 // que precisa de aplicar uma edição ainda presa no debounce sem passar pelo reducer.
-// `cleanedFullHtml`: opcional, evita repetir o cleanHeadings(fullHtml) quando o chamador já
-// o tem em cache (useChapterSync.cleanHtmlCached) — sem isto, getLatestHtmlContent recomputava
-// a limpeza do livro inteiro a cada chamada mesmo com o cache disponível.
-export function replaceChapterContent(fullHtml: string, content: string, chapterIndex: number, cleanedFullHtml?: string): string | null {
+// O texto não se limpa aqui (só ao abrir/importar, cleanEditorHtml): o que mudasse em relação ao editor recarregava-o, sem cursor nem desfazer.
+export function replaceChapterContent(fullHtml: string, content: string, chapterIndex: number): string | null {
     if (chapterIndex === -1) return content;
-    const parts = splitChapters(cleanedFullHtml ?? cleanHeadings(fullHtml));
+    const parts = [...splitBook(fullHtml)];
     if (parts[chapterIndex] === undefined) return null;
     parts[chapterIndex] = content;
-    return cleanHeadings(parts.join(''));
+    return parts.join('');
 }
 
 export function contentReducer(state: ContentState, action: ContentAction): ContentState {

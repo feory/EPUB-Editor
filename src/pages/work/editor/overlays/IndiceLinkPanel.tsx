@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import type { TinyMCEEditor } from '../types';
-import { chapterOfTarget } from '../../../../utils/indice-marker';
 import { usePopupDismiss } from './popupDismiss';
 import { fold } from '../../../../utils/fold';
 
@@ -17,6 +16,7 @@ interface Props {
     subtitles: IndiceLinkSubtitle[];
     ownIndex: number;           // capítulo Índice (não é destino)
     currentTarget: string;       // data-target atual da entrada ('' = sem ligação → sem "Remover ligação")
+    currentChapterIndex: number; // capítulo onde está esse destino (-1 = nenhum)
     onPick: (chapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
     onClose: () => void;
 }
@@ -24,10 +24,9 @@ interface Props {
 // sem acentos/maiúsculas — "introducao" acha "Introdução"
 
 /** "Ligar a…" do Índice: capítulos recolhidos, clicar na seta expande os subtítulos; pesquisa filtra e expande. */
-export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapters, subtitles, ownIndex, currentTarget, onPick, onClose }: Props) {
+export function IndiceLinkPanel({ top, bottom, maxHeight, left, editorRef, chapters, subtitles, ownIndex, currentTarget, currentChapterIndex, onPick, onClose }: Props) {
     const [query, setQuery] = useState('');
-    const currentChapterIndex = chapterOfTarget(currentTarget);
-    const [open, setOpen] = useState<Set<number>>(() => new Set(currentChapterIndex >= 0 ? [currentChapterIndex] : subtitles.filter((t) => t.id === currentTarget).map((t) => t.chapterIndex)));
+    const [open, setOpen] = useState<Set<number>>(() => new Set(currentChapterIndex >= 0 ? [currentChapterIndex] : []));
     const rootRef = useRef<HTMLDivElement>(null);
 
     usePopupDismiss(true, editorRef, (t) => !!rootRef.current?.contains(t), onClose); // o scroll da própria lista não fecha

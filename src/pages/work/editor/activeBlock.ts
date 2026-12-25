@@ -1,6 +1,8 @@
 import type { TinyMCEEditor } from './types';
 import { MARK, BODY_CLASS } from './ephemeral';
 
+const VARS_ID = 'ps-active-vars';
+
 /**
  * Bloco ativo (ver Design/CONTEXT.md): o parágrafo/título onde está o cursor, com o editor
  * focado, salvo se **recolhido** (2.º clique no mesmo bloco). Tem o anel; é o único com "+"
@@ -20,6 +22,23 @@ export interface ActiveBlock {
     current: () => HTMLElement | null;
     /** Este bloco foi recolhido (2.º clique)? Os critérios do Mini-menu usam isto. */
     isCollapsed: (block: Element | null) => boolean;
+}
+
+/**
+ * Variáveis CSS do bloco ativo, numa regra só dele. No <body> herdavam-nas todos os blocos e cada mudança refazia o estilo do
+ * livro inteiro (2808 blocos, Chrome: ~31 ms por movimento do cursor; assim, ~3 ms).
+ */
+export function setActiveVar(editor: TinyMCEEditor, name: string, value: string): void {
+    const doc: Document = editor.getBody().ownerDocument;
+    let el = doc.getElementById(VARS_ID) as HTMLStyleElement | null;
+    if (!el) {
+        el = doc.createElement('style');
+        el.id = VARS_ID;
+        el.textContent = `[${MARK.active}] {}`;
+        doc.head.appendChild(el);
+    }
+    const { style } = el.sheet!.cssRules[0] as CSSStyleRule;
+    if (style.getPropertyValue(name) !== value) style.setProperty(name, value); // escrever o mesmo valor também refaz o estilo
 }
 
 export function attachActiveBlock(
@@ -57,13 +76,12 @@ export function attachActiveBlock(
                 // Margens e padding do bloco (citação, recuo inline, padding-left definido no CSS do livro) antes de a regra do
                 // anel os sobrepor: o CSS compensa e soma a partir deles em vez de os zerar (senão o texto encostava à esquerda).
                 const cs = editor.getWin().getComputedStyle(block);
-                const bs = editor.getBody().style;
-                bs.setProperty('--ps-ml', cs.marginLeft);
-                bs.setProperty('--ps-mr', cs.marginRight);
-                bs.setProperty('--ps-pt', cs.paddingTop);
-                bs.setProperty('--ps-pr', cs.paddingRight);
-                bs.setProperty('--ps-pb', cs.paddingBottom);
-                bs.setProperty('--ps-pl', cs.paddingLeft);
+                setActiveVar(editor, '--ps-ml', cs.marginLeft);
+                setActiveVar(editor, '--ps-mr', cs.marginRight);
+                setActiveVar(editor, '--ps-pt', cs.paddingTop);
+                setActiveVar(editor, '--ps-pr', cs.paddingRight);
+                setActiveVar(editor, '--ps-pb', cs.paddingBottom);
+                setActiveVar(editor, '--ps-pl', cs.paddingLeft);
                 editor.dom.setAttrib(block, MARK.active, '1');
                 current = block;
             }

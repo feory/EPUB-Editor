@@ -1,6 +1,7 @@
 // O catálogo das operações do plano (aiPlan.ts): UMA entrada por operação com o rótulo, a validação e a execução juntos.
 // `OPS` é um Record sobre os tipos de `BookOp`: acrescentar uma operação ao tipo obriga (o compilador) a descrevê-la aqui por inteiro.
 // O texto que explica as operações ao modelo continua em server/routes/ai.js; server/ai-contract.test.js verifica que as cobre todas.
+import { replaceVisibleText } from '../../../utils/html-cleaner';
 import type { RuleReport } from '../../../utils/book-rules';
 import { setImageAlts, type AltDecision } from '../../../utils/image-alt-scan';
 import { convertSpanStyles } from '../../../utils/inline-styles';
@@ -45,7 +46,7 @@ interface OpDef<K extends BookOp['type']> {
 }
 
 const LEVELS = ['h1', 'h2', 'h3'];
-// `find` casa no HTML cru (replaceInBook): sem marcação nem aspas/atributos, para não tocar em tags; o texto novo também sem tags.
+// `find` é texto literal (replaceVisibleText): sem marcação nem aspas; o texto novo também sem tags.
 const BAD_FIND = /[<>"&=]/;
 const BAD_TEXT = /[<>]/;
 
@@ -85,8 +86,8 @@ export const OPS: { [K in BookOp['type']]: OpDef<K> } = {
             return errors;
         },
         run: (book, op) => {
-            const { edit, count } = bookEdit.replaceInBook(book, op.find, op.replace);
-            return edit?.html === undefined ? { summary: 'Texto não encontrado' } : { html: edit.html, summary: `${count} ${count === 1 ? 'ocorrência' : 'ocorrências'}` };
+            const { html, count } = replaceVisibleText(book.html, op.find, op.replace);
+            return count === 0 ? { summary: 'Texto não encontrado' } : { html, summary: `${count} ${count === 1 ? 'ocorrência' : 'ocorrências'}` };
         },
     },
     rename_chapter: {

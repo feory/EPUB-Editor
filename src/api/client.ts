@@ -87,7 +87,7 @@ apiClient.interceptors.response.use(
       // Só o 401 diz que a sessão acabou. Servidor a reiniciar (502) ou rede em baixo: fica na página, com o texto por gravar.
       if ((refreshError as AxiosError).response?.status === 401) {
         setAccessToken(null);
-        window.location.href = '/login';
+        window.location.reload(); // ao recarregar, o ProtectedRoute pede o login e volta a este endereço
       }
       return Promise.reject(refreshError);
     } finally {

@@ -14,7 +14,7 @@ export function getGrammar(req, isbn) {
 }
 
 const MAX_MATCHES = 10_000;
-const MAX_CACHE_BYTES = 500_000;
+const MAX_CACHE_BYTES = 8_000_000; // um livro grande passa de 1 M; o corpo leva também os problemas (ver maxBody em ebook-routes.js)
 
 export async function saveGrammar(req, isbn) {
   const { cache, matches, keep } = await req.json();

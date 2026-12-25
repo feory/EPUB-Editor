@@ -7,7 +7,9 @@ import { detectFolios } from './pdf-text';
 import { fold } from './pdf-styles';
 import { SKIP_CHAPTER } from './style-audit';
 import { TextIndex } from './text-index';
+import { auditDetails, type TextDetails } from './text-details';
 import { longestIncreasing } from './alignment';
+import { contentsText, isContentsPage } from './fidelity-audit';
 
 const MIN_LINE = 20;      // chars normalizados: abaixo disto uma linha (título curto, nº, "Fim") casa em qualquer lado
 const WINDOW = 30;        // um bloco do livro verifica-se em janelas deste tamanho
@@ -29,7 +31,7 @@ const INDEX_SHARE = 0.3;    // fração de pedaços assim a partir da qual a pá
 const MIN_MOVED = 2;      // linhas seguidas fora do sítio: uma sozinha é quase sempre um casamento por acaso
 const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,td,th,figcaption,dt,dd';
 
-export interface TextAudit {
+export interface TextAudit extends TextDetails {
     /** Linhas do PDF comparadas (as de páginas do Índice e os cabeçalhos correntes ficam de fora) e blocos do livro comparados. */
     pdfLines: number; bookBlocks: number;
     /** No PDF, não no livro. `page` = posição física no PDF (1-based). */
@@ -121,14 +123,15 @@ export function auditText(pages: PdfPageText[], html: string): TextAudit {
     const found = (norm: string) => bookIdx.includes(norm) || bookIdx.includes(norm.slice(1));
     const inBook = (p: { norm: string }[]) => p.filter((l) => l.norm.length >= MIN_LINE && found(l.norm)).length;
     const first = kept.findIndex((p) => inBook(p) >= FIRST_BODY_LINES);
-    const audit: TextAudit = { pdfLines: 0, bookBlocks: blocks.length, missing: [], extra: [], columnPages: [], columnBlocks: 0, figureText: [], moved: [], missingCells: [] };
+    const audit: TextAudit = { pdfLines: 0, bookBlocks: blocks.length, missing: [], extra: [], columnPages: [], columnBlocks: 0, figureText: [], moved: [], missingCells: [], ...auditDetails(pages, html) };
     const allIdx = new TextIndex(all);
+    const contents = contentsText(html);
     const cellIdx = new TextIndex(tableText);
     const placed: { at: number; page: number; text: string }[] = []; // linhas que o livro tem uma só vez, por ordem do PDF
     const columnWords = new Set(kept.filter((_, i) => isColumns[i]).flat().flatMap((l) => l.text.split(/\s+/).map(fold)));
     const pdfIdx = new TextIndex(kept.flat().map((l) => l.norm).join(''));
     kept.forEach((p, i) => {
-        if (first < 0 || i < first) return;
+        if (first < 0 || i < first || isContentsPage(p.map((l) => l.norm), contents)) return;
         // Onde esta página cai no livro (pelas suas linhas que lá existem): se aí há uma imagem, o que não se encontra é provavelmente o texto dela.
         const at = p.filter((l) => l.norm.length >= MIN_LINE).map((l) => bookIdx.indexOf(l.norm)).filter((n) => n >= 0);
         const hasImage = at.length > 0 && imgAt.some((o) => o >= Math.min(...at) - FIGURE_REACH && o <= Math.max(...at) + FIGURE_REACH);

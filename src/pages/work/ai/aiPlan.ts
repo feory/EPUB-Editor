@@ -31,13 +31,17 @@ export function runPlan(parts: string[], rules: BookRule[], ops: BookOp[], known
     return { html, reports: run.reports, opResults, errors };
 }
 
-export interface AiPlanInput { rules: BookRule[]; ops: BookOp[]; styles: PlannedStyle[]; edits: PlannedEdit[]; /** Estilos do utilizador a apagar (só os que nada usa depois do plano). */ removals?: string[] }
+export interface AiPlanInput { rules: BookRule[]; ops: BookOp[]; styles: PlannedStyle[]; edits: PlannedEdit[]; /** Estilos do utilizador a apagar (só os que nada usa depois do plano). */ removals?: string[]; /** A Estrutura (structureOf) sobre que se calculou: as regras e operações dizem os capítulos por número. */ structure?: string }
+
+/** Os capítulos do livro, por ordem: se mudar entre a proposta e o Aplicar, os números já apontam para outros. */
+export const structureOf = (parts: string[]): string => JSON.stringify(parts.map((p, i) => { const { level, title } = classifyChapterPart(p, i); return [level, title]; }));
 
 /**
  * O resultado COMPLETO de um plano (HTML e CSS), calculado sem tocar em nada: quem aplica só grava depois de ver `errors`
  * vazio, por isso nunca fica o HTML alterado e o CSS não (ou ao contrário).
  */
 export function resolvePlan(parts: string[], css: string, plan: AiPlanInput): { html: string; css: string; errors: string[] } {
+    if (plan.structure !== undefined && plan.structure !== structureOf(parts)) return { html: parts.join(''), css, errors: ['A Estrutura mudou desde a proposta. Pede de novo.'] };
     const run = runPlan(parts, plan.rules, plan.ops);
     const removals = planStyleRemovals(plan.removals ?? [], css, run.html);
     const styled = applyStylePlan(css, plan.styles, plan.edits, removals.planned);

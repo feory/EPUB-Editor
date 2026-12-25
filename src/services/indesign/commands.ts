@@ -269,6 +269,16 @@ function rename(el: Element, tag: string): Element {
     return n;
 }
 
+/** `from` vai sair: o id a que alguma ligação aponta passa para `to` (com id próprio, para uma âncora vazia no início dele). */
+function moveId(from: Element, to: Element | null, referenced: Set<string>) {
+    const id = from.getAttribute('id') ?? '';
+    if (!to || !referenced.has(id)) return;
+    if (!to.hasAttribute('id')) { to.setAttribute('id', id); return; }
+    const a = to.ownerDocument.createElementNS(XHTML_NS, 'a');
+    a.setAttribute('id', id);
+    if (BLOCK_TAGS.has(to.localName)) to.prepend(a); else to.before(a);
+}
+
 const NOTE = 'aside, div.footnote'; // nota já convertida
 
 // Notas InDesign (a._idFootnoteLink + section._idFootnotes > li) → modelo da app:
@@ -408,6 +418,16 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
             continue;
         }
 
+        // <a class> do InDesign: o realce que o CSS lhe dá passa para dentro da ligação
+        if (tag === 'a' && info.tokens.length && el.childNodes.length) {
+            const { wraps, classes } = translateSpan(info.own, ['b i small-caps']) as { wraps: string[]; classes: string[] };
+            for (const w of [...classes.map(() => 'span'), ...wraps.reverse()]) {
+                const inner = doc.createElementNS(XHTML_NS, w);
+                if (w === 'span') inner.setAttribute('class', classes.join(' '));
+                moveChildren(el, inner);
+                el.appendChild(inner);
+            }
+        }
         // restantes (div, img, table, td, ul, li, a…): sem classes — o CSS do editor trata do aspecto
         el.removeAttribute('class');
         if (tag === 'div' && el.getAttribute('role') !== 'doc-pagebreak') {
@@ -436,6 +456,7 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
     for (const p of Array.from(body.querySelectorAll('p, h1, h2, h3, h4, h5, h6'))) {
         if ((p.textContent ?? '').trim() || p.querySelector('img, br')) continue;
         const next = p.nextElementSibling;
+        moveId(p, next ?? p.previousElementSibling, referenced);
         if (next?.localName === 'p' && !/\bp-(top|space)\b/.test(next.getAttribute('class') ?? '')) {
             next.setAttribute('class', `${next.getAttribute('class') ?? ''} p-top`.trim());
         }
@@ -450,6 +471,7 @@ function convertBody(doc: Document, map: BookMap, resolve: Resolve, base: number
         if (prev?.localName !== 'h1') continue;
         prev.appendChild(doc.createElementNS(XHTML_NS, 'br'));
         moveChildren(h, prev);
+        moveId(h, prev, referenced);
         h.remove();
     }
     return notes;
@@ -724,7 +746,7 @@ type Preserved = ReturnType<typeof preservedOf>;
 const comparable = (s: string) => s.replace(/\s+/g, '').replace(/-{2,}/g, '-').replace(/\/{2,}/g, '/');
 
 async function blocks(bytes: Uint8Array, opt: boolean) {
-    const { documents, resolve, css } = await openBook(bytes);
+    const book = await openBook(bytes), { documents, resolve, css } = book;
     const out: { key: string; text: string; match: string; v: Preserved; empty: boolean; skip: boolean }[] = [];
     let allText = '', imgs = 0, pages = 0, notes = 0;
     for (const { doc } of documents) {
@@ -745,7 +767,11 @@ async function blocks(bytes: Uint8Array, opt: boolean) {
             out.push({ key: `${el.localName}.${classes.join('.')}`, text, match: comparable(text), empty: !text && !el.querySelector('img'), v, skip });
         }
     }
-    return { out, allText, imgs, pages, notes, documents, css };
+    // ligações internas partidas, com as do nav e do ncx
+    const index = await Promise.all(book.items.filter(i => i.props.split(/\s+/).includes('nav') || i.type === 'application/x-dtbncx+xml')
+        .map(async ({ href }) => ({ href, raw: await book.zip.file(book.opfDir + href)?.async('text') ?? '' })));
+    const broken = (await brokenLinks(book, [...book.covers, ...documents, ...index])).map(l => ({ key: `${l.file} ${l.value}`, value: l.value }));
+    return { out, allText, imgs, pages, notes, documents, css, broken };
 }
 
 type IntentDiff = { original: string; prop: string; want: string; got: string; optimized: string; count: number; example: string };
@@ -755,6 +781,7 @@ type VerifyReport = {
     text: { ok: boolean; length: number; at: number; original: string; optimized: string };
     images: [number, number]; pages: [number, number]; notes: [number, number];
     foreignClasses: string[];                                          // classes no resultado que não são do editor
+    brokenLinks: string[];                                             // ligações que tinham destino no original e já não têm
 };
 
 export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint8Array): Promise<VerifyReport> {
@@ -805,6 +832,7 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
             original: O.allText.slice(Math.max(0, at - 30), at + 30), optimized: P.allText.slice(Math.max(0, at - 30), at + 30),
         },
         images: [O.imgs, P.imgs], pages: [O.pages, P.pages], notes: [O.notes, P.notes], foreignClasses: [...foreign],
+        brokenLinks: P.broken.filter(l => !O.broken.some(o => o.key === l.key)).map(l => l.value),
     };
 }
 
@@ -813,11 +841,14 @@ export async function verifyBook(originalBytes: Uint8Array, optimizedBytes: Uint
 // é PROBLEMA (bloqueia, salvo Importação forçada); diferenças de intenção e classes fora do editor são AVISOS.
 // EPUB já optimizado: o convert devolve-o tal e qual → nada a verificar.
 export type Problem = { kind: 'text' | 'images' | 'pages' | 'notes'; message: string };
-export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'replace' | 'accessibility' | 'pairing'; message: string };
+export type Warning = { kind: 'intent' | 'classes' | 'endnotes' | 'replace' | 'accessibility' | 'pairing' | 'links'; message: string };
 
 /** Muitos parágrafos sem par na comparação: o texto pode estar todo lá, mas parágrafos fundidos ou partidos escapam à verificação. */
 const pairingWarning = (v: VerifyReport): Warning[] => v.unpaired > Math.max(10, (v.paired + v.unpaired) * 0.05)
     ? [{ kind: 'pairing', message: `${v.unpaired} de ${v.paired + v.unpaired} parágrafos sem par na comparação` }] : [];
+
+const linkWarning = ({ brokenLinks: lost }: VerifyReport): Warning[] => lost.length
+    ? [{ kind: 'links', message: `${lost.length} ligação(ões) ficaram sem destino: ${[...new Set(lost)].slice(0, 5).join(', ')}` }] : [];
 
 /** O que a verificação diz que se PERDEU (texto, imagens, quebras de página, notas): bloqueia, salvo importação forçada. */
 function contentProblems(v: VerifyReport): Problem[] {
@@ -862,6 +893,7 @@ export async function optimizeBook(bytes: Uint8Array, map: BookMap, editorCss: s
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...pairingWarning(v),
+        ...linkWarning(v),
         ...(v.foreignClasses.length ? [{ kind: 'classes' as const, message: `classes fora do editor: ${v.foreignClasses.join(', ')}` }] : []),
     ];
     return { bytes: out, report, verify: v, problems, warnings };
@@ -976,6 +1008,7 @@ export async function cleanAndVerify(bytes: Uint8Array, opts: CleanOptions = {})
         ...(report.accessibility.length ? [{ kind: 'accessibility' as const, message: `declaração de conformidade WCAG retirada (${report.accessibility.join(', ')})` }] : []),
         ...(diffs ? [{ kind: 'intent' as const, message: `${diffs} diferença(s)` }] : []),
         ...pairingWarning(v),
+        ...linkWarning(v),
     ];
     return { bytes: out, report, verify: v, problems: contentProblems(v), warnings };
 }
@@ -989,10 +1022,8 @@ export async function moveEndnotesOnly(bytes: Uint8Array, opts: { dropUnlinked?:
 }
 
 // ---------- fix ----------
-/** Ligações internas para ficheiro ou id que não existe (EPUBCheck RSC-012, ACE link-name): sai só o href, o conteúdo fica.
- *  O nav e o ncx ficam de fora: lá a ligação é obrigatória. */
-export async function removeBrokenLinks(bytes: Uint8Array) {
-    const { zip, opfDir, documents, covers } = await openBook(bytes);
+/** Ligações internas de `files` para ficheiro ou id que não existe. */
+async function brokenLinks({ zip, opfDir }: OpenBook, files: { href: string; raw: string }[]) {
     const ids = new Map<string, Set<string> | null>(); // null = o ficheiro não existe
     const idsOf = async (path: string) => {
         if (!ids.has(path)) {
@@ -1001,19 +1032,32 @@ export async function removeBrokenLinks(bytes: Uint8Array) {
         }
         return ids.get(path)!;
     };
-    const removed: { file: string; href: string }[] = [];
-    for (const { href: file, raw } of [...covers, ...documents]) {
-        let out = raw;
-        for (const [tag, , value] of raw.matchAll(/<a\b[^>]*?\shref=(["'])(.*?)\1[^>]*>/g)) {
+    const broken: { file: string; tag: string; value: string }[] = [];
+    for (const { href: file, raw } of files) {
+        for (const [tag, , value] of raw.matchAll(/<(?:a\b[^>]*?\shref|content\b[^>]*?\ssrc)=(["'])(.*?)\1[^>]*>/g)) { // content = entrada do ncx
             if (/^[a-z][\w+.-]*:/i.test(value)) continue; // externa (http:, mailto:…)
-            const url = new URL(unescapeXml(value), `file:///${encodeURI(opfDir + file)}`);
-            const found = await idsOf(decodeURIComponent(url.pathname.slice(1)));
-            const fragment = decodeURIComponent(url.hash.slice(1));
-            if (found && (!fragment || found.has(fragment))) continue;
-            out = out.replace(tag, () => tag.replace(/\shref=(["']).*?\1/, ''));
-            removed.push({ file, href: value });
+            let path = '', fragment = '';
+            try {
+                const url = new URL(unescapeXml(value), `file:///${encodeURI(opfDir + file)}`);
+                [path, fragment] = [url.pathname.slice(1), url.hash.slice(1)].map(decodeURIComponent);
+            } catch { /* endereço malformado ("#100%"): partida */ }
+            const found = await idsOf(path);
+            if (!found || (fragment && !found.has(fragment))) broken.push({ file, tag, value });
         }
-        if (out !== raw) zip.file(opfDir + file, out);
     }
+    return broken;
+}
+
+/** Ligações partidas (EPUBCheck RSC-012, ACE link-name): sai só o href, o conteúdo fica.
+ *  O nav e o ncx ficam de fora: lá a ligação é obrigatória. */
+export async function removeBrokenLinks(bytes: Uint8Array) {
+    const book = await openBook(bytes), { zip, opfDir } = book;
+    const files = [...book.covers, ...book.documents];
+    const broken = await brokenLinks(book, files);
+    for (const { href, raw } of files) {
+        const mine = broken.filter(l => l.file === href);
+        if (mine.length) zip.file(opfDir + href, mine.reduce((out, { tag }) => out.replace(tag, () => tag.replace(/\shref=(["']).*?\1/, '')), raw));
+    }
+    const removed = broken.map(({ file, value }) => ({ file, href: value }));
     return { bytes: removed.length ? await packEpub(zip) : bytes, removed };
 }

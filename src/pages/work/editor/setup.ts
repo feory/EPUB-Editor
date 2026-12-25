@@ -19,6 +19,7 @@ import { HEADING_STRIPPED_CLASSES } from '../../../utils/editor-classes';
 import { blockCssInfo } from './cssInfo';
 import { registerImageTools } from './imageTools';
 import { MARK, registerEphemeralMarks } from './ephemeral';
+import { registerDiffMarks } from './diffMarks';
 import { createAiScope, tinymceAiScopeHost, type AiScope } from './aiScope';
 import { isBreakClass, markerBefore, chapterBreakClass } from '../../../utils/chapter-filler';
 import { chapterMarkerHtml } from '../../../utils/chapters';
@@ -111,6 +112,7 @@ export function createEditorSetup(deps: SetupDeps) {
             wrapper.append(...tops);
         };
         registerEphemeralMarks(editor); // marcas de UI que o serializer nunca emite (ephemeral.ts)
+        registerDiffMarks(editor); // nem o realce da comparação (diffMarks.ts)
         // Âncora manual no cursor: span.manual-anchor vazio (destino de ligações do Índice, ver
         // findSubtitles em indice-links.ts). id único pela hora (sem varrer o livro todo).
         editor.addCommand('mceInsertAnchor', () => {

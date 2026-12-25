@@ -87,3 +87,13 @@ test('linha que o PDF fez colando células vizinhas de uma tabela não falta; fo
     expect(auditText(pdf, `${base}<table><tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr></table>`).missing).toEqual([]);
     expect(auditText(pdf, base + book(...cells)).missing.length).toBe(1);
 });
+
+test('a página do índice impresso não se compara, mesmo depois do corpo começar', () => {
+    const entradas = ['Transporte ferroviário de carga', 'Transporte rodoviário nacional', 'Gestão integrada de armazéns', 'Tipologias e funções dos armazéns'];
+    const linhas = [...entradas, 'Transportes marítimo e fluvial'];
+    const indice: Page = { vpH: 800, items: linhas.flatMap((str, i) => [{ str, transform: [11, 0, 0, 11, 60, 700 - i * 14], width: 150 }, { str: String(20 + i), transform: [11, 0, 0, 11, 400, 700 - i * 14], width: 12 }]) };
+    const html = (titulo: string) => `<p class="chapter-break" data-title="${titulo}"></p>${book(...entradas)}<p class="chapter-break" data-title="Um"></p>${book(L(1), L(2), L(3))}`;
+    const pdf = [page([L(1), L(2), L(3)]), indice];
+    expect(auditText(pdf, html('Índice')).missingCells).toEqual([]);
+    expect(auditText(pdf, html('Outro')).missingCells.map((c) => c.text)).toEqual(['Transportes marítimo e fluvial']); // não sendo o Índice, conta
+});

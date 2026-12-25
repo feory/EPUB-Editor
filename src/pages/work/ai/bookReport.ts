@@ -37,7 +37,8 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
     const counts: ReportCounts = { publicacao: 0, listaDePaginas: 0, estilos: 0, figuras: 0, textoPdf: 0, validacoes: 0 };
     const skipped: string[] = [];
     const sections: string[] = [];
-    const add = (title: string, lines: string[]) => sections.push([title, '='.repeat(title.length), ...lines].join('\n'));
+    // `n` = falhas da secção (o número no separador da página); sem ele a secção não foi feita.
+    const add = (title: string, lines: string[], n?: number) => sections.push([title, '='.repeat(title.length), ...(n === undefined ? [] : [`Falhas: ${n}`]), ...lines].join('\n'));
     const html = workspace.parts().join('');
 
     // Publicação: só o que falta ou avisa (o que está ok não é falha).
@@ -46,7 +47,7 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
     if (facts) {
         const items = buildChecklist(facts, []).filter((i) => i.estado === 'falta' || i.estado === 'aviso');
         counts.publicacao = items.length;
-        add('PUBLICAÇÃO', items.length ? items.map((i) => `- ${i.item} [${i.estado}]${i.detalhe ? `: ${i.detalhe}` : ''}${i.resolver ? `\n    Onde resolver: ${i.resolver}` : ''}`) : ['Sem falhas.']);
+        add('PUBLICAÇÃO', items.length ? items.map((i) => `- [${i.estado}] ${i.item}${i.detalhe ? `: ${i.detalhe}` : ''}${i.resolver ? `\n    Onde resolver: ${i.resolver}` : ''}`) : ['Sem falhas.'], counts.publicacao);
     } else skipped.push('publicação');
 
     // Lista de páginas
@@ -57,7 +58,7 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
         const lines = [`${audit.marked} de ${audit.pagesWithFolio} páginas com folio têm marcador.`];
         for (const [reason, ms] of groupBy(audit.missing, (m) => WHY[m.reason])) lines.push(`- Sem marcador (${ms.length}): ${reason}\n    Páginas: ${ms.map((m) => m.page).join(', ')}`);
         if (audit.orphanMarkers.length) lines.push(`- Marcadores sem página no PDF (${audit.orphanMarkers.length}): ${audit.orphanMarkers.join(', ')}`);
-        add('LISTA DE PÁGINAS', lines);
+        add('LISTA DE PÁGINAS', lines, counts.listaDePaginas);
     } else { skipped.push('lista de páginas'); add('LISTA DE PÁGINAS', [NO_PDF]); }
 
     // Estilos e figuras contra o PDF
@@ -77,7 +78,12 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
             lines.push('', `Negrito/itálico dentro do texto, em qualquer bloco (${fidelity.emphasis.length}; corrige-se à mão)`);
             for (const e of fidelity.emphasis) lines.push(`- [PDF p. ${e.page}] ${quote(e.text)}: falta ${e.kind} no ${e.missingIn === 'livro' ? 'livro' : 'PDF (o livro tem-no a mais; a confirmar)'}`);
         }
-        add('ESTILOS (comparados com o PDF)', lines);
+        if (fidelity?.caps.length) {
+            counts.estilos += fidelity.caps.length;
+            lines.push('', `Maiúsculas diferentes das do PDF (${fidelity.caps.length}; corrige-se à mão)`);
+            for (const c of fidelity.caps) lines.push(`- [PDF p. ${c.page}] ${quote(c.text)}: em maiúsculas ${c.upperIn === 'pdf' ? 'no PDF' : 'só no livro (a confirmar)'}`);
+        }
+        add('ESTILOS (comparados com o PDF)', lines, counts.estilos);
 
         const fig = reviewFigures(html, pdf);
         counts.figuras = fig.diffs.length;
@@ -89,28 +95,31 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
             figLines.push('', `Imagens do PDF sem imagem no livro (${fidelity.missingImages.length}; a confirmar)`);
             for (const m of fidelity.missingImages) figLines.push(`- [PDF p. ${m.page}] depois de ${quote(m.after)}`);
         }
-        add('FIGURAS (comparadas com o PDF)', figLines);
+        add('FIGURAS (comparadas com o PDF)', figLines, counts.figuras);
     } else { skipped.push('estilos e figuras'); add('ESTILOS E FIGURAS (comparados com o PDF)', [NO_PDF]); }
 
     // Texto contra o PDF. O que só o livro tem lista-se mas não conta: tem falsos positivos.
     const text = await workspace.textAudit();
     if (text) {
-        counts.textoPdf = text.missing.length + text.missingCells.length + text.moved.length;
+        counts.textoPdf = text.missing.length + text.missingCells.length + text.moved.length + text.reworded.length + text.joined.length + text.punctuation.length;
         const lines = [`${text.pdfLines} linhas do PDF comparadas (diagramas que o livro tem como imagem, Índice e ficha técnica não se comparam).`];
         const block = (title: string, items: string[]) => { if (items.length) lines.push('', `${title} (${items.length})`, ...items); };
         block('Linhas do PDF que faltam no livro', text.missing.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}`));
         block('Células de tabelas e colunas que faltam no livro', text.missingCells.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}`));
         block('Trechos noutra ordem que a do PDF', text.moved.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)} (${m.lines} linhas)`));
+        block('Títulos e textos curtos com letras diferentes', text.reworded.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}\n    no PDF: ${quote(m.pdf)}`));
+        block('Parágrafos do PDF colados num só no livro', text.joined.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}\n    o PDF começa um parágrafo no sítio do «|»`));
+        block('Pontuação diferente da do PDF', text.punctuation.map((m) => `- [PDF p. ${m.page}] ${quote(m.text)}\n    no PDF: ${quote(m.pdf)}`));
         block('Só no livro, a confirmar (não contam como falha)', text.extra.map((e) => `- [${chapterOf(e.chapter)}] ${quote(e.text.slice(0, 100))}`));
         if (lines.length === 1) lines.push('Sem diferenças.');
-        add('TEXTO (comparado com o PDF)', lines);
+        add('TEXTO (comparado com o PDF)', lines, counts.textoPdf);
     } else { skipped.push('texto contra o PDF'); add('TEXTO (comparado com o PDF)', [NO_PDF]); }
 
     // Erros do PDF no texto, em qualquer capítulo: hífen partido ("instabili- dade") e, no Índice Remissivo, palavras coladas. Só o HTML: não precisa do PDF.
     const suspects = textSuspects(html);
     if (suspects.length) {
         counts.textoPdf += suspects.length;
-        add('TEXTO (erros do PDF por rever)', suspects.map((s) => `- [${chapterOf(s.chapter)} · ${s.kind === 'hifen-partido' ? 'hífen partido' : 'palavras coladas'}] ${quote(s.context)}\n    rever ${quote(s.text)}`));
+        add('PALAVRAS PARTIDAS OU COLADAS (erros do PDF por rever)', suspects.map((s) => `- [${chapterOf(s.chapter)} · ${s.kind === 'hifen-partido' ? 'hífen partido' : 'palavras coladas'}] ${quote(s.context)}\n    rever ${quote(s.text)}`), suspects.length);
     }
 
     // Validações: cada grupo com a regra, a contagem, os ficheiros e exemplos do HTML.
@@ -124,7 +133,7 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
         if (digest.omittedGroups) lines.push(`- (+${digest.omittedGroups} grupos menos frequentes não listados)`);
         lines.push('');
     }
-    add('VALIDAÇÕES', lines.length ? lines : ['Sem dados.']);
+    add('VALIDAÇÕES', lines.length ? lines : ['Sem dados.'], validations.every((v) => !v.digest) ? undefined : counts.validacoes);
 
     const total = Object.values(counts).reduce((a, b) => a + b, 0);
     const head = [`RELATÓRIO DE FALHAS — ${workspace.title() || 'Livro'}`, `Gerado em ${now.toLocaleString('pt-PT')}`, `Total: ${total} ${total === 1 ? 'falha' : 'falhas'} (publicação ${counts.publicacao}, lista de páginas ${counts.listaDePaginas}, estilos ${counts.estilos}, figuras ${counts.figuras}, texto do PDF ${counts.textoPdf}, validações ${counts.validacoes})`, skipped.length ? `Não feito: ${skipped.join(', ')}` : ''].filter(Boolean).join('\n');

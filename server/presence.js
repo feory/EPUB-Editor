@@ -49,7 +49,17 @@ export function touch(isbn, clientId, email) {
   };
 }
 
+// Ao fechar o separador, a gravação e a libertação saem quase juntas e podem chegar trocadas.
+const LEAVE_MS = 10_000;
+const left = new Map(); // isbn -> { clientId, at } do último detentor que saiu
+
+export function justLeft(isbn, clientId) {
+  const last = left.get(isbn);
+  return last?.clientId === clientId && Date.now() - last.at < LEAVE_MS;
+}
+
 export function release(isbn, clientId) {
+  if (isHolder(isbn, clientId)) left.set(isbn, { clientId, at: Date.now() });
   const clients = locks.get(isbn);
   if (!clients) return;
   clients.delete(clientId);

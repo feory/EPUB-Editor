@@ -56,33 +56,39 @@ export async function runHistoryCleanup(retentionDays) {
   const limit = Date.now() - retentionDays * 24 * 3600 * 1000;
   let count = 0;
   let totalBytes = 0;
+  const failed = []; // um ficheiro que não se deixa ler ou apagar não pode parar a limpeza dos outros livros
   const isbns = await readdir(DATA_DIR);
   for (const isbn of isbns) {
-    // Ficam as versões marcadas pelo utilizador e as que a IA ainda pode reverter dentro do prazo; as outras da IA saem.
-    const labels = readLabels(isbn);
-    const marked = Object.keys(labels).filter(f => !isAiVersionLabel(labels[f]));
-    const keep = new Set([...marked, ...filesInUseSince(isbn, limit)]);
-    const historyDir = join(DATA_DIR, isbn, 'history');
-    for (const filter of [f => f.startsWith('content_'), f => f.startsWith('style_') && isAiVersionLabel(labels[f])]) {
-      const history = await purgeOldExceptNewest(historyDir, filter, limit, keep);
-      count += history.count; totalBytes += history.bytes;
+    try {
+      // Ficam as versões marcadas pelo utilizador e as que a IA ainda pode reverter dentro do prazo; as outras da IA saem.
+      const labels = readLabels(isbn);
+      const marked = Object.keys(labels).filter(f => !isAiVersionLabel(labels[f]));
+      const keep = new Set([...marked, ...filesInUseSince(isbn, limit)]);
+      const historyDir = join(DATA_DIR, isbn, 'history');
+      for (const filter of [f => f.startsWith('content_'), f => f.startsWith('style_') && isAiVersionLabel(labels[f])]) {
+        const history = await purgeOldExceptNewest(historyDir, filter, limit, keep);
+        count += history.count; totalBytes += history.bytes;
+      }
+      dropMissingLabels(isbn);
+      dropMissingFiles(isbn);
+      // Versões do EPUB exportado (Epub/ebook_<data>.epub): fora do prazo saem todas, também a mais recente — fica sempre o
+      // `<isbn>.epub`, que é a exportação atual. Se ele faltar, fica a versão mais recente.
+      const epubDir = join(DATA_DIR, isbn, 'Epub');
+      const epubs = await purgeOldExceptNewest(
+        epubDir, f => f.startsWith('ebook_') && f.endsWith('.epub'), limit, new Set(), existsSync(join(epubDir, `${isbn}.epub`)));
+      count += epubs.count; totalBytes += epubs.bytes;
+    } catch (err) {
+      failed.push(isbn);
+      console.error(`🧹 [Limpeza] ${isbn} falhou:`, err.message);
     }
-    dropMissingLabels(isbn);
-    dropMissingFiles(isbn);
-    // Versões do EPUB exportado (Epub/ebook_<data>.epub): fora do prazo saem todas, também a mais recente — fica sempre o
-    // `<isbn>.epub`, que é a exportação atual. Se ele faltar, fica a versão mais recente.
-    const epubDir = join(DATA_DIR, isbn, 'Epub');
-    const epubs = await purgeOldExceptNewest(
-      epubDir, f => f.startsWith('ebook_') && f.endsWith('.epub'), limit, new Set(), existsSync(join(epubDir, `${isbn}.epub`)));
-    count += epubs.count; totalBytes += epubs.bytes;
   }
-  return { count, sizeSavedMB: (totalBytes / 1024 / 1024).toFixed(2) };
+  return { count, sizeSavedMB: (totalBytes / 1024 / 1024).toFixed(2), failed };
 }
 
 async function performHistoryCleanup() {
   try {
-    const { count, sizeSavedMB } = await runHistoryCleanup(cleanupRetentionDays());
-    stmt.setSetting.run('cleanup_last_run', JSON.stringify({ at: new Date().toISOString(), status: 'success', deletedCount: count, sizeSavedMB }));
+    const { count, sizeSavedMB, failed } = await runHistoryCleanup(cleanupRetentionDays());
+    stmt.setSetting.run('cleanup_last_run', JSON.stringify({ at: new Date().toISOString(), status: 'success', deletedCount: count, sizeSavedMB, failedBooks: failed.length }));
     if (count > 0) console.log(`🧹 [Limpeza automática] ${count} ficheiros removidos (${sizeSavedMB} MB)`);
   } catch (err) {
     stmt.setSetting.run('cleanup_last_run', JSON.stringify({ at: new Date().toISOString(), status: 'error', error: err.message }));

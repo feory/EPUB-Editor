@@ -451,3 +451,89 @@ test('linkIndiceEntries: blocos vazios antes do heading não excluem o capítulo
     const { parts: out } = linkIndiceEntries(parts);
     expect(out[0]).toContain(`data-target="${chapterTargetId(1)}"`);
 });
+
+// O lote só pode mexer no que ele próprio criou: antes limpava o livro inteiro e apagava as páginas do Índice Remissivo.
+test('linkIndiceEntries: não toca no Índice Remissivo (várias páginas por entrada)', () => {
+    const remissivo = `<p class="chapter-break-h1" data-title="Índice Remissivo"></p><h1>Índice Remissivo</h1><p class="p-indice">Alma, ${idxLinkHtml('page-5', '5')}, ${idxLinkHtml('page-9', '9')}</p>`;
+    const { parts, linked } = linkIndiceEntries([toc('<p>Prefácio . . . 5</p>'), chapter('1', 'Prefácio'), remissivo]);
+    expect(linked).toBe(1);
+    expect(parts[2]).toBe(remissivo);
+});
+
+test('linkIndiceEntries: destinos importados do EPUB e subtítulos ligados à mão ficam como estão', () => {
+    const ep = '<p class="chapter-anchor" id="idx-anchor-ep3"></p>';
+    const picked = '<p class="chapter-anchor" id="idx-anchor-1-m1"></p>';
+    const entries = `<p>${idxLinkHtml('idx-anchor-ep3', 'Prefácio 5')}</p><p>${idxLinkHtml('idx-anchor-1-m1', 'Outra coisa')}</p>`;
+    const { parts } = linkIndiceEntries([toc(`${entries}<p>Lua 9</p>`), chapter('1', 'Prefácio', `${ep}<p>corpo</p>${picked}`), chapter('2', 'Lua')]);
+    expect(parts[0]).toContain(entries);
+    expect(parts[1]).toContain(ep);
+    expect(parts[1]).toContain(picked);
+    expect(parts[0]).toContain('data-target="idx-anchor-2"');
+});
+
+test('linkIndiceEntries: destino importado que já não existe volta a ser ligado', () => {
+    const { parts } = linkIndiceEntries([toc(`<p>${idxLinkHtml('idx-anchor-ep3', 'Prefácio')}</p>`), chapter('1', 'Prefácio')]);
+    expect(parts[0]).toContain(`<p>${idxLinkHtml('idx-anchor-1', 'Prefácio')}</p>`);
+});
+
+test('linkIndiceEntries: capítulo escolhido à mão que o lote não reconhece mantém-se, também depois de reordenar', () => {
+    const manual = linkOneIndiceEntry([toc('<p>Nota inicial</p><p>Lua 9</p>'), chapter('1', 'Prefácio'), chapter('2', 'Lua')], 0, 1, 1).parts; // <p> nº 0 = o marcador
+    const { parts, linked } = linkIndiceEntries([manual[0], manual[2], manual[1]]); // o Prefácio passou a capítulo 2
+    expect(linked).toBe(2);
+    expect(parts[0]).toContain(idxLinkHtml('idx-anchor-2', 'Nota inicial'));
+    expect(parts[2]).toContain('data-title="Prefácio"');
+    expect(parts.join('').match(/id="idx-anchor-2"/g)).toHaveLength(1);
+    expect(parts[2]).toContain('id="idx-anchor-2"');
+    expect(linkIndiceEntries(parts).parts).toEqual(parts);
+});
+
+test('linkIndiceEntries: ligações de fora do Índice a destinos automáticos seguem o capítulo', () => {
+    const outside = `<p>ver ${idxLinkHtml('idx-anchor-1', 'o prefácio')} e ${idxLinkHtml('idx-anchor-1-1', 'a parte')}</p>`;
+    const book = [toc('<p>Prefácio</p><p>Parte</p><p>Lua</p>'), chapter('1', 'Prefácio', '<p class="p-bold">Parte</p>'), chapter('2', 'Lua', outside)];
+    const once = linkIndiceEntries(book).parts;
+    expect(once[2]).toContain(outside);
+    const moved = linkIndiceEntries([once[0], chapter('9', 'Dedicatória'), once[1], once[2]]).parts;
+    expect(moved[3]).toContain(idxLinkHtml('idx-anchor-2', 'o prefácio'));
+    const target = moved[3].match(/data-target="([^"]+)">a parte/)![1];
+    expect(moved[2]).toContain(`id="${target}"`);
+    expect(new Set(moved.join('').match(/\bid="[^"]+"/g)).size).toBe(moved.join('').match(/\bid="[^"]+"/g)!.length);
+});
+
+test('linkIndiceEntries: repetir sem o estilo de subtítulo escolhido (outro computador) não apaga as ligações já feitas', () => {
+    const book = [toc('<p>Lua</p><p>O vale do rio 9</p>'), chapter('1', 'Lua', '<p class="p-subtitulo">O vale do rio</p><p>texto</p>')];
+    const first = linkIndiceEntries(book, ['p-subtitulo']);
+    expect(first.linked).toBe(2);
+    const again = linkIndiceEntries(first.parts); // estilos por omissão
+    expect(again.linked).toBe(2);
+    expect(again.parts).toEqual(first.parts);
+});
+
+test('linkIndiceEntries: a âncora de subtítulo a que já nada liga sai', () => {
+    const { parts } = linkIndiceEntries([toc('<p>Lua</p>'), chapter('1', 'Lua', '<p class="p-bold">Vale</p><p class="chapter-anchor" id="idx-anchor-1-4"></p>')]);
+    expect(parts[1]).not.toContain('idx-anchor-1-4');
+});
+
+test('linkOneIndiceEntry: depois de entrar um capítulo no meio, ligar à mão não repete o id de outro capítulo', () => {
+    const linked = linkIndiceEntries([toc('<p>Introdução</p><p>Desenvolvimento</p><p>Entrada</p>'), chapter('1', 'Introdução'), chapter('2', 'Desenvolvimento')]).parts;
+    const moved = [linked[0], chapter('0', 'Prefácio'), linked[1], linked[2]];
+    const { parts: out, ok } = linkOneIndiceEntry(moved, 0, 3, 1); // "Entrada" → Prefácio, agora na posição da Introdução
+    expect(ok).toBe(true);
+    const ids = [...out.join('').matchAll(/ id="([^"]*)"/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    const target = out[0].match(/data-target="([^"]*)">Entrada/)![1];
+    expect(out[1]).toContain(`id="${target}"`);
+    // o capítulo que já tem âncora usa-a, mesmo com o número da posição antiga
+    const again = linkOneIndiceEntry(moved, 0, 3, 3).parts;
+    expect(again[0]).toContain('data-target="idx-anchor-2">Entrada');
+    expect(again[3]).toBe(moved[3]);
+});
+
+test('linkOneIndiceEntry: a âncora de um subtítulo é única no livro inteiro', () => {
+    const sub = '<p>corpo</p><h2>Parte</h2><p>x</p>';
+    const first = linkOneIndiceEntry([toc('<p>A</p><p>B</p>'), chapter('1', 'Um', sub)], 0, 1, 1, 0).parts;
+    const moved = [first[0], chapter('0', 'Novo', sub), first[1]];
+    const out = linkOneIndiceEntry(moved, 0, 2, 1, 0).parts;
+    const ids = [...out.join('').matchAll(/ id="([^"]*)"/g)].map(m => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+});

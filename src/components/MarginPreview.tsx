@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 import { Check, X, ChevronLeft, ChevronRight, Loader2, Settings, Image as ImageIcon } from 'lucide-react';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
 
 export interface ImageSettings {
   compress: boolean;
@@ -26,6 +28,7 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
 
   // Image Settings State
   const [imageSettings, setImageSettings] = useState<ImageSettings>({
@@ -34,10 +37,32 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
     maxWidth: 1200
   });
 
+  // O ficheiro abre-se uma vez; mudar de página só pinta outra página do mesmo documento.
   useEffect(() => {
+    let isMounted = true;
+    let loading: PDFDocumentLoadingTask | null = null;
+    (async () => {
+      try {
+        const data = await file.arrayBuffer();
+        if (!isMounted) return;
+        loading = pdfjsLib.getDocument({ data });
+        const opened = await loading.promise;
+        if (!isMounted) return;
+        setTotalPages(opened.numPages);
+        setPdf(opened);
+      } catch (error) {
+        if (!isMounted) return;
+        console.error('Error opening PDF preview:', error);
+        setIsLoading(false);
+      }
+    })();
+    return () => { isMounted = false; void loading?.destroy(); };
+  }, [file]);
+
+  useEffect(() => {
+    if (!pdf) return;
     let renderTask: RenderTask | null = null;
     let isMounted = true;
-    let pdf: PDFDocumentProxy | null = null;
 
     const renderPage = async () => {
       if (!canvasRef.current || !isMounted) return;
@@ -45,15 +70,6 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
       setIsLoading(true);
 
       try {
-        const arrayBuffer = await file.arrayBuffer();
-        pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-
-        if (!isMounted) return;
-
-        if (totalPages === 1 && pdf.numPages > 1) {
-          setTotalPages(pdf.numPages);
-        }
-
         const page = await pdf.getPage(currentPage);
 
         if (!isMounted) return;
@@ -99,11 +115,8 @@ export const MarginPreview = ({ file, onConfirm, onCancel }: MarginPreviewProps)
       if (renderTask) {
         try { renderTask.cancel(); } catch { /* já cancelada/concluída */ }
       }
-      if (pdf) {
-        try { pdf.cleanup(); } catch { /* já limpo */ }
-      }
     };
-  }, [file, currentPage, totalPages]);
+  }, [pdf, currentPage]);
 
   const handleMouseDown = (isHeader: boolean) => {
     if (isHeader) { setIsDraggingHeader(true); } 

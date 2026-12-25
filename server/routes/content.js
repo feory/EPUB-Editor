@@ -27,22 +27,24 @@ function sameContent(stored, content) {
   } catch { return false; }
 }
 
-// Quem escreveu a última versão (isbn → { filename, clientId }): um save do mesmo separador cuja resposta se perdeu, ou dois seus
+// Quem escreveu a última versão (isbn → { filename, clientId, arrival }): um save do mesmo separador cuja resposta se perdeu, ou dois seus
 // em simultâneo, não são um conflito. shortcut: em memória, um restart esquece; só afeta esses dois casos.
 const lastWriter = new Map();
 
 // Um save de cada vez por livro: a verificação da versão e a escrita estão separadas por `await`s, e dois em simultâneo passavam ambos.
 const saving = new Map();
-export function saveContent(req, isbn) {
-  const run = (saving.get(isbn) ?? Promise.resolve()).then(() => writeContent(req, isbn));
+let arrivals = 0;
+export async function saveContent(req, isbn) {
+  const arrival = ++arrivals;
+  const body = await req.json(); // antes da fila: um envio parado (rede caída) prendia os saves seguintes do livro
+  const run = (saving.get(isbn) ?? Promise.resolve()).then(() => writeContent(body, req.headers.get('x-client-id'), arrival, isbn));
   saving.set(isbn, run.catch(() => {}));
   return run;
 }
 
-async function writeContent(req, isbn) {
+async function writeContent(body, clientId, arrival, isbn) {
   // `base`: a versão de onde o texto do separador partiu ('' = não havia nenhuma).
-  const { content, base } = await req.json();
-  const clientId = req.headers.get('x-client-id');
+  const { content, base } = body;
   if (typeof content !== 'string') return Response.json({ error: 'Invalid content' }, { status: 400, headers: corsHeaders });
   if (content.length > MAX_CONTENT_SIZE) return Response.json({ error: 'Content too large' }, { status: 413, headers: corsHeaders });
   const historyDir = join(DATA_DIR, isbn, 'history');
@@ -58,15 +60,22 @@ async function writeContent(req, isbn) {
     }
   }
 
+  const writer = lastWriter.get(isbn);
   // Igual à última versão → não escreve outra (cada save guarda o livro inteiro: ~600 KB).
   const latest = await latestContentFile(historyDir);
+  const ownLatest = clientId && writer?.filename === latest && writer.clientId === clientId;
   if (latest && sameContent(await Bun.file(join(historyDir, latest)).text(), content)) {
+    if (ownLatest) writer.arrival = Math.max(writer.arrival, arrival);
+    return Response.json({ message: 'Unchanged', filename: latest }, { headers: corsHeaders });
+  }
+
+  // O mesmo separador já gravou um pedido mais recente do que este, que ficou parado no envio: o texto dele já foi substituído.
+  if (ownLatest && writer.arrival > arrival) {
     return Response.json({ message: 'Unchanged', filename: latest }, { headers: corsHeaders });
   }
 
   // Outro separador ou utilizador gravou depois de este ter carregado o livro: escrever apagava esse trabalho.
-  const writer = lastWriter.get(isbn);
-  if (typeof base === 'string' && latest && base !== latest && !(clientId && writer?.filename === latest && writer.clientId === clientId)) {
+  if (typeof base === 'string' && latest && base !== latest && !ownLatest) {
     return Response.json({ error: 'stale' }, { status: 409, headers: corsHeaders });
   }
 
@@ -76,7 +85,7 @@ async function writeContent(req, isbn) {
   const path = join(historyDir, filename);
   await Bun.write(`${path}.tmp`, content);
   renameSync(`${path}.tmp`, path);
-  lastWriter.set(isbn, { filename, clientId });
+  lastWriter.set(isbn, { filename, clientId, arrival });
   debugLog(`💾 [Save] ${filename} - ${(content.length / 1024).toFixed(2)}KB ${isCompressed ? '(comprimido ✓)' : ''}`);
 
   return Response.json({ message: 'Saved', filename }, { headers: corsHeaders });
