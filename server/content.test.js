@@ -78,3 +78,25 @@ test('dois saves em simultâneo a partir da mesma versão: só um passa', async 
   const both = await Promise.all([as('x', 'UNCOMPRESSED:<p>X</p>', base), as('y', 'UNCOMPRESSED:<p>Y</p>', base)]);
   expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
 });
+
+// Um corpo que só acaba de chegar quando `finish` é chamado (rede que caiu a meio do envio).
+function stalled(book, content, clientId) {
+  let finish;
+  const body = new ReadableStream({ start(c) { finish = () => { c.enqueue(new TextEncoder().encode(JSON.stringify({ content }))); c.close(); }; } });
+  const res = saveContent(new Request('http://x/c', { method: 'POST', body, headers: { 'x-client-id': clientId } }), book);
+  return { res, finish };
+}
+
+test('um save com o envio parado não prende os seguintes, nem os substitui se chegar depois', async () => {
+  const book = `${isbn}-parado`;
+  const slow = stalled(book, 'UNCOMPRESSED:<p>antigo</p>', 'separador');
+  const fast = saveContent(new Request('http://x/c', { method: 'POST', body: JSON.stringify({ content: 'UNCOMPRESSED:<p>novo</p>' }), headers: { 'x-client-id': 'separador' } }), book);
+  expect(await Promise.race([fast.then(() => 'gravou'), wait(500).then(() => 'preso')])).toBe('gravou');
+
+  await wait(5);
+  slow.finish();
+  expect((await slow.res).status).toBe(200);
+  const latest = await (await getContent(new Request('http://x/c'), book, new URL('http://x/c'))).json();
+  expect(latest.content).toBe('UNCOMPRESSED:<p>novo</p>');
+  rmSync(join(DATA_DIR, book), { recursive: true, force: true });
+});
