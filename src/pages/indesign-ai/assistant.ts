@@ -1,9 +1,10 @@
 // A conversa com o assistente da página inicial, sem React: responde a qualquer pergunta e, quando o utilizador anexa um
 // .epub, trabalha sobre ele (Importação InDesign) a pedido. Guarda as linhas que se mostram, as mensagens da API, os textos
 // alternativos à espera de aprovação e o EPUB convertido que o utilizador pode importar. Ao contrário do chat do editor, não se
-// guarda (o ficheiro não sobrevive a recarregar a página) e o histórico vai inteiro ao modelo: o mapa do analyze_indesign é
-// preciso para converter depois das respostas do utilizador.
+// guarda (o ficheiro não sobrevive a recarregar a página) e o histórico leva as ferramentas: o mapa do analyze_indesign é
+// preciso para converter depois das respostas do utilizador. Uma conversa longa vai encurtada (ver shorten.ts).
 import { runToolLoop, type AgentMessage, type Block, type ChatResponse } from '../work/ai/aiAgent';
+import { shorten } from './shorten';
 import { aiErrorMessage } from '../work/ai/aiError';
 import type { AiLine } from '../work/ai/conversation';
 import { INDESIGN_TOOLS, type AltSuggestion, type CleanProposal, type IndesignApi, type IndesignSession } from './tools';
@@ -74,13 +75,15 @@ export function createIndesignAssistant({ chat, api }: {
             try { return await tool.run((call.input ?? {}) as Record<string, unknown>, { session: own, api, signal: abort.signal, offerAlts: (s) => { offer.list = s; }, offerClean: (p) => { offer.clean = p; } }); }
             catch (e) { if (abort.signal.aborted) throw e; return { content: `a ferramenta ${tool.name} falhou: ${e instanceof Error ? e.message : String(e)}`, is_error: true as const }; }
         };
+        const messages: AgentMessage[] = [...history, { role: 'user', content }];
+        const sent = shorten(messages);
         try {
             const result = await runToolLoop({
-                messages: [...history, { role: 'user', content }], send: chat, signal: abort.signal, execute, stepLabel,
+                messages: sent, send: chat, signal: abort.signal, execute, stepLabel,
                 onStep: (step) => { if (mine === epoch) set({ step }); },
             });
             if (mine !== epoch) return true;
-            history = result.messages;
+            history = [...messages, ...result.messages.slice(sent.length)];
             pendingNote = null; // só agora: um pedido falhado ou cancelado não entra no histórico, e o seguinte tem de levar o anexo
             if (offer.list) revokeAlts();
             const converted = own === session ? own?.result : undefined; // um anexo novo entretanto: o resultado já não é dele

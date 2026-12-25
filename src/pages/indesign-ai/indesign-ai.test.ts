@@ -5,7 +5,7 @@ import '../../services/indesign/happy-dom'; // DOMParser no bun
 import JSZip from 'jszip';
 import { INDESIGN_TOOLS, type AltSuggestion, type IndesignApi, type IndesignSession, type IndesignToolContext, type CleanProposal } from './tools';
 import { createIndesignAssistant, attachNote, ATTACH_ACTIONS } from './assistant';
-import type { ChatResponse } from '../work/ai/aiAgent';
+import type { AgentMessage, ChatResponse } from '../work/ai/aiAgent';
 import { INDESIGN_TOOL_SPECS } from '../../../shared/ai-contract.js';
 
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
@@ -368,4 +368,29 @@ test('pedido falhado: a nova tentativa volta a levar o anexo', async () => {
     expect(calls[1]).toContain('[Anexo:');
     await ai.send('mais');
     expect(calls[2].match(/\[Anexo:/g)).toHaveLength(1); // uma só vez
+});
+
+test('conversa longa: cabe sempre no limite do servidor, com a última análise e o que se disse antes', async () => {
+    const sent: AgentMessage[][] = [];
+    const ai = createIndesignAssistant({ api: api(), chat: async (messages): Promise<ChatResponse> => {
+        sent.push(messages);
+        const said = messages.at(-1)!.content;
+        if (said === 'Analisa' || (typeof said === 'string' && said.endsWith('\nAnalisa'))) return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't1', name: 'analyze_indesign', input: {} }] };
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] };
+    } });
+    const { file, bytes } = await sessionOf();
+    ai.attach(file, bytes);
+    await ai.send('Analisa');
+    for (let i = 0; i < 80; i++) expect(await ai.send(`pergunta ${i}`)).toBe(true);
+    expect(Math.max(...sent.map((m) => m.length))).toBeLessThanOrEqual(60 - 16); // sobra para as ferramentas do pedido seguinte
+    const last = sent.at(-1)!;
+    expect(last[0].role).toBe('user');
+    expect(last.every((m, i) => i === 0 || m.role !== last[i - 1].role)).toBe(true);
+    const first = String(last[0].content);
+    expect(first).toContain('p.ABERTURA'); // o mapa da análise
+    expect(first).toContain('livro.epub');
+    expect(first).toContain('pergunta 3');
+    // poucas mensagens mas enormes: também se encurta
+    for (let i = 0; i < 6; i++) await ai.send('x'.repeat(100_000));
+    expect(JSON.stringify(sent.at(-1)).length).toBeLessThan(500_000);
 });
