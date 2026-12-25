@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, unlinkSync } from 'fs';
 import { join } from 'path';
 import { corsHeaders, jsonResponse } from '../response.js';
 import { DATA_DIR, EPUBCHECK_JAR, TEMP_DIR } from '../config.js';
+import { runTool } from '../run-tool.js';
 
 // Um EPUBCheck/Ace pendurado prendia o pedido para sempre; morto a meio, o output vinha vazio e o livro saía "válido".
 // Abaixo dos 255 s de idleTimeout do servidor (index.js) e a contar com a espera pela vez: acima disso o browser só via a ligação cair.
@@ -19,18 +20,13 @@ export function createLimit(max) {
 }
 const limit = createLimit(2);
 
-/** Corre a ferramenta (na sua vez) e devolve o processo terminado e o que escreveu. */
-export const runTool = (cmd, timeoutMs = TOOL_TIMEOUT_MS) => {
+/** Corre o validador na sua vez; a espera conta para o prazo. */
+export const runValidator = (cmd, timeoutMs = TOOL_TIMEOUT_MS) => {
   const deadline = Date.now() + timeoutMs;
-  return limit(async () => {
-    const proc = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe", timeout: Math.max(1, deadline - Date.now()) });
-    const [stdout, stderr] = await Promise.all([Bun.readableStreamToText(proc.stdout), Bun.readableStreamToText(proc.stderr)]);
-    await proc.exited;
-    return { proc, stdout, stderr };
-  });
+  return limit(() => runTool(cmd, Math.max(1, deadline - Date.now())));
 };
 
-const timedOut = (proc, tool) => proc.signalCode && new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
+const interruptedError = (tool) => new Error(`${tool} excedeu ${TOOL_TIMEOUT_MS / 60_000} minutos e foi interrompido`);
 
 // Ferramenta ausente: o livro NÃO foi verificado, por isso nunca sai "válido".
 const notRun = (req, message, summary) => jsonResponse({
@@ -69,14 +65,13 @@ export async function validate(req) {
     await Bun.write(tempPath, epubFile);
     console.log('[EPUBCheck] Validando EPUB 3.4:', tempPath);
 
-    const { proc, stdout, stderr } = await runTool(["java", "-jar", EPUBCHECK_JAR, tempPath]);
-    const killed = timedOut(proc, 'EPUBCheck');
-    if (killed) throw killed;
+    const { exitCode, stdout, stderr, interrupted } = await runValidator(["java", "-jar", EPUBCHECK_JAR, tempPath]);
+    if (interrupted) throw interruptedError('EPUBCheck');
 
     const text = stdout + stderr;
     console.log('[EPUBCheck] Output:', text.substring(0, 500));
 
-    const { errors, warnings } = parseEpubcheck(proc.exitCode, text);
+    const { errors, warnings } = parseEpubcheck(exitCode, text);
 
     const isValid = errors.length === 0;
     console.log(`[EPUBCheck] ${isValid ? 'VÁLIDO' : 'INVÁLIDO'} - ${errors.length} erros, ${warnings.length} avisos`);
@@ -115,9 +110,8 @@ export async function validateAccessibility(req, isbn = null) {
     console.log('[Ace] Validando acessibilidade:', tempPath);
     console.log('[Ace] Relatório será guardado em:', outputDir);
 
-    const { proc, stdout, stderr } = await runTool(["ace", "-o", outputDir, tempPath, "--silent"]);
-    const killed = timedOut(proc, 'Ace');
-    if (killed) throw killed;
+    const { stdout, stderr, interrupted } = await runValidator(["ace", "-o", outputDir, tempPath, "--silent"]);
+    if (interrupted) throw interruptedError('Ace');
 
     const reportPath = join(outputDir, 'report.json');
     if (!existsSync(reportPath)) {

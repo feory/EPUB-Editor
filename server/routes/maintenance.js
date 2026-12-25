@@ -10,6 +10,7 @@ import { b2Configured } from '../b2-client.js';
 import { runAndLog, rescheduleBackup } from '../backup.js';
 import { parseCron } from '../cron-schedule.js';
 import * as presence from '../presence.js';
+import { runTool } from '../run-tool.js';
 import pkg from '../../package.json' with { type: 'json' };
 import {
   runHistoryCleanup, cleanupRetentionDays, cleanupSchedule, rescheduleCleanup,
@@ -253,10 +254,8 @@ let epubcheckVersion = null;
 function readEpubcheckVersion() {
   epubcheckVersion ??= (async () => {
     try {
-      const proc = Bun.spawn(["java", "-jar", EPUBCHECK_JAR, "--version"], { stdout: "pipe", stderr: "pipe" });
-      const version = await Bun.readableStreamToText(proc.stdout);
-      await proc.exited;
-      if (proc.exitCode === 0) return version.trim();
+      const { exitCode, stdout } = await runTool(["java", "-jar", EPUBCHECK_JAR, "--version"], 30_000);
+      if (exitCode === 0) return stdout.trim();
     } catch {}
     epubcheckVersion = null;
     return "not installed";

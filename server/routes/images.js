@@ -6,6 +6,7 @@ import { corsHeaders, handleGetFile, safeSegment } from '../response.js';
 import { DATA_DIR } from '../config.js';
 import { debugLog } from '../log.js';
 import { compressOptions, compressImageBuffer } from '../image-compress.js';
+import { runTool } from '../run-tool.js';
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'PNG', 'JPG', 'JPEG', 'GIF', 'WEBP'];
 const MAX_IMAGE_SIZE = 2_000_000;
@@ -52,10 +53,9 @@ async function replaceImage(imagesDir, thumbnailsDir, id, filename, data) {
 
 // Um ficheiro defeituoso pode pendurar o Ghostscript/ImageMagick: ao fim do limite o processo é morto e conta como conversão falhada.
 export async function convertImage(cmd, timeout = 60_000) {
-  const proc = Bun.spawn(cmd, { stdout: 'ignore', stderr: 'ignore', timeout, killSignal: 'SIGKILL' });
-  await proc.exited;
-  if (proc.signalCode) console.warn(`[images] ${cmd[0]} interrompido (limite de ${timeout / 1000} s)`);
-  return proc.exitCode === 0;
+  const { exitCode, interrupted } = await runTool(cmd, timeout);
+  if (interrupted) console.warn(`[images] ${cmd[0]} interrompido (limite de ${timeout / 1000} s)`);
+  return exitCode === 0 && !interrupted;
 }
 
 // Rasteriza um EPS (Illustrator vetorial) para PNG a 300dpi com Ghostscript (cor, nítido).

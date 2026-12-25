@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { parseEpubcheck, createLimit, runTool } from './routes/validation.js';
+import { parseEpubcheck, createLimit, runValidator } from './routes/validation.js';
 
 test('EPUBCheck que falha sem erros legíveis não dá o livro como válido', () => {
   expect(() => parseEpubcheck(1, 'Error: Invalid or corrupt jarfile x.jar')).toThrow('EPUBCheck falhou');
@@ -20,10 +20,10 @@ test('createLimit: no máximo 2 em simultâneo, e uma falha liberta o lugar', as
   expect(peak).toBe(2);
 });
 
-test('runTool: uma ferramenta pendurada é morta, e a espera pela vez conta para o limite', async () => {
+test('runValidator: uma ferramenta pendurada é morta, e a espera pela vez conta para o limite', async () => {
   const started = Date.now();
-  const runs = await Promise.all([1, 2, 3].map(() => runTool(['sleep', '20'], 300)));
-  expect(runs.every((r) => r.proc.signalCode)).toBe(true);
+  const runs = await Promise.all([1, 2, 3].map(() => runValidator(['sleep', '20'], 300)));
+  expect(runs.every((r) => r.interrupted)).toBe(true);
   expect(Date.now() - started).toBeLessThan(5000);
-  expect((await runTool(['echo', 'ok'], 5000)).stdout).toBe('ok\n');
+  expect((await runValidator(['echo', 'ok'], 5000)).stdout).toBe('ok\n');
 });

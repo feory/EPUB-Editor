@@ -8,11 +8,11 @@ function run(failing, script) {
   const dir = mkdtempSync(join(tmpdir(), 'backup-test-'));
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
-  writeFileSync(join(dir, 'rclone'), `#!/bin/sh\necho "$1" >> "${log}"\nsleep 0.05\necho "Transferred: ok" >&2\n[ "$1" != "${failing}" ]\n`);
+  writeFileSync(join(dir, 'rclone'), `#!/bin/sh\necho "$1" >> "${log}"\nsleep 0.05\necho "Transferred: ok" >&2\n[ "${failing}" = preso ] && [ "$1" = sync ] && [ $(grep -c sync "${log}") = 1 ] && sleep 20\n[ "$1" != "${failing}" ]\n`);
   chmodSync(join(dir, 'rclone'), 0o755);
   const code = `const { performBackup } = await import(${JSON.stringify(join(import.meta.dir, 'backup.js'))});
     const { db } = await import(${JSON.stringify(join(import.meta.dir, 'database.js'))});
-    const attempt = () => performBackup('manual').then(() => 'ok', (e) => e.message);
+    const attempt = (timeouts) => performBackup('manual', timeouts).then(() => 'ok', (e) => e.message);
     const results = ${script};
     console.log('RESULT' + JSON.stringify({ results, runs: db.query('SELECT status FROM backup_runs').all().map((r) => r.status) }));
     process.exit(0);`;
@@ -42,4 +42,13 @@ test('backup: um segundo pedido em simultâneo é recusado; depois de acabar vol
   const { results, runs } = run('nada', '[...await Promise.all([attempt(), attempt()]), await attempt()]');
   expect(results).toEqual(['ok', 'Já há um backup em curso.', 'ok']);
   expect(runs).toEqual(['success', 'success']);
+});
+
+test('backup: um rclone preso é interrompido no prazo, fica registado e o backup seguinte corre', () => {
+  const started = Date.now();
+  const { results, runs } = run('preso', '[await attempt({ database: 10000, data: 300 }), await attempt()]');
+  expect(Date.now() - started).toBeLessThan(15_000);
+  expect(results[0]).toContain('rclone sync interrompido');
+  expect(results[1]).toBe('ok');
+  expect(runs).toEqual(['error', 'success']);
 });

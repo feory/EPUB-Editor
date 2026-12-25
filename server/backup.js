@@ -6,9 +6,20 @@ import { join } from 'path';
 import { db, stmt } from './database.js';
 import { DATA_DIR, TEMP_DIR } from './config.js';
 import { b2Configured, b2RcloneRemote } from './b2-client.js';
+import { runTool } from './run-tool.js';
 import { createScheduler } from './scheduled-cleanup.js';
 
 const DEFAULT_SCHEDULE = '0 3 * * *'; // 03:00 diariamente — usado sem valor guardado, ou valor inválido
+
+// Prazos largos (o primeiro envio pode levar horas); sem eles um rclone preso deixava `running` ligado e recusava todos os backups seguintes.
+const TIMEOUTS = { database: 60 * 60_000, data: 12 * 60 * 60_000 };
+
+async function rclone(args, label, timeoutMs) {
+  const { exitCode, stderr, interrupted } = await runTool(['rclone', ...args], timeoutMs);
+  if (interrupted) throw new Error(`${label} interrompido antes de acabar (limite de ${Math.round(timeoutMs / 60_000)} min): ${stderr}`);
+  if (exitCode !== 0) throw new Error(`${label} falhou (${exitCode}): ${stderr}`);
+  return stderr;
+}
 
 // Mirror de data/ inteira (todos os livros: ativos, Reciclagem, histórico, relatórios ACE)
 // para "<bucket>/data" no B2, via `rclone sync` — só transfere o que mudou desde a última
@@ -20,26 +31,19 @@ const DEFAULT_SCHEDULE = '0 3 * * *'; // 03:00 diariamente — usado sem valor g
 // Partilhado pelo botão manual (runBackup, exige admin) e pelo agendamento (source='cron').
 // A base de dados (utilizadores, registo dos livros, partilhas, comentários, definições) fica fora de data/: sem isto, repor o
 // B2 dava só pastas órfãs. VACUUM INTO tira uma cópia consistente com a BD em uso; vai para "<bucket>/db/ebooks.db".
-async function backupDatabase() {
+async function backupDatabase(timeoutMs) {
   const tmp = join(TEMP_DIR, `ebooks-backup-${Date.now()}.db`);
   mkdirSync(TEMP_DIR, { recursive: true });
   try {
     db.run('VACUUM INTO ?', [tmp]);
-    const proc = Bun.spawn(['rclone', 'copyto', tmp, b2RcloneRemote('db/ebooks.db')], { stdout: 'ignore', stderr: 'pipe' });
-    const [exitCode, stderr] = await Promise.all([proc.exited, Bun.readableStreamToText(proc.stderr)]);
-    if (exitCode !== 0) throw new Error(`rclone copyto (base de dados) falhou (${exitCode}): ${stderr}`);
+    await rclone(['copyto', tmp, b2RcloneRemote('db/ebooks.db')], 'rclone copyto (base de dados)', timeoutMs);
   } finally {
     rmSync(tmp, { force: true });
   }
 }
 
-async function syncData() {
-  const proc = Bun.spawn(
-    ['rclone', 'sync', DATA_DIR, b2RcloneRemote('data'), '--fast-list', '-v', '--stats-one-line'],
-    { stdout: 'ignore', stderr: 'pipe' }, // stdout nunca é lido — 'pipe' sem dreno enche o buffer do SO e trava o processo se o rclone alguma vez escrever lá
-  );
-  const [exitCode, stderr] = await Promise.all([proc.exited, Bun.readableStreamToText(proc.stderr)]);
-  if (exitCode !== 0) throw new Error(`rclone sync falhou (${exitCode}): ${stderr}`);
+async function syncData(timeoutMs) {
+  const stderr = await rclone(['sync', DATA_DIR, b2RcloneRemote('data'), '--fast-list', '-v', '--stats-one-line'], 'rclone sync', timeoutMs);
   // --stats-one-line escreve 1 linha de resumo (Transferred/Checks/Deleted/...) em cada tick +
   // no fim — a última linha não-vazia do stderr é sempre essa.
   return stderr.trim().split('\n').filter(Boolean).pop() ?? 'sem resumo';
@@ -47,7 +51,7 @@ async function syncData() {
 
 let running = false; // um processo só: o botão manual e o cron nunca correm dois mirrors ao mesmo tempo
 
-export async function performBackup(source = 'manual') {
+export async function performBackup(source = 'manual', timeouts = TIMEOUTS) {
   if (!b2Configured()) throw new Error('B2 não configurado (B2_KEY_ID/B2_APPLICATION_KEY/B2_BUCKET_NAME em falta no .env).');
   if (running) throw new Error('Já há um backup em curso.');
   running = true;
@@ -57,8 +61,8 @@ export async function performBackup(source = 'manual') {
     // não pode deixar a BD sem backup, nem o contrário.
     const errors = [];
     const attempt = (copy) => copy().catch((err) => { errors.push(err.message); });
-    await attempt(backupDatabase);
-    const summary = await attempt(syncData);
+    await attempt(() => backupDatabase(timeouts.database));
+    const summary = await attempt(() => syncData(timeouts.data));
     if (errors.length) {
       const message = errors.join('\n');
       stmt.finishBackupRun.run('error', message, runId);
