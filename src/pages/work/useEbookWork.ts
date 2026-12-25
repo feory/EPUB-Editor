@@ -304,8 +304,11 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
     const handleLinkIndiceEntryManual = useCallback((pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) =>
         applyEdit(bookEdit.linkIndiceEntry(getBook(), pIndex, indiceChapterIndex, targetChapterIndex, subIndex, savedSubtitleStyles(isbn ?? '') ?? undefined)), [applyEdit, getBook, isbn]);
     // Lido só ao abrir o dropdown "Ligar a…" (split do livro inteiro — não corre a cada edição).
-    const getIndiceSubtitles = useCallback(
-        () => listSubtitles(getBook().parts, savedSubtitleStyles(isbn ?? '') ?? undefined),
+    const getIndiceTargets = useCallback(
+        (current: string) => {
+            const { parts } = getBook();
+            return { subtitles: listSubtitles(parts, savedSubtitleStyles(isbn ?? '') ?? undefined), currentChapterIndex: current ? parts.findIndex((p) => p.includes(`id="${current}"`)) : -1 };
+        },
         [getBook, isbn],
     );
     // Plano da IA: a transação (aplicar / reverter, tudo-ou-nada) vive em ai/aiTransaction.ts; aqui só se ligam as portas ao React.
@@ -463,7 +466,7 @@ export function useEbookWork(isbn: string | undefined, editorRef?: RefObject<Wor
         getParagraphStyles,
         handleFormatIndex,
         handleLinkIndiceEntryManual,
-        getIndiceSubtitles,
+        getIndiceTargets,
         handleFixLinks,
         handleGeneratePageList,
         countInWholeBook,

@@ -365,7 +365,7 @@ export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: numbe
     const found = findEntryParagraph(entryContent, pIndex);
     if (!found) return { parts: rawParts, ok: false, reason: 'entry-paragraph-not-found' };
 
-    let id = chapterTargetId(targetChapterIndex);
+    let id: string;
     let anchorPos = -1; // -1 = nada a inserir (âncora já existe)
     if (subIndex !== undefined) {
         const sub = findSubtitles(targetContent, styles)[subIndex];
@@ -373,9 +373,25 @@ export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: numbe
         const existing = sub.id ?? chapterAnchorIdAfter(targetContent, sub.end);
         if (existing) id = existing;
         else {
-            const used = [...targetContent.matchAll(pickedSubIdPattern(targetChapterIndex))].map(x => Number(x[1]));
+            const used = [...rawParts.join('').matchAll(pickedSubIdPattern(targetChapterIndex))].map(x => Number(x[1]));
             id = pickedSubTargetId(targetChapterIndex, Math.max(0, ...used) + 1);
             anchorPos = sub.end;
+        }
+    } else {
+        // O nº no id é o da posição quando a âncora foi criada: entrando ou saindo capítulos deixa de bater. Usa-se a que o capítulo já tem; sem ela, um id livre.
+        const marker = matchChapterMarkerElement(targetContent);
+        const own = chapterTargetId(targetChapterIndex);
+        const existing = (marker && chapterAnchorIdAfter(targetContent, marker.raw.length)) ?? chapterAnchorIdAfter(targetContent, headingPrefixLength(targetContent))
+            ?? (targetContent.includes(`id="${own}"`) ? own : undefined);
+        if (existing) id = existing;
+        else if (!marker) return { parts: rawParts, ok: false, reason: 'target-marker-missing' }; // marcador corrompido/ausente
+        else {
+            const book = rawParts.join('');
+            let n = targetChapterIndex;
+            if (book.includes(`id="${own}"`)) for (n = rawParts.length; book.includes(`id="${chapterTargetId(n)}"`);) n++;
+            id = chapterTargetId(n);
+            // Logo a seguir ao MARCADOR (não headingPrefixLength: essa exige heading imediatamente a seguir, e pode haver uma imagem entre os dois).
+            anchorPos = marker.raw.length;
         }
     }
     // religar: tira um idx-link já existente neste parágrafo antes de pôr o novo (só neste <p> —
@@ -384,17 +400,6 @@ export function linkOneIndiceEntry(rawParts: string[], indiceChapterIndex: numbe
     const parts = rawParts.slice();
     parts[indiceChapterIndex] = entryContent.slice(0, found.start) + newP + entryContent.slice(found.end);
 
-    // âncora no capítulo alvo — só insere se ainda não lá estiver (reexecução/religação idempotente).
-    // Logo a seguir ao MARCADOR (não headingPrefixLength: essa exige heading imediatamente a
-    // seguir, o que o automático em lote usa para EXCLUIR silenciosamente capítulos sem essa
-    // adjacência dos seus candidatos — aqui o alvo já foi escolhido explicitamente pelo
-    // utilizador no dropdown, por isso não pode falhar só por, p.ex., haver uma imagem entre o
-    // marcador e o heading).
-    if (subIndex === undefined && !targetContent.includes(`id="${id}"`)) {
-        const marker = matchChapterMarkerElement(targetContent);
-        if (!marker) return { parts: rawParts, ok: false, reason: 'target-marker-missing' }; // marcador corrompido/ausente
-        anchorPos = marker.raw.length;
-    }
     if (anchorPos >= 0) parts[targetChapterIndex] = targetContent.slice(0, anchorPos) + chapterAnchorHtml(id) + targetContent.slice(anchorPos);
 
     return { parts, ok: true };

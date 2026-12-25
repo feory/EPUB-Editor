@@ -6,10 +6,12 @@ import { miniMenuAnchor, placePanelBesideMiniMenu } from './popupDismiss';
 
 const PANEL_HEIGHT = 440; // cabeçalho com a pesquisa + a lista (max-h-80) + folga
 
+export interface IndiceLinkTargets { subtitles: IndiceLinkSubtitle[]; currentChapterIndex: number }
+
 interface Options {
     chapters: IndiceLinkChapter[];
     activeChapterIndex: number;
-    getSubtitles?: () => IndiceLinkSubtitle[];
+    getTargets?: (current: string) => IndiceLinkTargets;
     onLink?: (pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
 }
 
@@ -18,13 +20,13 @@ interface Options {
  * só vez, por isso `open` não pode depender de props: lê os subtítulos NA HORA, via ref); `element` é o painel a
  * montar. Muda o capítulo aberto → fecha (o `pIndex` guardado deixa de valer).
  */
-export function useIndiceLinkPanel(editorRef: React.MutableRefObject<TinyMCEEditor | null>, { chapters, activeChapterIndex, getSubtitles, onLink }: Options) {
-    const [state, setState] = useState<{ top?: number; bottom?: number; maxHeight: number; left: number; pIndex: number; currentTarget: string; subtitles: IndiceLinkSubtitle[]; chapter: number } | null>(null);
-    const live = useLive({ getSubtitles, activeChapterIndex });
+export function useIndiceLinkPanel(editorRef: React.MutableRefObject<TinyMCEEditor | null>, { chapters, activeChapterIndex, getTargets, onLink }: Options) {
+    const [state, setState] = useState<{ top?: number; bottom?: number; maxHeight: number; left: number; pIndex: number; currentTarget: string; chapter: number } & IndiceLinkTargets | null>(null);
+    const live = useLive({ getTargets, activeChapterIndex });
     if (state && state.chapter !== activeChapterIndex) setState(null);
     const close = () => setState(null);
     const open = (pIndex: number, currentTarget: string) =>
-        setState({ left: miniMenuAnchor().left, ...placePanelBesideMiniMenu(PANEL_HEIGHT), pIndex, currentTarget, subtitles: live.current.getSubtitles?.() ?? [], chapter: live.current.activeChapterIndex });
+        setState({ left: miniMenuAnchor().left, ...placePanelBesideMiniMenu(PANEL_HEIGHT), pIndex, currentTarget, ...(live.current.getTargets?.(currentTarget) ?? { subtitles: [], currentChapterIndex: -1 }), chapter: live.current.activeChapterIndex });
     const element = state && (
         <IndiceLinkPanel
             {...state}

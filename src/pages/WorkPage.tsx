@@ -685,7 +685,7 @@ export function WorkPage() {
                 toggles={editorToggles}
                 onVisiblePageChange={setEditorVisiblePage}
                 onLinkIndiceEntry={work.handleLinkIndiceEntryManual}
-                getIndiceSubtitles={work.getIndiceSubtitles}
+                getIndiceTargets={work.getIndiceTargets}
                 onAddComment={editorActions.onAddComment}
                 onOpenPanel={editorActions.onOpenPanel}
                 textPanelOpen={sidebars.showTextSidebar}

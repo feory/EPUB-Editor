@@ -61,8 +61,7 @@ import type { TinyMCEEditor } from '../editor/types';
 import { attachContentChannel, type ContentChannel } from '../editor/contentChannel';
 import { pickFolio } from '../../../services/page-list/nearest-page';
 import { normalizeEditorBody } from '../editor/normalizeBody';
-import type { IndiceLinkSubtitle } from '../editor/overlays/IndiceLinkPanel';
-import { useIndiceLinkPanel } from '../editor/overlays/useIndiceLinkPanel';
+import { useIndiceLinkPanel, type IndiceLinkTargets } from '../editor/overlays/useIndiceLinkPanel';
 import { clickKind, type AiScope } from '../editor/aiScope';
 import type { GrammarMatch } from '../hooks/useEbookGrammar';
 import { imageSrc, imageIdsOf, bustSrc, imageTag } from '../../../utils/book-image';
@@ -97,7 +96,7 @@ interface WorkEditorProps {
     toggles?: EditorToggles;                        // botões de alternar da barra (Ver PDF, Modo livre, Modo Foco): ligado + clique
     onVisiblePageChange?: (page: number) => void;
     onLinkIndiceEntry?: (pIndex: number, indiceChapterIndex: number, targetChapterIndex: number | null, subIndex?: number) => void; // null = remover ligação
-    getIndiceSubtitles?: () => IndiceLinkSubtitle[];
+    getIndiceTargets?: (current: string) => IndiceLinkTargets;
     onAddComment?: (anchorId: string) => void;
     onOpenPanel?: (panel: 'box' | 'table' | 'text', tab?: 'caixa') => void; // abre o painel de edição do bloco ('box', com `tab` o separador) ou do texto selecionado ('text')
     textPanelOpen?: boolean;
@@ -184,7 +183,7 @@ function refreshImageInEditor(editor: TinyMCEEditor | null, imageId: string) {
 
 const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
     { htmlContent, setHtmlContent, isDragOver, onDragOver, onDragLeave, onDrop, isbn, title,
-        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceSubtitles, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, getBookPages, editorFont = 'default', editorFontSize = 'default' },
+        activeChapterIndex, chapters, onCountInWholeBook, onReplaceInWholeBook, onGrammarCheck, onGrammarClick, onSave, onExport, grammarCache, onImageUploaded, toggles = {}, onVisiblePageChange, onLinkIndiceEntry, getIndiceTargets, onAddComment, onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly, getBookPages, editorFont = 'default', editorFontSize = 'default' },
     ref
 ) => {
     const editorRef = useRef<TinyMCEEditor | null>(null);
@@ -197,7 +196,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
         onOpenPanel, textPanelOpen, onBlockChange, onSelectedBlock, aiOpen, readOnly,
         onSave, onExport, onGrammarClick, onAddComment,
     });
-    const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getSubtitles: getIndiceSubtitles, onLink: onLinkIndiceEntry });
+    const indiceLinkPanel = useIndiceLinkPanel(editorRef, { chapters, activeChapterIndex, getTargets: getIndiceTargets, onLink: onLinkIndiceEntry });
     const syncEditorHeightRef = useRef<() => void>(() => {});
     const overlays = useBlockOverlays(editorRef, {
         activeChapterIndex, onCountInWholeBook, onReplaceInWholeBook,

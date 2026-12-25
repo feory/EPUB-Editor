@@ -512,3 +512,28 @@ test('linkIndiceEntries: a âncora de subtítulo a que já nada liga sai', () =>
     const { parts } = linkIndiceEntries([toc('<p>Lua</p>'), chapter('1', 'Lua', '<p class="p-bold">Vale</p><p class="chapter-anchor" id="idx-anchor-1-4"></p>')]);
     expect(parts[1]).not.toContain('idx-anchor-1-4');
 });
+
+test('linkOneIndiceEntry: depois de entrar um capítulo no meio, ligar à mão não repete o id de outro capítulo', () => {
+    const linked = linkIndiceEntries([toc('<p>Introdução</p><p>Desenvolvimento</p><p>Entrada</p>'), chapter('1', 'Introdução'), chapter('2', 'Desenvolvimento')]).parts;
+    const moved = [linked[0], chapter('0', 'Prefácio'), linked[1], linked[2]];
+    const { parts: out, ok } = linkOneIndiceEntry(moved, 0, 3, 1); // "Entrada" → Prefácio, agora na posição da Introdução
+    expect(ok).toBe(true);
+    const ids = [...out.join('').matchAll(/ id="([^"]*)"/g)].map(m => m[1]);
+    expect(new Set(ids).size).toBe(ids.length);
+    const target = out[0].match(/data-target="([^"]*)">Entrada/)![1];
+    expect(out[1]).toContain(`id="${target}"`);
+    // o capítulo que já tem âncora usa-a, mesmo com o número da posição antiga
+    const again = linkOneIndiceEntry(moved, 0, 3, 3).parts;
+    expect(again[0]).toContain('data-target="idx-anchor-2">Entrada');
+    expect(again[3]).toBe(moved[3]);
+});
+
+test('linkOneIndiceEntry: a âncora de um subtítulo é única no livro inteiro', () => {
+    const sub = '<p>corpo</p><h2>Parte</h2><p>x</p>';
+    const first = linkOneIndiceEntry([toc('<p>A</p><p>B</p>'), chapter('1', 'Um', sub)], 0, 1, 1, 0).parts;
+    const moved = [first[0], chapter('0', 'Novo', sub), first[1]];
+    const out = linkOneIndiceEntry(moved, 0, 2, 1, 0).parts;
+    const ids = [...out.join('').matchAll(/ id="([^"]*)"/g)].map(m => m[1]);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+});
