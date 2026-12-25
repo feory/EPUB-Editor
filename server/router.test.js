@@ -181,3 +181,24 @@ test('um livro na reciclagem lê-se mas não aceita gravações (409 trashed); s
   expect((await call(owner, 'POST', `/api/ebooks/${isbn}/presence`, { client: 'A' })).status).toBe(200);
   expect((await call(owner, 'GET', `/api/ebooks/${isbn}/share`)).status).toBe(200);
 });
+
+test('fechar o separador: a gravação da saída que chega depois de libertar o livro ainda entra; só essa, e nunca por cima de outra', async () => {
+  const owner = makeUser();
+  const isbn = makeEbook(owner);
+  const as = (client) => (method, path, body) => call(owner, method, `/api/ebooks/${isbn}/${path}`, { client, body });
+  const a = as('A'), b = as('B'), c = as('C');
+  await a('POST', 'presence'); await b('POST', 'presence'); await c('POST', 'presence');
+  const { filename: base } = await (await a('POST', 'content', { content: '<p>um</p>' })).json();
+
+  await a('DELETE', 'presence');
+  expect((await a('POST', 'content', { content: '<p>dois</p>', base })).status).toBe(200);
+  expect((await a('PUT', 'metadata', { title: 'T' })).status).toBe(409); // só o texto
+
+  // B não chegou a carregar a versão nova: é avisado, não a apaga
+  const old = await b('POST', 'content', { content: '<p>B sobre a antiga</p>', base });
+  expect([old.status, (await old.json()).error]).toEqual([409, 'stale']);
+
+  // C saiu sem nunca ter tido o lock: não ganha direito a gravar
+  await c('DELETE', 'presence');
+  expect((await (await c('POST', 'content', { content: '<p>C</p>' })).json()).error).toBe('locked');
+});

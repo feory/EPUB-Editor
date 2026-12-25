@@ -177,7 +177,9 @@ export async function handleRequest(req) {
 
       // Write-lock: só o detentor do lock pode escrever quando alguém está presente
       if (writes && !isLockExempt(hit, rest)
-          && presence.anyonePresent(isbn) && !presence.isHolder(isbn, clientId)) {
+          && presence.anyonePresent(isbn) && !presence.isHolder(isbn, clientId)
+          // A gravação de quem acabou de fechar o separador ainda entra; se outro já gravou, saveContent recusa-a (stale).
+          && !(method === "POST" && rest.join('/') === 'content' && presence.justLeft(isbn, clientId))) {
         return Response.json({ error: 'locked', editor: presence.holderEmail(isbn) }, { status: 409, headers: corsHeaders });
       }
 
