@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { CheckCircle2, AlertCircle, Loader2, X } from 'lucide-react';
 
@@ -58,8 +58,10 @@ export const NotificationProvider: React.FC<{ children: ReactNode }> = ({ childr
     setNotifications([]);
   }, []);
 
+  const api = useMemo(() => ({ showNotification, hideNotification, clearNotifications }), [showNotification, hideNotification, clearNotifications]);
+
   return (
-    <NotificationContext.Provider value={{ showNotification, hideNotification, clearNotifications }}>
+    <NotificationContext.Provider value={api}>
       {children}
       <div className="fixed bottom-6 left-1/2 -translate-x-1/2 items-center flex flex-col gap-3 z-[2000] pointer-events-none">
         {notifications.map((n) => (
