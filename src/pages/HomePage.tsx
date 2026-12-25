@@ -1,15 +1,14 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Loader2, Search, X, Trash2 } from 'lucide-react';
 import { BusyOverlay } from '../components/BusyOverlay';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { ebooksApi } from '../api/ebooks-api';
 import type { Ebook } from '../api/ebooks-api';
 import type { AxiosError } from 'axios';
 import { useNotification } from '../context/NotificationContext';
-import { scanEpubClasses } from '../services/import/epub-importer';
-import { importEpub } from '../services/import/import-epub';
 import type { EpubClassInfo } from '../services/import/epub-legacy';
 import { MetadataModal } from './work/modals/MetadataModal';
 import { CreateEbookModal } from './home/CreateEbookModal';
@@ -25,15 +24,15 @@ import { UserMenu } from './home/UserMenu';
 import { labelOf } from '../utils/person';
 import { NotificationsBell } from './home/NotificationsBell';
 import { AccountModal } from './home/AccountModal';
-import { EpubMappingModal } from './EpubMappingModal';
-import { IndesignImportModal } from './IndesignImportModal';
-import { IndesignAssistantPanel } from './indesign-ai/IndesignAssistantPanel';
 import { AiLauncher } from './work/components/AiLauncher';
-import { analyzeBook, optimizeBook, type BookMap, type LineBreakSummary } from '../services/indesign/commands';
+import type { BookMap, LineBreakSummary } from '../services/indesign/commands';
 import type { Endnotes } from '../services/indesign/endnotes';
-import { editorExportCss } from '../services/indesign/editor';
-import baseStyles from '../services/indesign/estilos-base.json';
 import { DEFAULT_CSS } from '../context/StyleContext';
+
+// A importação e o assistente só se descarregam quando se usam.
+const EpubMappingModal = lazy(() => import('./EpubMappingModal').then(m => ({ default: m.EpubMappingModal })));
+const IndesignImportModal = lazy(() => import('./IndesignImportModal').then(m => ({ default: m.IndesignImportModal })));
+const IndesignAssistantPanel = lazy(() => import('./indesign-ai/IndesignAssistantPanel').then(m => ({ default: m.IndesignAssistantPanel })));
 
 type ViewMode = 'table' | 'grid';
 
@@ -121,6 +120,7 @@ export function HomePage() {
     const importEpubMutation = useMutation({
         // `into`: livro da plataforma antiga que já existe; passa a Em Progresso só depois de o conteúdo estar gravado.
         mutationFn: async ({ file, mapping, into }: { file: File; mapping?: Record<string, string>; into?: string }) => {
+            const { importEpub } = await import('../services/import/import-epub');
             const isbn = await importEpub(file, mapping, ebooksApi, setImportStep, into);
             if (into) await ebooksApi.updateStatus(into, 'in_progress');
             return isbn;
@@ -143,6 +143,8 @@ export function HomePage() {
         setImportStep('A analisar o EPUB do InDesign…');
         try {
             const bytes = new Uint8Array(await file.arrayBuffer());
+            const { analyzeBook } = await import('../services/indesign/commands');
+            const { default: baseStyles } = await import('../services/indesign/estilos-base.json');
             const { map, alreadyOptimized, lineBreaks, endnotes } = await analyzeBook(bytes, { baseStyles });
             // já no formato da app (ex. ficheiro de optimizados/): nada a decidir nem a optimizar → importa direto
             if (alreadyOptimized) {
@@ -162,6 +164,8 @@ export function HomePage() {
         setIndesignBusy(true);
         setImportStep('A optimizar para os estilos do editor…');
         try {
+            const { optimizeBook } = await import('../services/indesign/commands');
+            const { editorExportCss } = await import('../services/indesign/editor');
             // Política (o que bloqueia / o que só avisa) vive em optimizeBook — igual à CLI.
             const { bytes, problems, warnings } = await optimizeBook(indesign.bytes, map, editorExportCss(DEFAULT_CSS), { joinLineBreaks, moveEndnotes });
             const listed = problems.map(p => p.message).join(' · ');
@@ -191,6 +195,7 @@ export function HomePage() {
         setScanningEpub(true);
         setImportStep('A analisar o EPUB…');
         try {
+            const { scanEpubClasses } = await import('../services/import/epub-importer');
             const { legacy, classes } = await scanEpubClasses(file);
             if (legacy && classes.length) setEpubMapping({ file, classes, into });
             else importEpubMutation.mutate({ file, into });
@@ -529,6 +534,7 @@ export function HomePage() {
                 />
             )}
 
+            <ErrorBoundary><Suspense fallback={<BusyOverlay fixed message="A abrir…" />}>
             {indesign && (
                 <IndesignImportModal
                     fileName={indesign.file.name}
@@ -551,6 +557,7 @@ export function HomePage() {
                     onConfirm={(mapping) => { importEpubMutation.mutate({ file: epubMapping.file, mapping, into: epubMapping.into }); setEpubMapping(null); }}
                 />
             )}
+            </Suspense></ErrorBoundary>
         </div>
     );
 }
