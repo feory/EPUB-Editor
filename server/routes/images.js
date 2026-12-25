@@ -124,7 +124,8 @@ function sanitizeName(name) {
     // sem normalizar, o mesmo nome sanitiza para IDs diferentes consoante a forma Unicode de origem.
     .replace(/[^a-zA-Z0-9._-]/g, '_')
     .replace(/_{2,}/g, '_')
-    .replace(/^_+|_+$/g, '');
+    .replace(/\.{2,}/g, '.') // "..": safeSegment recusa-o e a imagem não se abria nem apagava
+    .replace(/^[._]+|[._]+$/g, '') || 'image';
 }
 
 // One readdir instead of up to 9 existsSync probes (non-blocking + fewer syscalls).
@@ -288,7 +289,7 @@ export async function batchImages(req, isbn) {
   for (const file of images) {
     // EPS vetorial → rasterizar com Ghostscript (cor, alta-res) e guardar como PNG.
     if (/\.eps$/i.test(file.name)) {
-      const id = sanitizeName(file.name.replace(/\.eps$/i, '')) || 'image';
+      const id = sanitizeName(file.name.replace(/\.eps$/i, ''));
       const png = await epsToPng(await file.arrayBuffer());
       if (png) { await replaceImage(imagesDir, thumbnailsDir, id, `${id}.png`, png); saved.push({ id, filename: `${id}.png` }); }
       else debugLog(`[EPS] conversão falhou (gs ausente?): ${file.name}`);
@@ -296,7 +297,7 @@ export async function batchImages(req, isbn) {
     }
     // PSD (Photoshop) → rasterizar com ImageMagick e guardar como PNG.
     if (/\.psd$/i.test(file.name)) {
-      const id = sanitizeName(file.name.replace(/\.psd$/i, '')) || 'image';
+      const id = sanitizeName(file.name.replace(/\.psd$/i, ''));
       const png = await psdToPng(await file.arrayBuffer());
       if (png) { await replaceImage(imagesDir, thumbnailsDir, id, `${id}.png`, png); saved.push({ id, filename: `${id}.png` }); }
       else debugLog(`[PSD] conversão falhou (ImageMagick ausente?): ${file.name}`);
@@ -304,7 +305,7 @@ export async function batchImages(req, isbn) {
     }
     // TIFF (fotografia de alta resolução) → sem suporte em browsers, rasterizar para JPEG.
     if (/\.tiff?$/i.test(file.name)) {
-      const id = sanitizeName(file.name.replace(/\.tiff?$/i, '')) || 'image';
+      const id = sanitizeName(file.name.replace(/\.tiff?$/i, ''));
       const jpeg = await tiffToJpeg(await file.arrayBuffer());
       if (jpeg) { await replaceImage(imagesDir, thumbnailsDir, id, `${id}.jpg`, jpeg); saved.push({ id, filename: `${id}.jpg` }); }
       else debugLog(`[TIFF] conversão falhou (sharp ausente?): ${file.name}`);

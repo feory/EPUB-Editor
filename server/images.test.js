@@ -76,3 +76,13 @@ test('renameImage: recusa um nome já usado por outra imagem, mesmo com outra ex
 
   expect((await rename('origem', 'livre')).status).toBe(200);
 });
+
+test('nomes com pontos seguidos ficam com um id que se abre e se apaga, igual ao que o cliente prevê', async () => {
+  const { sanitizeImageFilename } = await import('../src/utils/format.ts');
+  const { safeSegment } = await import('./response.js');
+  for (const name of ['a..b.png', 'Figura 1...png', '.escondida.jpg', 'fim._.png', '___.png', '....png']) {
+    const { saved: [{ id, filename }] } = await (await upload(name, 'image/png')).json();
+    expect(safeSegment(id)).toBe(true);
+    expect({ id, filename }).toEqual({ id: sanitizeImageFilename(name).imageId, filename: sanitizeImageFilename(name).filename });
+  }
+});
