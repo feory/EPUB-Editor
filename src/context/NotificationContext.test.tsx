@@ -22,6 +22,8 @@ test('mostrar e fechar um aviso não redesenha quem usa useNotification', async 
     await act(async () => { id = api.showNotification('success', 'Gravado', 0); });
     expect(host.textContent).toContain('Gravado');
     await act(async () => { api.hideNotification(id); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 320)); }); // o aviso só sai ao fim da animação: sem esperar, o temporizador rebentava noutro teste
+    expect(host.textContent).not.toContain('Gravado');
     expect(renders).toBe(1);
     await act(async () => root.unmount());
 });
