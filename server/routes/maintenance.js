@@ -7,7 +7,7 @@ import { DATA_DIR, EPUBCHECK_JAR } from '../config.js';
 import { debugLog } from '../log.js';
 import { stmt } from '../database.js';
 import { b2Configured } from '../b2-client.js';
-import { runAndLog, rescheduleBackup } from '../backup.js';
+import { backupProgress, hideKeys, runAndLog, rescheduleBackup } from '../backup.js';
 import { parseCron } from '../cron-schedule.js';
 import * as presence from '../presence.js';
 import { runTool } from '../run-tool.js';
@@ -206,7 +206,9 @@ export async function getPresence(user) {
 export async function getBackupLog(user) {
   const adminErr = requireAdmin(user);
   if (adminErr) return adminErr;
-  return Response.json({ data: stmt.listBackupRuns.all() }, { headers: corsHeaders });
+  // hideKeys também aqui: os registos antigos foram gravados com as credenciais.
+  const data = stmt.listBackupRuns.all().map((run) => ({ ...run, summary: hideKeys(run.summary), ...(run.status === 'running' && { progress: backupProgress() }) }));
+  return Response.json({ data }, { headers: corsHeaders });
 }
 
 // Horário do cron de backup (separador Backup do Painel) — aplicado de imediato ao

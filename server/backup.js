@@ -14,8 +14,12 @@ const DEFAULT_SCHEDULE = '0 3 * * *'; // 03:00 diariamente — usado sem valor g
 // Prazos largos (o primeiro envio pode levar horas); sem eles um rclone preso deixava `running` ligado e recusava todos os backups seguintes.
 const TIMEOUTS = { database: 60 * 60_000, data: 12 * 60 * 60_000 };
 
-async function rclone(args, label, timeoutMs) {
-  const { exitCode, stderr, interrupted } = await runTool(['rclone', ...args], timeoutMs);
+/** O rclone repete o destino nas mensagens de erro, com as credenciais do B2 lá dentro. */
+export const hideKeys = (text) => text?.replace(/account=[^,]*,key=[^:]*:/g, 'account=…,key=…:') ?? null;
+
+async function rclone(args, label, timeoutMs, onStderr) {
+  const { exitCode, stderr: raw, interrupted } = await runTool(['rclone', ...args], timeoutMs, onStderr);
+  const stderr = hideKeys(raw);
   if (interrupted) throw new Error(`${label} interrompido antes de acabar (limite de ${Math.round(timeoutMs / 60_000)} min): ${stderr}`);
   if (exitCode !== 0) throw new Error(`${label} falhou (${exitCode}): ${stderr}`);
   return stderr;
@@ -42,8 +46,20 @@ async function backupDatabase(timeoutMs) {
   }
 }
 
+// Progresso da sincronização em curso (só em memória), para o Painel; null = ainda a preparar, ou nada a correr.
+let progress = null;
+export const backupProgress = () => progress;
+
+/** A última linha de estado do rclone em `text` ("1.5 MiB / 8 MiB, 19%, 1 MiB/s, ETA 6s"), ou null. Sem nada para enviar não há percentagem. */
+export function parseProgress(text) {
+  const m = [...text.matchAll(/([\d.]+ \w+) \/ ([\d.]+ \w+), (\d+)%, ([\d.]+ \w+\/s), ETA (\S+)/g)].pop();
+  return m && { done: m[1], total: m[2], percent: Number(m[3]), speed: m[4], eta: m[5] === '-' ? null : m[5] };
+}
+
 async function syncData(timeoutMs) {
-  const stderr = await rclone(['sync', DATA_DIR, b2RcloneRemote('data'), '--fast-list', '-v', '--stats-one-line'], 'rclone sync', timeoutMs);
+  // 32 envios em paralelo (por omissão são 4): quase tudo são ficheiros pequenos, e é o que o rclone recomenda para o B2.
+  const stderr = await rclone(['sync', DATA_DIR, b2RcloneRemote('data'), '--fast-list', '--transfers', '32', '-v', '--stats-one-line', '--stats', '3s'], 'rclone sync', timeoutMs,
+    (text) => { progress = parseProgress(text) ?? progress; });
   // --stats-one-line escreve 1 linha de resumo (Transferred/Checks/Deleted/...) em cada tick +
   // no fim — a última linha não-vazia do stderr é sempre essa.
   return stderr.trim().split('\n').filter(Boolean).pop() ?? 'sem resumo';
@@ -71,8 +87,14 @@ export async function performBackup(source = 'manual', timeouts = TIMEOUTS) {
     stmt.finishBackupRun.run('success', summary, runId);
     return { summary };
   } finally {
+    progress = null;
     running = false;
   }
+}
+
+// No arranque não há nenhum backup a correr: o que ficou 'running' morreu com o servidor anterior e nunca mais mudava no Painel.
+export function closeInterruptedRuns() {
+  db.run("UPDATE backup_runs SET status = 'error', finished_at = datetime('now'), summary = 'Interrompido: o servidor reiniciou a meio.' WHERE status = 'running'");
 }
 
 // Corre performBackup e regista sucesso/erro nos logs do servidor — partilhado pelo botão

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { PasswordInput } from '../components/PasswordInput';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,6 +19,7 @@ import { AiTab } from './painel/AiTab';
 import { AiUsage } from './painel/AiUsage';
 import { aiAdminApi } from '../api/ai-admin-api';
 import { useDialog } from '../hooks/useDialog';
+import { rcloneSize, runDuration, runError, runTransfer } from '../utils/backup-run';
 
 const PAGE_SIZE = 12; // par — enche as 2 colunas do BookTable sem sobrar 1 sozinho
 
@@ -207,7 +208,79 @@ const BACKUP_STATUS_STYLE: Record<BackupRun['status'], string> = {
     error: 'bg-rose-100 text-rose-700',
 };
 const BACKUP_STATUS_LABEL: Record<BackupRun['status'], string> = {
-    running: 'A correr', success: 'Concluído', error: 'Erro',
+    running: 'A correr', success: 'Concluído', error: 'Falha',
+};
+
+const BackupProgress: React.FC<{ progress: BackupRun['progress'] }> = ({ progress }) => {
+    if (!progress) return <>A preparar…</>;
+    const { done, total, percent, eta } = progress;
+    return (
+        <span className="flex flex-col gap-1 w-56">
+            <span className="flex items-center gap-2">
+                <span role="progressbar" aria-label="Progresso da sincronização" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="w-32 h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                    <span className="block h-full bg-primary transition-all" style={{ width: `${percent}%` }} />
+                </span>
+                <strong className="text-text-main">{percent}%</strong>
+            </span>
+            <span>{rcloneSize(done)} de {rcloneSize(total)}{eta && ` · faltam ${eta}`}</span>
+        </span>
+    );
+};
+
+// "Erro" + botão que diz qual foi. `fixed`: dentro da tabela a dica ficava cortada (overflow do cartão).
+const BackupError: React.FC<{ summary: string | null }> = ({ summary }) => {
+    const [style, setStyle] = useState<React.CSSProperties | null>(null);
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const id = useId();
+    const close = () => setStyle(null);
+    const open = () => {
+        const b = buttonRef.current!.getBoundingClientRect();
+        const right = Math.max(8, window.innerWidth - b.right - 160);
+        // Abre para o lado com mais espaço; o padding (e não uma folga) deixa levar o rato até ao texto.
+        setStyle(b.bottom < window.innerHeight / 2 ? { right, top: b.bottom, paddingTop: 6 } : { right, bottom: window.innerHeight - b.top, paddingBottom: 6 });
+    };
+    useEffect(() => {
+        if (!style) return;
+        const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+        window.addEventListener('keydown', onKey);
+        window.addEventListener('scroll', close, true);
+        return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('scroll', close, true); };
+    }, [style]);
+    const reason = runError(summary);
+    return (
+        <span className="inline-flex items-center gap-1 text-rose-700" onMouseEnter={open} onMouseLeave={close}>
+            Erro
+            <button ref={buttonRef} type="button" aria-label="Ver o erro" aria-describedby={style ? id : undefined} onFocus={open} onBlur={close} onClick={open}
+                className="p-1 rounded-full hover:bg-rose-100">
+                <Info size={14} />
+            </button>
+            {style && (
+                <span id={id} role="tooltip" className="fixed z-50 w-max max-w-[min(28rem,calc(100vw-1rem))]" style={style}>
+                    <span className="block rounded-lg bg-slate-800 text-white px-3 py-2 shadow-lg whitespace-pre-wrap break-words">
+                        <strong className="block font-semibold">{reason}</strong>
+                        {summary && summary.trim() !== reason && <span className="block mt-1 text-slate-300">{summary.trim()}</span>}
+                    </span>
+                </span>
+            )}
+        </span>
+    );
+};
+
+const BackupRunRow: React.FC<{ run: BackupRun }> = ({ run }) => {
+    const { sent, speed } = runTransfer(run.summary);
+    return (
+        <tr>
+            <td className="px-6 py-3">
+                <span className={`px-2 py-0.5 rounded-full font-semibold ${BACKUP_STATUS_STYLE[run.status]}`}>{BACKUP_STATUS_LABEL[run.status]}</span>
+            </td>
+            <td className="px-3 py-3">{run.source === 'manual' ? 'Manual' : 'Automática'}</td>
+            <td className="px-3 py-3">{formatDateTime(run.started_at)}</td>
+            <td className="px-3 py-3">{runDuration(run)}</td>
+            {run.status === 'running' && <><td className="px-3 py-3"><BackupProgress progress={run.progress} /></td><td className="px-3 py-3">{run.progress ? rcloneSize(run.progress.speed) : '—'}</td></>}
+            {run.status === 'error' && <><td className="px-3 py-1"><BackupError summary={run.summary} /></td><td className="px-3 py-3">—</td></>}
+            {run.status === 'success' && <><td className="px-3 py-3">{sent}</td><td className="px-3 py-3">{speed}</td></>}
+        </tr>
+    );
 };
 
 function formatDateTime(iso: string | null) {
@@ -215,15 +288,6 @@ function formatDateTime(iso: string | null) {
     // valores do SQLite (datetime('now')) não têm timezone — tratados como UTC (Z) para
     // converter certo para a hora local do browser.
     return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString('pt-PT');
-}
-
-// Registo de Backup: o resumo (run.summary) é o stdout CRU do rclone, com timestamp próprio
-// na hora do relógio do servidor (UTC no container) — converter só o cabeçalho para local
-// (formatDateTime) dava duas horas diferentes lado a lado no mesmo cartão (ex. "04:00:00" vs
-// "03:00:23" dentro do resumo). Mantém as duas na mesma base (UTC) para baterem certo.
-function formatDateTimeUTC(iso: string | null) {
-    if (!iso) return '—';
-    return new Date(iso.replace(' ', 'T') + 'Z').toLocaleString('pt-PT', { timeZone: 'UTC' }) + ' UTC';
 }
 
 function formatUptime(seconds: number) {
@@ -323,17 +387,18 @@ function BackupTab() {
                 {!log || log.length === 0 ? (
                     <p className="px-6 py-8 text-center text-sm text-text-muted">Ainda sem sincronizações.</p>
                 ) : (
-                    <div className="divide-y divide-border">
-                        {log.map(run => (
-                            <div key={run.id} className="px-6 py-3 flex items-center gap-4">
-                                <span className={`shrink-0 px-2 py-0.5 rounded-full text-xs font-semibold ${BACKUP_STATUS_STYLE[run.status]}`}>
-                                    {BACKUP_STATUS_LABEL[run.status]}
-                                </span>
-                                <span className="shrink-0 text-xs text-text-muted w-16">{run.source === 'manual' ? 'Manual' : 'Cron'}</span>
-                                <span className="shrink-0 text-xs text-text-muted w-44">{formatDateTimeUTC(run.started_at)}</span>
-                                <span className="min-w-0 flex-1 text-xs text-text-muted truncate" title={run.summary ?? ''}>{run.summary ?? '—'}</span>
-                            </div>
-                        ))}
+                    <div className="overflow-x-auto">
+                        <table className="w-full min-w-[760px] text-left text-xs text-text-muted tabular-nums whitespace-nowrap">
+                            <thead className="border-b border-border">
+                                <tr>
+                                    <th scope="col" className="px-6 py-2 font-semibold">Estado</th>
+                                    {['Origem', 'Início', 'Duração', 'Enviado', 'Velocidade'].map(label => <th key={label} scope="col" className="px-3 py-2 font-semibold">{label}</th>)}
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-border">
+                                {log.map(run => <BackupRunRow key={run.id} run={run} />)}
+                            </tbody>
+                        </table>
                     </div>
                 )}
             </div>

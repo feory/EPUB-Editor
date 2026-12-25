@@ -5,7 +5,7 @@ import { seedAdmin } from './seed-admin.js';
 import { cleanupTempDir } from './temp-cleanup.js';
 import { handleRequest } from './router.js';
 import { purgeRateLimitStore } from './middleware/rateLimit.js';
-import { startBackupScheduler, stopBackupScheduler } from './backup.js';
+import { closeInterruptedRuns, startBackupScheduler, stopBackupScheduler } from './backup.js';
 import { startScheduledCleanup, stopScheduledCleanup } from './scheduled-cleanup.js';
 
 if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR);
@@ -22,6 +22,7 @@ migrateGrammarToDb();
 
 // Mirror para o B2 (rclone sync) segundo o horário guardado (separador Backup do Painel,
 // backup_schedule em settings — default "0 3 * * *" sem valor guardado) — ver server/backup.js.
+closeInterruptedRuns();
 startBackupScheduler();
 // Limpeza automática de histórico + purga da Reciclagem, horário configurável (separador
 // Sistema do Painel, defaults "0 4 * * *"/"30 4 * * *") — ver server/scheduled-cleanup.js.

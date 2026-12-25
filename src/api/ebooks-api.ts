@@ -115,6 +115,7 @@ export interface BackupRun {
     status: 'running' | 'success' | 'error';
     source: 'manual' | 'cron';
     summary: string | null;
+    progress?: { done: string; total: string; percent: number; speed: string; eta: string | null } | null; // só na que está a correr; null = a preparar
 }
 
 export interface CleanupLastRun {
