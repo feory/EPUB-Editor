@@ -83,3 +83,26 @@ test('EPUB antigo: o parágrafo só com "-" antes das notas sai; noutro sítio f
     expect(html.match(/<p>-<\/p>/g)).toHaveLength(1);
     expect(html).toMatch(/<\/sup><\/p>\s*<p class="footnote" id="footnote-1"><sup>1<\/sup> - Nota<\/p>/);
 });
+
+test('EPUB antigo: classes com CSS igual ficam no mesmo grupo; títulos e classes com função conhecida, à parte', async () => {
+    const zip = await JSZip.loadAsync(await (await legacyEpub('<h2>T</h2><p class="p5 noindent">a</p><p class="p7">b</p><p class="box">c</p><p class="n">d</p>')).arrayBuffer());
+    zip.file('OEBPS/s.css', 'p.p5 {font-size:.8em} p.p7 {font-size:0.8em;} p.noindent {text-indent:0} p.box {border:1px solid}');
+    const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'livro.epub');
+    const by = Object.fromEntries((await scanEpubClasses(file)).classes.map(c => [c.name, c]));
+    expect(by.p5.group).toBe(by.p7.group!);
+    expect([by.p5.suggested, by.p7.suggested]).toEqual(['p-small', 'p-small']);
+    expect([by.h2.group, by.noindent.group, by.box.group]).toEqual([undefined, undefined, undefined]);
+    expect([by.n.group, by.n.suggested]).toEqual(['', '__drop__']);
+    // sem passar pela janela, o resultado é o das sugestões
+    expect((await extractEpub(file)).html).toContain('<p class="p-small p-non-indent">a</p><p class="p-small">b</p>');
+});
+
+test('EPUB antigo: div.naoQuebra → União; o título de capítulo sai para a frente dela, o h3 fica', async () => {
+    const zip = await JSZip.loadAsync(await (await legacyEpub(
+        '<div class="naoQuebra"><p></p><h2>Cap</h2><p>a</p><p>b</p></div><div class="naoQuebra"><h3>Sub</h3><p>c</p></div><div class="naoQuebra"><h2>Só</h2></div><p>d</p>')).arrayBuffer());
+    zip.file('OEBPS/s.css', 'div.naoQuebra{page-break-inside: avoid;}');
+    const file = new File([await zip.generateAsync({ type: 'arraybuffer' })], 'livro.epub');
+    expect((await scanEpubClasses(file)).classes.find(c => c.name === 'naoQuebra')!.suggested).toBe('noBreak');
+    expect((await extractEpub(file)).html).toBe('<h2>Cap</h2><div class="noBreak"><p>a</p><p>b</p></div><div class="noBreak"><h3>Sub</h3><p>c</p></div><h2>Só</h2><p>d</p>');
+    expect((await extractEpub(file, { naoQuebra: '__drop__' })).html).not.toContain('noBreak');
+});

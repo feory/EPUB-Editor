@@ -6,6 +6,7 @@ import { chapterTitleOf } from '../../utils/chapter-title';
 import { EDITOR_CLASSES } from '../../utils/editor-classes';
 import { CHAPTER_ANCHOR_CLASS, IDX_LINK_CLASS, epubTargetId } from '../../utils/indice-marker';
 import { customStyleClasses } from '../../utils/book-css';
+import { parseClassStyles, styleOf, type ClassStyle } from './epub-class-styles';
 
 export interface EpubMetadata {
     ebook_isbn: string;
@@ -224,34 +225,21 @@ const LEGACY_CLASS_MAP: Record<string, string> = {
     'boxtop': 'box', 'box': 'box', 'boxbottom': 'box', 'graybox': 'box box--destaque',
 };
 
-// Parseia o stylesheet do EPUB: classes com font-size < 1em (ex. p.p1{font-size:0.8em}) → "pequeno".
-function parseSmallClasses(css: string): Set<string> {
-    const small = new Set<string>();
-    for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
-        const fs = /font-size\s*:\s*([\d.]+)\s*em/.exec(m[2]);
-        if (fs && parseFloat(fs[1]) < 1) {
-            for (const c of m[1].matchAll(/\.([\w-]+)/g)) small.add(c[1]);
-        }
-    }
-    return small;
-}
-
-// Destino automático de uma classe legacy: nova→a própria, mapeada→destino, pequena→p-small,
+// Destino automático de uma classe legacy: nova→a própria, mapeada→destino, o estilo mais parecido com o CSS dela,
 // resto→'__drop__'. Base do `suggested` do scan e do fallback do `adaptLegacyClasses`.
-function autoTarget(token: string, small: Set<string>): string {
+function autoTarget(token: string, styles: Map<string, ClassStyle>): string {
     if (NEW_CLASSES.has(token) && !LEGACY_CLASS_MAP[token]) return token;
     if (LEGACY_CLASS_MAP[token]) return LEGACY_CLASS_MAP[token];
-    if (small.has(token)) return 'p-small';
-    return '__drop__';
+    return styleOf(styles, token).target || '__drop__';
 }
 
 // Caixas antigas: a moldura vem em cada <p> (boxtop, box…, boxbottom) → um só <div class="box"> à volta dos <p> seguidos.
 // Corre ANTES do adaptLegacyClasses (precisa das classes de origem); fora do <p> (títulos) a classe só sai.
-function groupLegacyBoxes(body: HTMLElement, small: Set<string>, mapping?: Record<string, string>) {
+function groupLegacyBoxes(body: HTMLElement, styles: Map<string, ClassStyle>, mapping?: Record<string, string>) {
     let box: HTMLElement | null = null;
     for (const el of Array.from(body.querySelectorAll('p[class], h1[class], h2[class], h3[class]'))) {
         const targets = new Map(Array.from(el.classList)
-            .map((t): [string, string] => [t, mapping?.[t] ?? autoTarget(t, small)])
+            .map((t): [string, string] => [t, mapping?.[t] ?? autoTarget(t, styles)])
             .filter(([, target]) => /^box( |$)/.test(target)));
         if (!targets.size) continue;
         el.classList.remove(...targets.keys());
@@ -274,20 +262,31 @@ function groupLegacyBoxes(body: HTMLElement, small: Set<string>, mapping?: Recor
 // Reescreve as classes de todos os elementos. `mapping` (classe legacy → alvo escolhido pelo
 // utilizador: nome(s) de classe, '__keep__' ou '__drop__') vence; sem entrada → auto (autoTarget).
 // Footnote força classe exatamente "footnote" (o linkFootnotes do re-export exige-o).
-function adaptLegacyClasses(body: HTMLElement, small: Set<string>, mapping?: Record<string, string>) {
+function adaptLegacyClasses(body: HTMLElement, styles: Map<string, ClassStyle>, mapping?: Record<string, string>) {
     for (const el of Array.from(body.querySelectorAll('[class]'))) {
         const tokens = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
         if (tokens.includes('footnote')) { el.className = 'footnote'; continue; }
         if (el.matches('div.box')) continue; // criada pelo groupLegacyBoxes
         const out = new Set<string>();
         for (const t of tokens) {
-            const target = mapping && t in mapping ? mapping[t] : autoTarget(t, small);
+            const target = mapping && t in mapping ? mapping[t] : autoTarget(t, styles);
             if (target === '__drop__') continue;
             if (target === '__keep__') { out.add(t); continue; }
             target.split(' ').filter(Boolean).forEach(x => out.add(x));
         }
         if (out.size) el.className = [...out].join(' ');
         else el.removeAttribute('class');
+    }
+}
+
+// Um título de capítulo dentro de uma União partia o <div> ao meio (o livro divide-se nos h1/h2): sai, com o que vier antes,
+// para a frente da União. Corre depois do mapeamento dos títulos; a União que fica vazia desaparece.
+function liftChapterHeadings(body: HTMLElement) {
+    for (const union of Array.from(body.querySelectorAll('div.noBreak'))) {
+        const children = Array.from(union.children);
+        const last = children.map(el => el.matches('h1, h2') || !!el.querySelector('h1, h2')).lastIndexOf(true);
+        union.before(...children.slice(0, last + 1));
+        if (!union.children.length && !(union.textContent || '').trim()) union.remove();
     }
 }
 
@@ -431,14 +430,14 @@ async function collectCss(zip: JSZip): Promise<string> {
     }
     return css;
 }
-// Conjunto de classes "pequenas" (font-size<1em).
-const collectSmallClasses = async (zip: JSZip) => parseSmallClasses(await collectCss(zip));
+const collectClassStyles = async (zip: JSZip) => parseClassStyles(await collectCss(zip));
 
 export interface EpubClassInfo {
     name: string;      // classe legacy encontrada no corpo
     count: number;     // nº de elementos que a usam
     sample: string;    // 1º texto não-vazio (para o utilizador reconhecer)
     suggested: string; // alvo auto (autoTarget) — seed do dropdown
+    group?: string;    // classes com o mesmo valor têm CSS igual ('' = sem CSS): uma só escolha. Sem valor = sempre à parte
 }
 
 // Analisa um EPUB para o modal de mapeamento: lista as classes legacy usadas no corpo.
@@ -447,15 +446,17 @@ export async function scanEpubClasses(file: File): Promise<{ legacy: boolean; cl
     const { zip, opfDir, spineHrefs } = await openEpub(file);
     if (!isLegacyEpub(spineHrefs)) return { legacy: false, classes: [] };
 
-    const small = await collectSmallClasses(zip);
+    const styles = await collectClassStyles(zip);
+    // Títulos, caixas e classes com função conhecida ficam à parte: mesmo aspeto não é a mesma função.
+    const groupOf = (name: string) => NEW_CLASSES.has(name) || LEGACY_CLASS_MAP[name] ? undefined : styleOf(styles, name).signature;
     const info = new Map<string, EpubClassInfo>();
     for (const href of spineHrefs) {
         const xhtml = await zip.file(resolvePath(opfDir, href))?.async('text');
         if (!xhtml) continue;
         const doc = new DOMParser().parseFromString(xhtml, 'text/html');
-        const bump = (name: string, suggested: string, text: string) => {
+        const bump = (name: string, suggested: string, text: string, group?: string) => {
             let e = info.get(name);
-            if (!e) { e = { name, count: 0, sample: '', suggested }; info.set(name, e); }
+            if (!e) { e = { name, count: 0, sample: '', suggested, group }; info.set(name, e); }
             e.count++;
             if (!e.sample && text) e.sample = text.slice(0, 80);
         };
@@ -463,7 +464,7 @@ export async function scanEpubClasses(file: File): Promise<{ legacy: boolean; cl
             const tokens = (el.getAttribute('class') || '').split(/\s+/).filter(Boolean);
             if (tokens.includes('footnote')) continue; // sempre forçado a footnote — fora do mapeamento
             const text = (el.textContent || '').trim();
-            for (const t of tokens) bump(t, autoTarget(t, small), text);
+            for (const t of tokens) bump(t, autoTarget(t, styles), text, groupOf(t));
         }
         // Cabeçalhos (tag, não classe) — remapáveis por tag; sugestão = manter o próprio nível.
         for (const h of Array.from(doc.body.querySelectorAll('h1,h2,h3'))) {
@@ -534,7 +535,7 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
 
     // EPUB de plataforma ANTIGA? (não usa OEBPS/*.xhtml). Se sim, adaptar classes/estrutura/notas.
     const isLegacy = isLegacyEpub(spineHrefs);
-    const small = isLegacy ? await collectSmallClasses(zip) : new Set<string>();
+    const styles = isLegacy ? await collectClassStyles(zip) : new Map<string, ClassStyle>();
 
     // 3. Processar cada documento do spine por ordem
     const images = new Map<string, Blob>();
@@ -550,10 +551,11 @@ export async function extractEpub(file: File, mapping?: Record<string, string>):
 
         unwrapSections(body);
         if (isLegacy) {
-            groupLegacyBoxes(body, small, mapping);
-            adaptLegacyClasses(body, small, mapping);
+            groupLegacyBoxes(body, styles, mapping);
+            adaptLegacyClasses(body, styles, mapping);
             mergeChapterHeadings(body); // antes do mapeamento: dois <h2> promovidos a <h1> são dois títulos, não se fundem
             applyHeadingMapping(body, mapping);
+            liftChapterHeadings(body);
             qualifyLegacyLinks(body, resolvePath(opfDir, href), docDir, docIndex);
         } else {
             reverseFootnotes(body);
