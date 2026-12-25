@@ -172,7 +172,7 @@ Procura incoerências na formatação do livro:
 - parágrafos com formatação "à mão" que os vizinhos não têm;
 - estilos criados mas nunca usados.
 
-Explica por ordem de importância, diz o capítulo e dá um exemplo. Lembra sempre que **pode ser intencional**, porque quem decide és tu. Se não encontrar nada, diz só: *«A auditoria não detetou nenhum problema.»*
+Explica por ordem de importância, diz o capítulo e dá um exemplo. Lembra sempre que **pode ser intencional**, porque quem decide és tu. Primeiro explica; se der para corrigir, oferece um botão, e só então mostra a proposta. Se não encontrar nada, diz só: *«A auditoria não detetou nenhum problema.»*
 
 **Exemplos**
 

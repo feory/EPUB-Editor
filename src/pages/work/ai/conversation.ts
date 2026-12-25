@@ -122,8 +122,10 @@ export function createConversation({ workspace, chat, stored, save }: {
             if (mine !== epoch) return true;
             result.messages[base.length] = { role: 'user', content: fresh ? survey + asked : asked };
             history = compactHistory(result.messages); // só o texto: as ferramentas não se reenviam nos pedidos seguintes (poupa tokens)
-            held = result.proposal ? result.text : '';
-            const text = result.proposal ? '' : result.text || (result.card ? '' : '(sem resposta)');
+            // A frase da proposta ("Alterado…") só aparece ao aplicar; a resposta a uma pergunta é a explicação, e tem de se ver já.
+            const hold = !!result.proposal && !request.endsWith('?');
+            held = hold ? result.text : '';
+            const text = hold ? '' : result.text || (result.card || result.proposal ? '' : '(sem resposta)');
             set({
                 lines: text || result.card ? [...state.lines, { role: 'assistant', text, ...(result.card && { card: result.card }) }] : state.lines,
                 proposal: result.proposal, pendingRevert: result.revert, pendingCompress: result.compress, suggestions: result.suggestions, report: result.report ?? state.report,

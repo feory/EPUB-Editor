@@ -327,3 +327,12 @@ test('comprimir imagens: só depois de confirmar; a poupança fica na conversa e
     expect(c.state().pendingCompress).toBeNull();
     expect(ran).toHaveLength(2);
 });
+
+test('uma pergunta respondida com proposta: a explicação aparece logo e não se repete ao aplicar', async () => {
+    const { c } = setup([tool('preview_rules', { rules: [rule] }), text('No capítulo Um há um parágrafo diferente dos vizinhos.')]);
+    await c.send('O que está inconsistente na formatação?', null);
+    expect(c.state().proposal).not.toBeNull();
+    expect(c.state().lines.at(-1)).toEqual({ role: 'assistant', text: 'No capítulo Um há um parágrafo diferente dos vizinhos.' });
+    await c.apply();
+    expect(c.state().lines.filter((l) => l.text.includes('diferente dos vizinhos'))).toHaveLength(1);
+});
