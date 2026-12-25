@@ -267,6 +267,15 @@ export function HomePage() {
         updateStatusMutation.mutate({ isbn: ebook.ebook_isbn, status: newStatus, title: ebook.title });
     };
 
+    // A lista vem sem a sinopse, e a janela grava todos os campos: abre só com o livro completo, senão apagava-a.
+    const openMetadata = async (_e: React.MouseEvent, { ebook_isbn: isbn }: Ebook) => {
+        try {
+            setSelectedEbook((await ebooksApi.get(isbn)).data.data);
+            setShowMetadataModal(true);
+        } catch {
+            showNotification('error', 'Não foi possível abrir os metadados deste livro.');
+        }
+    };
     const openShareModal = (e: React.MouseEvent, ebook: Ebook) => {
         e.stopPropagation();
         setSharingEbook(ebook);
@@ -408,7 +417,7 @@ export function HomePage() {
                                         searchSlot={searchControl}
                                         ebooks={inProgressEbooks}
                                         onNavigate={(isbn) => navigate(`/work/${isbn}`)}
-                                        onOpenMetadata={(_e, ebook) => { setSelectedEbook(ebook); setShowMetadataModal(true); }}
+                                        onOpenMetadata={openMetadata}
                                         onOpenCover={openCoverModal}
                                         onComplete={toggleStatus}
                                         onShare={openShareModal}
@@ -424,7 +433,7 @@ export function HomePage() {
                                     <EbookGrid
                                         ebooks={inProgressEbooks}
                                         onNavigate={(isbn) => navigate(`/work/${isbn}`)}
-                                        onOpenMetadata={(_e, ebook) => { setSelectedEbook(ebook); setShowMetadataModal(true); }}
+                                        onOpenMetadata={openMetadata}
                                         onOpenCover={openCoverModal}
                                         onComplete={toggleStatus}
                                         onShare={openShareModal}

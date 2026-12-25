@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { useEbookRow, legacyOrigin } from './ebookRow';
 import { OriginTag } from './OriginTag';
 import { ImageIcon, Download, Loader2, RotateCcw, Info, FileInput } from 'lucide-react';
-import type { Ebook } from '../../api/ebooks-api';
+import { useQuery } from '@tanstack/react-query';
+import { ebooksApi, type Ebook } from '../../api/ebooks-api';
 import { ModalCloseButton } from '../../components/ModalCloseButton';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import { useDialog } from '../../hooks/useDialog';
@@ -99,6 +100,12 @@ const LANGUAGES: Record<string, string> = { pt: 'Português', en: 'Inglês', es:
 
 export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> = ({ ebook, onClose }) => {
     const dialogRef = useDialog(onClose);
+    // A lista não traz a sinopse.
+    const { data: full, isError } = useQuery({
+        queryKey: ['ebook', ebook.ebook_isbn],
+        queryFn: async () => (await ebooksApi.get(ebook.ebook_isbn)).data.data,
+    });
+    const synopsis = full ? full.description : isError ? 'Não foi possível carregar a sinopse.' : 'A carregar…';
     const field = (label: string, value?: string) => (
         <div className="space-y-1.5">
             <dt className="text-xs font-black text-text-muted uppercase tracking-wider ml-1">{label}</dt>
@@ -120,7 +127,7 @@ export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> 
                         {field('Título', ebook.title)}
                         {field('Autor', ebook.author)}
                     </div>
-                    {field('Sinopse / Descrição', ebook.description)}
+                    {field('Sinopse / Descrição', synopsis)}
                     <div className="grid grid-cols-2 gap-6">
                         {field('Editora', ebook.publisher)}
                         {field('Data de Publicação', ebook.pub_date)}

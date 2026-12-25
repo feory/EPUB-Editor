@@ -155,12 +155,16 @@ db.run(`CREATE TABLE IF NOT EXISTS notifications (
 )`);
 db.run("CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, read_at)");
 
+// A lista vai sem a sinopse, que pesava mais do que o resto todo junto: quem a mostra ou grava pede o livro (getEbook).
+const LIST_COLUMNS = ['ebook_isbn', 'physical_isbn', 'title', 'author', 'publisher', 'language', 'subjects', 'pub_date', 'status', 'created_at', 'deleted_at', 'user_id', 'legacy_loaded_at']
+  .map((c) => `e.${c}`).join(', ');
+
 export const stmt = {
   // ebooks
   // owner_email: a lista mostra "partilhado por X" nos ebooks que não são do próprio utilizador.
-  listEbooks:           db.prepare(`SELECT e.*, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id WHERE e.deleted_at IS NULL ORDER BY e.created_at DESC`),
+  listEbooks:           db.prepare(`SELECT ${LIST_COLUMNS}, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id WHERE e.deleted_at IS NULL ORDER BY e.created_at DESC`),
   listEbooksByUser:     db.prepare(`
-    SELECT e.*, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id
+    SELECT ${LIST_COLUMNS}, u.email AS owner_email, ${displayNameSql('u')} AS owner_name FROM ebooks e LEFT JOIN users u ON u.id = e.user_id
     WHERE e.deleted_at IS NULL AND (e.user_id = ? OR e.ebook_isbn IN
       (SELECT ebook_isbn FROM ebook_shares WHERE user_id = ?)) ORDER BY e.created_at DESC
   `),

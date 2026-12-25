@@ -34,7 +34,7 @@ export interface Ebook {
     physical_isbn: string;
     title: string;
     author: string;
-    description?: string;
+    description?: string;               // só em `get`: a lista (`getAll`) vem sem ela
     publisher?: string;
     language?: string;
     subjects?: string;
