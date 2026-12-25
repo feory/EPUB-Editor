@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import '../indesign/happy-dom'; // extractEpub usa o DOMParser global (browser)
 import JSZip from 'jszip';
 import { extractEpub, scanEpubClasses } from './epub-importer';
+import { insertChapterMarkers } from '../../utils/chapters';
 
 async function legacyEpub(...pages: string[]) {
     const zip = new JSZip();
@@ -105,4 +106,14 @@ test('EPUB antigo: div.naoQuebra → União; o título de capítulo sai para a f
     expect((await scanEpubClasses(file)).classes.find(c => c.name === 'naoQuebra')!.suggested).toBe('noBreak');
     expect((await extractEpub(file)).html).toBe('<h2>Cap</h2><div class="noBreak"><p>a</p><p>b</p></div><div class="noBreak"><h3>Sub</h3><p>c</p></div><h2>Só</h2><p>d</p>');
     expect((await extractEpub(file, { naoQuebra: '__drop__' })).html).not.toContain('noBreak');
+});
+
+test('EPUB antigo: número + título em <h1> seguidos ficam na página, com o alinhamento e a imagem, e num só capítulo', async () => {
+    const file = await legacyEpub('<h1 style="text-align: center;">CAPÍTULO I</h1><h1><img src="x.png" alt="Lua"/>A Lua</h1><p>texto</p>');
+    for (const mapping of [undefined, { h1: 'h1' }, { h1: 'h2' }]) {
+        const html = insertChapterMarkers((await extractEpub(file, mapping)).html);
+        const tag = mapping?.h1 ?? 'h1';
+        expect(html).toMatch(new RegExp(`<${tag} style="text-align: center;?">CAPÍTULO I<br ?/?><img[^>]*>A Lua</${tag}>`));
+        expect(html.match(/chapter-break[^>]*data-title="[^"]*"/g)).toEqual([`chapter-break-${tag}" data-title="CAPÍTULO I A Lua"`]);
+    }
 });

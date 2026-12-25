@@ -97,7 +97,7 @@ function applyHeadingMapping(body: HTMLElement, mapping?: Record<string, string>
 }
 
 // Remove <p> vazios (separadores) e funde corridas de <h1> consecutivos (número + título)
-// num só <h1 class="chapter-break">nº<br>título</h1> (padrão de capítulo da nova plataforma).
+// num só <h1>nº<br>título</h1>, que fica com os atributos do primeiro.
 // Nos <h2>/<h3> só se junta o par número + título ("1.", "Capítulo II", "Parte I"): dois seguidos podem ser dois títulos.
 const CHAPTER_NUMBER = /^(?:(?:cap[íi]tulo|parte|t[íi]tulo)\s+)?(?:\d+|[IVXLC]+)\s*[.\-–—ºª]*$/i;
 function mergeChapterHeadings(body: HTMLElement) {
@@ -115,10 +115,8 @@ function mergeChapterHeadings(body: HTMLElement) {
             run.push(h1s[i + run.length]);
         }
         if (run.length >= 2) {
-            const merged = body.ownerDocument.createElement('h1');
-            merged.className = 'chapter-break';
-            merged.innerHTML = run.map(h => h.innerHTML.trim()).join('<br>');
-            run[0].replaceWith(merged);
+            // Sem a classe chapter-break: a limpeza trocava o título por um marcador invisível e ele sumia da página.
+            run[0].innerHTML = run.map(h => h.innerHTML.trim()).join('<br>');
             run.slice(1).forEach(h => h.remove());
         }
         i += run.length;
