@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ebooksApi, type Ebook } from '../../api/ebooks-api';
 import { useNotification } from '../../context/NotificationContext';
@@ -14,6 +14,14 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
     const [ebook, setEbook] = useState<Ebook | null>(null);
     const [coverUrl, setCoverUrl] = useState<string | null>(null);
     const [cropImageUrl, setCropImageUrl] = useState<string | null>(null);
+
+    // Troca a capa mostrada, liberta a anterior e invalida um pedido ainda a caminho (de outro livro, ou da capa antiga deste).
+    const shown = useRef(0);
+    const showCover = (url: string | null) => {
+        shown.current++;
+        setCoverUrl(prev => { if (prev) URL.revokeObjectURL(prev); return url; });
+    };
+    const showCrop = (url: string | null) => setCropImageUrl(prev => { if (prev) URL.revokeObjectURL(prev); return url; });
 
     useEffect(() => {
         if (!ebook) return;
@@ -42,10 +50,11 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
 
     const open = async (target: Ebook) => {
         setEbook(target);
-        setCoverUrl(null);
+        showCover(null);
+        const mine = shown.current;
         try {
             const res = await ebooksApi.getCover(target.ebook_isbn);
-            setCoverUrl(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(res.data); });
+            if (shown.current === mine) showCover(URL.createObjectURL(res.data));
         } catch { /* no cover */ }
     };
 
@@ -65,17 +74,17 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
                 const ctx = canvas.getContext('2d');
                 if (!ctx) return;
                 await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-                canvas.toBlob((blob) => { if (blob) setCropImageUrl(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(blob); }); }, 'image/jpeg', 0.95);
+                canvas.toBlob((blob) => { if (blob) showCrop(URL.createObjectURL(blob)); }, 'image/jpeg', 0.95);
             } catch (error) { console.error('Error rendering PDF:', error); showNotification('error', 'Erro ao processar o PDF.'); }
         } else {
-            setCropImageUrl(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(file); });
+            showCrop(URL.createObjectURL(file));
         }
     };
 
     const handleCropSave = (croppedBlob: Blob) => {
         if (!ebook) return;
-        setCoverUrl(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(croppedBlob); });
-        setCropImageUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+        showCover(URL.createObjectURL(croppedBlob));
+        showCrop(null);
         const fd = new FormData();
         fd.append('cover', croppedBlob, 'cover.jpg');
         uploadCoverMutation.mutate({ isbn: ebook.ebook_isbn, data: fd });
@@ -83,7 +92,7 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
 
     const handleRemoveCover = () => {
         if (!ebook) return;
-        setCoverUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
+        showCover(null);
         deleteCoverMutation.mutate(ebook.ebook_isbn);
     };
 
@@ -106,7 +115,7 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
         ctx.fillText(line, 300, y); ctx.font = 'italic 32px Inter, sans-serif'; ctx.fillText(ebook.author, 300, y + 100);
         canvas.toBlob(async (blob) => {
             if (!blob) return;
-            setCoverUrl(prev => { if (prev) URL.revokeObjectURL(prev); return URL.createObjectURL(blob); });
+            showCover(URL.createObjectURL(blob));
             const fd = new FormData(); fd.append('cover', blob, 'cover.jpg');
             uploadCoverMutation.mutate({ isbn: ebook.ebook_isbn, data: fd });
         }, 'image/jpeg');
@@ -115,13 +124,13 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
     const element = ebook && (
         <CoverModal
             isOpen
-            onClose={() => setEbook(null)}
+            onClose={() => { showCover(null); setEbook(null); }}
             ebook={ebook}
             coverUrl={coverUrl}
             cropImageUrl={cropImageUrl}
             onFileUpload={handleCoverUpload}
             onCropSave={handleCropSave}
-            onCropCancel={() => setCropImageUrl(null)}
+            onCropCancel={() => showCrop(null)}
             onRemoveCover={handleRemoveCover}
             onGenerateAutoCover={generateAutoCover}
         />
