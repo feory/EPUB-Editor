@@ -190,6 +190,7 @@ test('fechar o separador: a gravação da saída que chega depois de libertar o 
   await a('POST', 'presence'); await b('POST', 'presence'); await c('POST', 'presence');
   const { filename: base } = await (await a('POST', 'content', { content: '<p>um</p>' })).json();
 
+  await Bun.sleep(2); // o nome da versão é a hora em ms: duas no mesmo ms ficavam com o mesmo nome
   await a('DELETE', 'presence');
   expect((await a('POST', 'content', { content: '<p>dois</p>', base })).status).toBe(200);
   expect((await a('PUT', 'metadata', { title: 'T' })).status).toBe(409); // só o texto
@@ -201,4 +202,17 @@ test('fechar o separador: a gravação da saída que chega depois de libertar o 
   // C saiu sem nunca ter tido o lock: não ganha direito a gravar
   await c('DELETE', 'presence');
   expect((await (await c('POST', 'content', { content: '<p>C</p>' })).json()).error).toBe('locked');
+});
+
+test('o token só vale enquanto o utilizador existir, e com o papel que tem agora', async () => {
+  const admin = makeUser({ role: 'admin' }), user = makeUser();
+  const isbn = makeEbook(user);
+  expect((await call(admin, 'DELETE', `/api/auth/users/${user.id}`)).status).toBe(204);
+  expect((await call(user, 'GET', '/api/users')).status).toBe(401);
+  expect((await call(user, 'POST', `/api/ebooks/${isbn}/content`, { body: { content: '<p>x</p>' } })).status).toBe(401);
+
+  const former = makeUser({ role: 'admin' });
+  expect((await call(former, 'GET', '/api/auth/users')).status).toBe(200);
+  expect((await call(admin, 'PUT', `/api/auth/users/${former.id}`, { body: { role: 'user' } })).status).toBe(200);
+  expect((await call(former, 'GET', '/api/auth/users')).status).toBe(403);
 });
