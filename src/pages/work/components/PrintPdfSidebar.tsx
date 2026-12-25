@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { X, FileText, ChevronLeft, ChevronRight, Loader2, Upload, ZoomIn, ZoomOut } from 'lucide-react';
-import type { PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
 import { printPdfs } from '../printPdfs';
 import { anchorsFromPages, type PageAnchor } from '../../../services/page-list/pdf-text';
 import { usePdfSync } from '../hooks/usePdfSync';
@@ -39,6 +39,8 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
     const pageBoxRef = useRef<HTMLDivElement>(null);
     const textLayerRef = useRef<HTMLDivElement>(null);
     const pdfRef = useRef<PDFDocumentProxy | null>(null);
+    const loadingRef = useRef<PDFDocumentLoadingTask | null>(null); // o PDF aberto no pdfjs: liberta-se ao abrir outro e ao fechar o painel
+    const runRef = useRef(0); // abertura em curso; muda ao fechar, e a que ficou a meio desiste
     const fileInputRef = useRef<HTMLInputElement>(null);
     // folio impresso (data-page do editor) → página física do PDF; podem divergir por
     // front-matter sem numeração (ver PageAnchor.pdfPageIndex em page-list.ts).
@@ -55,21 +57,28 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
     });
 
     const loadPdf = useCallback(async () => {
+        const run = ++runRef.current;
         setStatus('loading');
         setAnchorsReady(false);
         try {
             const entry = await printPdfs.get(isbn);
+            if (run !== runRef.current) return;
             if (!entry) { setStatus('missing'); return; }
             const pdfjsLib = await import('pdfjs-dist');
+            if (run !== runRef.current) return;
             pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
             // getDocument neutraliza o ArrayBuffer que recebe: cópia própria para o proxy do viewer (os bytes são partilhados, ver printPdfs).
-            const pdf = await pdfjsLib.getDocument({ data: entry.data.slice(0) }).promise;
+            void loadingRef.current?.destroy();
+            loadingRef.current = pdfjsLib.getDocument({ data: entry.data.slice(0) });
+            const pdf = await loadingRef.current.promise;
+            if (run !== runRef.current) return;
             pdfRef.current = pdf;
             setPageCount(pdf.numPages);
             pageCountRef.current = pdf.numPages;
             setPage(1);
             setStatus('ready');
             const anchors = anchorsFromPages(await entry.pdf.pages());
+            if (run !== runRef.current) return;
             anchorsRef.current = anchors;
             folioMapRef.current = new Map(anchors.map(a => [a.page, a.pdfPageIndex]));
             indexToFolioRef.current = new Map(anchors.map(a => [a.pdfPageIndex, a.page]));
@@ -78,7 +87,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
             // parse das âncoras — antes ficava sempre na 1.ª e o sync só reagia a scroll).
             opened();
         } catch {
-            setStatus('error');
+            if (run === runRef.current) setStatus('error');
         }
     }, [isbn, opened]);
 
@@ -87,6 +96,7 @@ export const PrintPdfSidebar: React.FC<PrintPdfSidebarProps> = ({ isbn, onClose,
     // react-query aqui (canvas/pdfjs/anchors não cabem no modelo de query).
     // eslint-disable-next-line react-hooks/set-state-in-effect
     useEffect(() => { loadPdf(); }, [loadPdf]);
+    useEffect(() => () => { runRef.current++; void loadingRef.current?.destroy(); loadingRef.current = null; }, []);
 
     // Scroll no editor → o PDF mostra a página do folio visível (no modo livre não).
     useEffect(() => { sync({ type: 'editorAt', folio: syncFolio ?? null }); }, [syncFolio, status, sync]);

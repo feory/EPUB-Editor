@@ -64,17 +64,18 @@ export function useCoverEditor(onChanged?: (isbn: string) => void) {
         event.target.value = '';
         if (file.type === 'application/pdf') {
             try {
-                const pdfjsLib = await import('pdfjs-dist');
-                pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-                const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-                const page = await pdf.getPage(1);
-                const viewport = page.getViewport({ scale: 2 });
-                const canvas = document.createElement('canvas');
-                canvas.width = viewport.width; canvas.height = viewport.height;
-                const ctx = canvas.getContext('2d');
-                if (!ctx) return;
-                await page.render({ canvas, canvasContext: ctx, viewport }).promise;
-                canvas.toBlob((blob) => { if (blob) showCrop(URL.createObjectURL(blob)); }, 'image/jpeg', 0.95);
+                const { withPdf } = await import('../../services/page-list/pdf-pages');
+                const blob = await withPdf({ data: await file.arrayBuffer() }, async (pdf) => {
+                    const page = await pdf.getPage(1);
+                    const viewport = page.getViewport({ scale: 2 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = viewport.width; canvas.height = viewport.height;
+                    const ctx = canvas.getContext('2d');
+                    if (!ctx) return null;
+                    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+                    return new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+                });
+                if (blob) showCrop(URL.createObjectURL(blob));
             } catch (error) { console.error('Error rendering PDF:', error); showNotification('error', 'Erro ao processar o PDF.'); }
         } else {
             showCrop(URL.createObjectURL(file));

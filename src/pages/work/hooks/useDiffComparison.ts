@@ -82,22 +82,21 @@ export function useDiffComparison({ htmlContent, activeChapterIndex, editorRef, 
                 const result = await mammoth.extractRawText({ arrayBuffer: buffer });
                 refText = result.value;
             } else if (nameLower.endsWith('.pdf')) {
-                const pdfjsLib = await import('pdfjs-dist');
-                pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
-                const buffer = await file.arrayBuffer();
-                const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
-                const pages: string[] = [];
-                for (let p = 1; p <= pdf.numPages; p++) {
-                    const page = await pdf.getPage(p);
-                    const content = await page.getTextContent();
-                    // Use hasEOL to emit paragraph breaks; items without EOL join with space
-                    pages.push(content.items.map(item => {
-                        if (!('str' in item)) return '';
-                        const ti = item as { str: string; hasEOL?: boolean };
-                        return ti.str + (ti.hasEOL ? '\n' : ' ');
-                    }).join(''));
-                }
-                refText = pages.join('\n');
+                const { withPdf } = await import('../../../services/page-list/pdf-pages');
+                refText = await withPdf({ data: await file.arrayBuffer() }, async (pdf) => {
+                    const pages: string[] = [];
+                    for (let p = 1; p <= pdf.numPages; p++) {
+                        const page = await pdf.getPage(p);
+                        const content = await page.getTextContent();
+                        // Use hasEOL to emit paragraph breaks; items without EOL join with space
+                        pages.push(content.items.map(item => {
+                            if (!('str' in item)) return '';
+                            const ti = item as { str: string; hasEOL?: boolean };
+                            return ti.str + (ti.hasEOL ? '\n' : ' ');
+                        }).join(''));
+                    }
+                    return pages.join('\n');
+                });
             } else {
                 refText = await file.text();
             }

@@ -2,13 +2,18 @@
 // (folios, âncoras, linhas) é puro e vive em pdf-text.ts; só este módulo importa o pdfjs (e o seu worker).
 
 import * as pdfjsLib from 'pdfjs-dist';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 
-// Worker partilhado com o pdf-service (já configurado lá); reconfigurar é idempotente.
 pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
     'pdfjs-dist/build/pdf.worker.min.mjs',
     import.meta.url,
 ).toString();
 
+/** Abre um PDF só enquanto `read` corre e liberta-o no fim, mesmo que falhe: sem isso o pdfjs fica com o ficheiro inteiro em memória. */
+export async function withPdf<T>(params: { data: ArrayBuffer; fontExtraProperties?: boolean }, read: (pdf: PDFDocumentProxy) => Promise<T>): Promise<T> {
+    const task = pdfjsLib.getDocument(params);
+    try { return await read(await task.promise); } finally { await task.destroy(); }
+}
 
 // Texto de cada página do PDF (itens do pdfjs + altura) — a ÚNICA leitura do ficheiro; tudo o resto trabalha sobre isto.
 // `width` e `font` (negrito/itálico, lidos do nome da fonte) só interessam ao estilo (pdf-styles.ts); a lista de páginas ignora-os.
@@ -47,10 +52,11 @@ export function fontStyleOf(name: string): { bold: boolean; italic: boolean } {
     return { bold: /bold|black|heavy|semibold|demi/i.test(name), italic: /italic|oblique/i.test(name) || /It(MT)?$/.test(name) }; // "…SansPro-It", "…-BoldIt"
 }
 
-export async function readPdfPages(data: ArrayBuffer): Promise<PdfPageText[]> {
-    // fontExtraProperties: sem isto o pdfjs (6.5) não dá o nome real da fonte ("…NewBaskerville-Bold") em commonObjs, só um id interno, e
-    // nenhuma fonte parecia negrito/itálico: o check_styles mandava tirar o p-bold de todos os subtítulos (37 num livro de 444 páginas).
-    const pdf = await pdfjsLib.getDocument({ data, fontExtraProperties: true }).promise;
+// fontExtraProperties: sem isto o pdfjs (6.5) não dá o nome real da fonte ("…NewBaskerville-Bold") em commonObjs, só um id interno, e
+// nenhuma fonte parecia negrito/itálico: o check_styles mandava tirar o p-bold de todos os subtítulos (37 num livro de 444 páginas).
+export const readPdfPages = (data: ArrayBuffer): Promise<PdfPageText[]> => withPdf({ data, fontExtraProperties: true }, readPages);
+
+async function readPages(pdf: PDFDocumentProxy): Promise<PdfPageText[]> {
     const pages: PdfPageText[] = [];
     const byFont = new Map<string, { bold: boolean; italic: boolean }>(); // id interno do pdfjs → estilo (cache por documento)
     for (let i = 1; i <= pdf.numPages; i++) {
@@ -84,17 +90,13 @@ export async function readPdfPages(data: ArrayBuffer): Promise<PdfPageText[]> {
 // Nº de páginas de um PDF — usado para distinguir o PDF de impressão (miolo, ~centenas de
 // páginas) de uma figura em PDF vetorial (1-2 páginas) quando ambos vivem em Links/, sem
 // depender do nome do ficheiro.
-export async function getPdfPageCount(data: ArrayBuffer): Promise<number> {
-    const pdf = await pdfjsLib.getDocument({ data }).promise;
-    return pdf.numPages;
-}
+export const getPdfPageCount = (data: ArrayBuffer): Promise<number> => withPdf({ data }, async (pdf) => pdf.numPages);
 
 /**
  * Renderiza a 1ª página de um PDF para JPEG (Links/ do InDesign por vezes traz as figuras
  * em PDF vetorial). `scale` controla a resolução; fundo branco (PDFs podem ser transparentes).
  */
-export async function pdfToJpeg(data: ArrayBuffer, scale = 2): Promise<Blob> {
-    const pdf = await pdfjsLib.getDocument({ data }).promise;
+export const pdfToJpeg = (data: ArrayBuffer, scale = 2): Promise<Blob> => withPdf({ data }, async (pdf) => {
     const page = await pdf.getPage(1);
     const viewport = page.getViewport({ scale });
     const canvas = document.createElement('canvas');
@@ -106,4 +108,4 @@ export async function pdfToJpeg(data: ArrayBuffer, scale = 2): Promise<Blob> {
     await page.render({ canvas, canvasContext: ctx, viewport }).promise;
     return await new Promise<Blob>((resolve, reject) =>
         canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob falhou')), 'image/jpeg', 0.92));
-}
+});
