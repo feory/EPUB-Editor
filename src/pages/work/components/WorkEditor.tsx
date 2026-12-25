@@ -748,7 +748,7 @@ const WorkEditorComponent = forwardRef<WorkEditorRef, WorkEditorProps>((
                 editor.getBody(),
                 live.current.grammarCache,
                 live.current.onGrammarCheck,
-                (on) => editor.setProgressState(on),
+                (on) => { editor.setProgressState(on); grammar.hold(on); },
                 live.current.activeChapterIndex === -1,
             );
         },

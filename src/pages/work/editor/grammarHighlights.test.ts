@@ -103,3 +103,14 @@ test('texto editado antes do erro: segue a palavra; noutro capítulo (outro text
     expect(other.grammar.apply(0, 'cão')).toBe(false);
     expect(other.edits).toEqual([]);
 });
+
+test('durante a verificação (hold) os lotes não desenham; o resultado final desenha-se uma vez', () => {
+    const { body, grammar, marks } = setup();
+    grammar.hold(true);
+    grammar.show(issues.slice(0, 1), 'all', 0);
+    grammar.show(issues.slice(0, 2), 'all', 0);
+    expect(body.innerHTML).not.toContain('grammar-error-highlight');
+    grammar.hold(false);
+    grammar.show(issues, 'all', 0);
+    expect(marks()).toEqual(['0:gato', '1:peixe', '2:dormio']);
+});

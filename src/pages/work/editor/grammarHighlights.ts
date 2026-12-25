@@ -106,6 +106,7 @@ function unmark(body: HTMLElement, removed: number[]) {
  */
 export function createGrammarHighlights(body: () => HTMLElement | null, edit: (change: () => void) => void) {
     let drawn: { issues: GrammarMatch[]; chapter: number } | null = null;
+    let held = false;
 
     const resolve = (indices: number[]) => {
         const el = body();
@@ -116,10 +117,12 @@ export function createGrammarHighlights(body: () => HTMLElement | null, edit: (c
     };
 
     return {
+        /** Verificação a correr: a lista muda a cada lote (mais de 100 num livro grande) e só a final, já solta, se desenha. */
+        hold(on: boolean) { held = on; },
         /** Desenha `issues` no capítulo `chapter` (só refiltra se já são estas, no mesmo capítulo). */
         show(issues: GrammarMatch[], filter: GrammarFilter, chapter: number) {
             const el = body();
-            if (!el) return;
+            if (!el || held) return;
             if (!drawn || drawn.chapter !== chapter || !sameIssues(drawn.issues, issues)) {
                 draw(el, issues);
                 drawn = { issues, chapter };
