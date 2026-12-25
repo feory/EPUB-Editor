@@ -123,6 +123,7 @@ export interface CleanupLastRun {
     status: 'success' | 'error';
     deletedCount?: number;
     sizeSavedMB?: string;
+    failedBooks?: number;
     error?: string;
 }
 
@@ -393,7 +394,7 @@ export const ebooksApi = {
     unshareEbook: (isbn: string, userId: number) => apiClient.delete<{ data: ShareUser[] }>(`/ebooks/${isbn}/share/${userId}`),
 
     // Maintenance
-    cleanupHistory: () => apiClient.post<{ deletedCount: number, sizeSavedMB: string }>('/maintenance/cleanup-history'),
+    cleanupHistory: () => apiClient.post<{ deletedCount: number, sizeSavedMB: string, failedBooks: number }>('/maintenance/cleanup-history'),
     getCleanupSettings: () => apiClient.get<CleanupSettings>('/maintenance/cleanup-settings'),
     setCleanupSettings: (retentionDays: number, schedule: string) =>
         apiClient.put<{ retentionDays: number, schedule: string }>('/maintenance/cleanup-settings', { retentionDays, schedule }),

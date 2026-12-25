@@ -28,8 +28,8 @@ function readLastRun(key) {
 export async function cleanupHistory(user) {
   const adminErr = requireAdmin(user);
   if (adminErr) return adminErr;
-  const { count, sizeSavedMB } = await runHistoryCleanup(cleanupRetentionDays());
-  return Response.json({ message: 'Cleanup done', deletedCount: count, sizeSavedMB }, { headers: corsHeaders });
+  const { count, sizeSavedMB, failed } = await runHistoryCleanup(cleanupRetentionDays());
+  return Response.json({ message: 'Cleanup done', deletedCount: count, sizeSavedMB, failedBooks: failed.length }, { headers: corsHeaders });
 }
 
 export async function getCleanupSettings(user) {

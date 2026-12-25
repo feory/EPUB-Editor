@@ -538,8 +538,10 @@ function formatLastRun(lastRun: CleanupSettings['lastRun'], noun: string) {
     if (lastRun.status === 'error') return `${when} — falhou (${lastRun.error}).`;
     const n = lastRun.deletedCount ?? 0;
     const size = lastRun.sizeSavedMB ? ` (${lastRun.sizeSavedMB} MB)` : '';
-    return `${when} — ${n} ${noun}${n === 1 ? '' : 's'} removido${n === 1 ? '' : 's'}${size}.`;
+    return `${when} — ${n} ${noun}${n === 1 ? '' : 's'} removido${n === 1 ? '' : 's'}${size}.${failedNote(lastRun.failedBooks)}`;
 }
+
+const failedNote = (n = 0) => n ? ` Falhou em ${n} livro${n === 1 ? '' : 's'} (ver o registo do servidor).` : '';
 
 function CleanupCard() {
     const { showNotification } = useNotification();
@@ -566,7 +568,7 @@ function CleanupCard() {
         mutationFn: () => ebooksApi.cleanupHistory(),
         onSuccess: (res) => {
             setConfirmCleanup(false);
-            showNotification('success', `Limpeza concluída! Removidos ${res.data.deletedCount} ficheiros (${res.data.sizeSavedMB} MB).`);
+            showNotification(res.data.failedBooks ? 'error' : 'success', `Limpeza concluída! Removidos ${res.data.deletedCount} ficheiros (${res.data.sizeSavedMB} MB).${failedNote(res.data.failedBooks)}`);
             queryClient.invalidateQueries({ queryKey: ['disk-usage'] });
         },
         onError: () => showNotification('error', 'Erro ao realizar a limpeza do histórico.'),
