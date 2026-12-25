@@ -24,21 +24,27 @@ export function editDistance<T>(a: T[], b: T[]): number {
 export function bandedOps<T>(a: T[], b: T[]): number[] {
   const m = a.length, n = b.length;
   const B = Math.min(editDistance(a, b) + 2, Math.max(m, n)), W = 2 * B + 1;
-  const dp = new Int32Array((m + 1) * W).fill(-1);
-  const at = (i: number, j: number) => { const c = j - i + B; return c < 0 || c >= W || j < 0 || j > n ? -1 : dp[i * W + c]; };
-  for (let j = 0; j <= Math.min(n, B); j++) dp[j + B] = 0;
+  // Para voltar atrás só interessa, por célula, se o caminho vem da esquerda: um bit. Dos comprimentos bastam duas linhas
+  // (a tabela inteira de 32 bits chegava a 1 GB num livro contra o seu PDF).
+  const stride = (W + 7) >> 3, left = new Uint8Array((m + 1) * stride);
+  let prev = new Int32Array(W).fill(-1), cur = new Int32Array(W).fill(-1);
+  for (let j = 0; j <= Math.min(n, B); j++) prev[j + B] = 0;
   for (let i = 1; i <= m; i++) {
     const lo = Math.max(0, i - B), hi = Math.min(n, i + B), ai = a[i - 1];
-    if (lo === 0) dp[i * W + (0 - i + B)] = 0;
+    if (lo === 0) cur[B - i] = 0;
     for (let j = Math.max(1, lo); j <= hi; j++) {
-      const c = j - i + B, r = i * W + c;
-      dp[r] = ai === b[j - 1] ? dp[r - W] + 1 : Math.max(c + 1 < W ? dp[r - W + 1] : -1, c > 0 ? dp[r - 1] : -1);
+      const c = j - i + B;
+      if (ai === b[j - 1]) { cur[c] = prev[c] + 1; continue; }
+      const up = c + 1 < W ? prev[c + 1] : -1, back = c > 0 ? cur[c - 1] : -1;
+      if (back >= up) { cur[c] = back; left[i * stride + (c >> 3)] |= 1 << (c & 7); } else cur[c] = up;
     }
+    [prev, cur] = [cur, prev];
   }
   const out: number[] = []; let i = m, j = n;
   while (i > 0 || j > 0) {
+    const c = j - i + B;
     if (i > 0 && j > 0 && a[i - 1] === b[j - 1]) { out.push(0); i--; j--; }
-    else if (j > 0 && (i === 0 || at(i, j - 1) >= at(i - 1, j))) { out.push(1); j--; }
+    else if (j > 0 && (i === 0 || left[i * stride + (c >> 3)] & (1 << (c & 7)))) { out.push(1); j--; }
     else { out.push(2); i--; }
   }
   return out.reverse();
