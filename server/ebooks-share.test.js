@@ -1,5 +1,8 @@
 import { test, expect } from 'bun:test';
-import { stmt } from './database.js';
+import { mkdirSync, rmSync } from 'fs';
+import { join } from 'path';
+import { db, stmt } from './database.js';
+import { DATA_DIR } from './config.js';
 import { deleteEbook, unshareEbook, listEbooks } from './routes/ebooks.js';
 import { makeUser, makeEbook } from './test-helpers.js';
 
@@ -43,4 +46,15 @@ test('a lista traz o acesso e o dono por ebook (SQL real)', async () => {
   expect(theirs.access).toEqual({ relation: 'shared', delete: false, manageShares: false, leave: true });
   expect(theirs.owner_name).toBe('Rita Dias');
   expect((await listEbooks(req, stranger).json()).data.some(e => e.ebook_isbn === isbn)).toBe(false);
+});
+
+test('needs_import: só livros da plataforma antiga ainda sem conteúdo no editor', async () => {
+  const user = makeUser();
+  const [legacy, normal] = [makeEbook(user), makeEbook(user)];
+  db.run("UPDATE ebooks SET legacy_loaded_at = '2026-12-25' WHERE ebook_isbn = ?", [legacy]);
+  const needs = async () => Object.fromEntries((await listEbooks(req, user).json()).data.map(e => [e.ebook_isbn, e.needs_import]));
+  expect(await needs()).toEqual({ [legacy]: true, [normal]: false });
+  mkdirSync(join(DATA_DIR, legacy, 'history'), { recursive: true });
+  expect((await needs())[legacy]).toBe(false);
+  rmSync(join(DATA_DIR, legacy), { recursive: true });
 });

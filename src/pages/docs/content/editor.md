@@ -11,7 +11,7 @@ Quando entras, vês os teus livros em dois separadores:
 - **Em Progresso** — os livros em que estás a trabalhar.
 - **Concluído** — os livros terminados. Os livros concluídos **não abrem no editor**, para ninguém os estragar por engano.
 
-Podes ver os livros em **grelha** (capas) ou em **tabela**; a escolha fica guardada. Há pesquisa e um filtro **Todos / Meus / Partilhados comigo**.
+Podes ver os livros em **grelha** (capas) ou em **tabela**; a escolha fica guardada. Há pesquisa e um filtro **Todos / Meus / Partilhados comigo**. No separador **Concluído** podes também filtrar por **editora**, **ano** e **origem** ("Epub 2" = veio da plataforma antiga) e ordenar; aparecem 50 livros por página. Os livros "Epub 2" ainda sem conteúdo no editor têm **Importar para o editor** em vez de **Reabrir**: escolhes os estilos, como na Importação EPUB 2.0, e o livro passa para **Em Progresso**.
 
 Em cada livro tens um menu com:
 

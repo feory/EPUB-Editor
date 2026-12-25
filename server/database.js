@@ -50,7 +50,7 @@ for (const col of ['first_name', 'last_name']) {
 }
 
 const columns = db.query("PRAGMA table_info(ebooks)").all();
-const requiredCols = ['status', 'description', 'publisher', 'language', 'subjects', 'pub_date', 'deleted_at', 'user_id'];
+const requiredCols = ['status', 'description', 'publisher', 'language', 'subjects', 'pub_date', 'deleted_at', 'user_id', 'legacy_loaded_at']; // legacy_loaded_at: dia em que o livro veio da plataforma antiga (null = não veio de lá)
 requiredCols.forEach(col => {
   if (!columns.some(c => c.name === col)) {
     const colType = col === 'deleted_at' ? 'DATETIME' : col === 'user_id' ? 'INTEGER' : 'TEXT';

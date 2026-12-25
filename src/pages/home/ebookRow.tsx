@@ -42,6 +42,11 @@ export function useEbookRow() {
 
 type Handler = (e: React.MouseEvent, ebook: Ebook) => void;
 
+/** Origem por extenso (janela de informações); undefined = o livro não veio da plataforma antiga. */
+export const legacyOrigin = (ebook: Ebook) => ebook.legacy_loaded_at
+    ? `Epub 2 (epub.almedina.pt), carregado a ${ebook.legacy_loaded_at.split('-').reverse().join('/')}`
+    : undefined;
+
 /** Itens do menu ⋯ de um ebook em curso: Partilha só para o dono. */
 export function ebookMenuItems(ebook: Ebook, shared: boolean, h: { onOpenMetadata?: Handler; onOpenCover?: Handler; onShare?: Handler }) {
     return [

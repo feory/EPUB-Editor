@@ -42,6 +42,8 @@ export interface Ebook {
     status: 'in_progress' | 'completed';
     created_at?: string;
     deleted_at?: string;
+    legacy_loaded_at?: string | null;   // AAAA-MM-DD em que veio da plataforma antiga (null = não veio de lá)
+    needs_import?: boolean;             // veio da plataforma antiga e ainda não tem conteúdo no editor (calculado pelo servidor)
     owner_email?: string | null;
     owner_name?: string | null;
     user_id?: number;

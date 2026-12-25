@@ -1,5 +1,6 @@
 import React from 'react';
 import { useEbookRow, deleteLabels, ebookMenuItems } from './ebookRow';
+import { OriginTag } from './OriginTag';
 import { ImageIcon, Check, X, Loader2, Trash2, Download } from 'lucide-react';
 import type { Ebook } from '../../api/ebooks-api';
 import { OverflowMenu } from '../../components/OverflowMenu';
@@ -61,6 +62,7 @@ export const InProgressTable: React.FC<InProgressTableProps> = ({
                             <td className="px-6 py-4">
                                 <button type="button" className="text-left font-semibold text-text-muted group-hover:text-text-main transition-colors">{ebook.title}</button>
                                 {ownerLabel?.(ebook) && <span className="ml-2 px-2 py-0.5 rounded-full bg-slate-100 text-[11px] font-medium text-text-muted">{ownerLabel(ebook)}</span>}
+                                <OriginTag ebook={ebook} className="ml-2" />
                             </td>
                             <td className="px-6 py-4 text-text-muted">{ebook.author}</td>
                             <td className="px-6 py-4 text-right">

@@ -15,19 +15,22 @@ async function coverForUpload(blob: Blob): Promise<Blob> {
 }
 
 // Importa um EPUB como ebook novo: cria o registo, capa, imagens, conteúdo e metadados. Devolve o ISBN.
+// `into` = ISBN de um livro que já existe (plataforma antiga): só entram imagens, conteúdo e estilos; registo, capa e metadados ficam como estão.
 // Erros da API propagam (ex. 409 = ISBN já existe), exceto a capa, que nunca bloqueia a importação.
-export async function importEpub(file: File, mapping: Record<string, string> | undefined, api: ImportEpubApi, onStep: (message: string) => void = () => {}): Promise<string> {
+export async function importEpub(file: File, mapping: Record<string, string> | undefined, api: ImportEpubApi, onStep: (message: string) => void = () => {}, into?: string): Promise<string> {
     onStep('A ler e converter o EPUB…');
     const extracted = await extractFile(file, { epubClassMapping: mapping });
     const { metadata, cover } = extracted;
-    const isbn = metadata?.ebook_isbn || file.name.replace(/\.epub$/i, '');
+    const isbn = into || metadata?.ebook_isbn || file.name.replace(/\.epub$/i, '');
     // O servidor exige title+author não-vazios; fallback quando o OPF não os traz.
     const title = metadata?.title || file.name.replace(/\.epub$/i, '');
     const author = metadata?.author || '—';
     const physical_isbn = metadata?.physical_isbn || '';
-    onStep('A criar o ebook…');
-    await api.create({ ebook_isbn: isbn, physical_isbn, title, author });
-    if (cover) {
+    if (!into) {
+        onStep('A criar o ebook…');
+        await api.create({ ebook_isbn: isbn, physical_isbn, title, author });
+    }
+    if (cover && !into) {
         onStep('A enviar a capa…');
         try {
             const fd = new FormData();
@@ -49,7 +52,7 @@ export async function importEpub(file: File, mapping: Record<string, string> | u
         }
         await api.saveStyle(isbn, css);
     }
-    if (metadata) await api.updateMetadata(isbn, {
+    if (metadata && !into) await api.updateMetadata(isbn, {
         title, author, description: metadata.description,
         publisher: metadata.publisher, language: metadata.language, subjects: metadata.subjects,
         pub_date: metadata.pub_date, physical_isbn,

@@ -13,7 +13,12 @@ export function listEbooks(req, user) {
     ? stmt.listEbooks.all()
     : stmt.listEbooksByUser.all(Number(user.sub), Number(user.sub));
   // A consulta já só traz os do próprio e os partilhados: quem não é dono está partilhado (sem 1 SELECT por livro).
-  const data = rows.map(e => ({ ...e, access: publicAccess(ebookAccess(e, user, () => true)) }));
+  // needs_import: veio da plataforma antiga só como ficheiro; sem conteúdo gravado, abri-lo no editor dava um livro vazio.
+  const data = rows.map(e => ({
+    ...e,
+    access: publicAccess(ebookAccess(e, user, () => true)),
+    needs_import: !!e.legacy_loaded_at && !existsSync(join(DATA_DIR, e.ebook_isbn, 'history')),
+  }));
   return jsonResponse({ data }, req, corsHeaders);
 }
 

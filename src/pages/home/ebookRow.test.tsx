@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { rowReducer, deleteLabels, ebookMenuItems } from './ebookRow';
+import { rowReducer, deleteLabels, ebookMenuItems, legacyOrigin } from './ebookRow';
 import type { Ebook } from '../../api/ebooks-api';
 
 const none = { confirming: null, deleting: null };
@@ -24,4 +24,10 @@ test('ebookMenuItems: Partilha só para o dono e só se houver handler', () => {
     expect(ebookMenuItems(ebook, false, h).map((i) => i.label)).toEqual(['Edição da Informação', 'Capa', 'Partilha']);
     expect(ebookMenuItems(ebook, true, h).map((i) => i.label)).toEqual(['Edição da Informação', 'Capa']);
     expect(ebookMenuItems(ebook, false, {})).toEqual([]);
+});
+
+test('legacyOrigin: só nos livros vindos da plataforma antiga, com o dia do carregamento', () => {
+    expect(legacyOrigin({ ...ebook, legacy_loaded_at: '2026-12-25' })).toBe('Epub 2 (epub.almedina.pt), carregado a 25/12/2026');
+    expect(legacyOrigin(ebook)).toBeUndefined();
+    expect(legacyOrigin({ ...ebook, legacy_loaded_at: null })).toBeUndefined();
 });
