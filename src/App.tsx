@@ -7,13 +7,18 @@ import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
 import { PageLoader } from './components/PageLoader';
+import { pageAt, pages } from './pages/routes';
 import { NewVersionNotice } from './components/NewVersionNotice';
 
-const HomePage  = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
-const WorkPage  = lazy(() => import('./pages/WorkPage').then(m => ({ default: m.WorkPage })));
-const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
-const DocsPage = lazy(() => import('./pages/DocsPage').then(m => ({ default: m.DocsPage })));
-const PainelPage = lazy(() => import('./pages/PainelPage').then(m => ({ default: m.PainelPage })));
+const HomePage = lazy(() => pages.home());
+const WorkPage = lazy(() => pages.work());
+const LoginPage = lazy(() => pages.login());
+const DocsPage = lazy(() => pages.docs());
+const PainelPage = lazy(() => pages.painel());
+
+// Começa já a descarregar a página pedida, em vez de esperar pela resposta da sessão. Se falhar, o `lazy` volta a pedir e mostra o erro.
+const first = pageAt(window.location.pathname);
+if (first) pages[first]().catch(() => {});
 
 const queryClient = new QueryClient({
   defaultOptions: {

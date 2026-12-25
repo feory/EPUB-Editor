@@ -1,4 +1,4 @@
-/** Página inicial: um pedido que falha tem de se ver. */
+/** Página inicial: um pedido que falha tem de se ver, e o editor adianta-se quando a lista já está no ecrã. */
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { act } from 'react';
@@ -9,14 +9,21 @@ import { ebooksApi } from '../api/ebooks-api';
 import { AuthProvider } from '../context/AuthContext';
 import { NotificationProvider } from '../context/NotificationContext';
 import { HomePage } from './HomePage';
+import { pages } from './routes';
 
 const win = new Window();
 const globals = { window: win, document: win.document, localStorage: win.localStorage, HTMLElement: win.HTMLElement, Node: win.Node, IS_REACT_ACT_ENVIRONMENT: true };
 const before = Object.keys(globals).map((n) => [n, Object.getOwnPropertyDescriptor(globalThis, n)] as const);
+const originalPages = { ...pages };
+let editorLoads = 0;
 const originalApi = { ...ebooksApi }, originalRefresh = authApi.refresh;
-beforeAll(() => { Object.assign(globalThis, globals); });
+beforeAll(() => {
+    Object.assign(globalThis, globals);
+    pages.work = (async () => { editorLoads++; }) as unknown as typeof pages.work;
+});
 afterAll(() => {
     Object.assign(ebooksApi, originalApi);
+    Object.assign(pages, originalPages);
     authApi.refresh = originalRefresh;
     for (const [n, d] of before) { if (d) Object.defineProperty(globalThis, n, d); else delete (globalThis as Record<string, unknown>)[n]; }
 });
@@ -71,5 +78,20 @@ test('esvaziar a reciclagem com uma falha a meio: a lista atualiza-se e diz quan
         expect(host.textContent).toContain('1 de 3 ebooks não foram eliminados');
         expect(host.textContent).toContain('Livro 1');
         expect(host.textContent).not.toContain('Livro 2');
+    });
+});
+
+test('com a lista no ecrã, o código do editor descarrega-se à parte', async () => {
+    let answer = () => {};
+    Object.assign(ebooksApi, {
+        getAll: () => new Promise((r) => { answer = () => r({ data: { data: [book('1')] } }); }), getTrash: async () => ({ data: { data: [] } }),
+    });
+    editorLoads = 0;
+    await withHome(async (host) => {
+        await act(async () => { await Bun.sleep(300); });
+        expect(editorLoads).toBe(0); // primeiro a lista
+        await act(async () => { answer(); await Bun.sleep(300); });
+        expect(host.textContent).toContain('Livro 1');
+        expect(editorLoads).toBe(1);
     });
 });

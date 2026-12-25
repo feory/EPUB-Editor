@@ -28,6 +28,7 @@ import { AiLauncher } from './work/components/AiLauncher';
 import type { BookMap, LineBreakSummary } from '../services/indesign/commands';
 import type { Endnotes } from '../services/indesign/endnotes';
 import { DEFAULT_CSS } from '../context/StyleContext';
+import { pages } from './routes';
 
 // A importação e o assistente só se descarregam quando se usam.
 const EpubMappingModal = lazy(() => import('./EpubMappingModal').then(m => ({ default: m.EpubMappingModal })));
@@ -92,6 +93,12 @@ export function HomePage() {
         queryKey: ['ebooks'],
         queryFn: async () => (await ebooksApi.getAll()).data.data,
     });
+    // Com a lista no ecrã, adianta o código do editor (900 KB): o primeiro livro abre sem esperar por ele.
+    useEffect(() => {
+        if (loading) return;
+        const timer = setTimeout(() => { pages.work().catch(() => {}); }, 200);
+        return () => clearTimeout(timer);
+    }, [loading]);
     const { data: trashEbooks = [] } = useQuery({
         queryKey: ['trash'],
         queryFn: async () => (await ebooksApi.getTrash()).data.data,
