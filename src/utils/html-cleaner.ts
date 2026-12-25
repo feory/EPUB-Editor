@@ -33,6 +33,24 @@ export function replaceOccurrences(haystack: string, find: string, replaceWith: 
     });
     return { html, count };
 }
+
+/**
+ * Substitui só no que se lê: o texto e o nome dos capítulos (data-title). O resto das tags (classes, endereços de imagens, nº de página),
+ * as entidades (&amp;) e o `[hidden]` ficam — em HTML cru, trocar "legendas" mudava também a classe p-legendas.
+ */
+export function replaceVisibleText(html: string, find: string, replaceWith: string): { html: string; count: number } {
+    let count = 0;
+    const swap = (text: string, value: string) => text.split(/(&#?\w+;|\[hidden\])/i).map((piece, i) => {
+        if (i % 2) return piece;
+        const res = replaceOccurrences(piece, find, value);
+        count += res.count;
+        return res.html;
+    }).join('');
+    const out = html.split(/(<(?:"[^"]*"|'[^']*'|[^"'>])*>)/).map((piece, i) => (i % 2
+        ? piece.replace(/(\sdata-title=")([^"]*)/, (_m, open: string, title: string) => open + swap(title, replaceWith.replace(/"/g, '&quot;')))
+        : swap(piece, replaceWith))).join('');
+    return { html: out, count };
+}
 export const countOccurrences = (haystack: string, needle: string): number => replaceOccurrences(haystack, needle, '').count;
 
 const EMPTY_HEADING_PATTERN = /<h[1-6][^>]*>(?:\s|&nbsp;|<br\s*\/?>)*<\/h[1-6]>/gi;

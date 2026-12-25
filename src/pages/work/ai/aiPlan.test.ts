@@ -33,6 +33,17 @@ test('replace_text: recusa marcação, aspas, atributos e texto novo com tags', 
     expect(validateOps([{ type: 'replace_text', find: 'ab', replace: '<b>' }]).length).toBe(1);
 });
 
+test('replace_text: só mexe no texto e no nome dos capítulos; classes, imagens, páginas e entidades ficam', () => {
+    const body = '<p class="p-legendas">legendas 125 e R&amp;D [hidden]</p><p><img src="/api/ebooks/125/images/legendas" alt="x"><span class="pagebreak" data-page="125"></span></p>';
+    const run = (find: string, replace: string) => plan([{ type: 'replace_text', find, replace }], [], [ch('As legendas', body)]);
+    const r = run('legendas', 'figuras "novas"');
+    expect(r.opResults[0].summary).toBe('3 ocorrências'); // nome do capítulo, título e parágrafo
+    expect(r.html).toBe(ch('As legendas', body).replace('data-title="As legendas"', 'data-title="As figuras &quot;novas&quot;"')
+        .replace('>As legendas<', '>As figuras "novas"<').replace('>legendas 125', '>figuras "novas" 125'));
+    expect(run('125', '126').html).toBe(ch('As legendas', body).replace('legendas 125', 'legendas 126'));
+    for (const find of ['amp', 'pagebreak', 'images', 'data-page']) expect(run(find, 'zz').opResults[0].changed).toBe(false);
+});
+
 test('rename_chapter / set_chapter_level / hide_chapter mexem só no capítulo pedido', () => {
     const r = plan([
         { type: 'rename_chapter', index: 1, title: 'Segundo' },
