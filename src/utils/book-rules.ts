@@ -4,7 +4,7 @@
 // `chapter-anchor` nunca são tocados.
 
 import { exclusiveOf } from './editor-classes';
-import { RULE_ACTION_TYPES as RULE_ACTIONS, RULE_SELECT_KEYS as RULE_SELECTS } from '../../shared/ai-contract.js';
+import { RULE_ACTION_TYPES as RULE_ACTIONS, RULE_SELECT_KEYS as RULE_SELECTS, FORMAT_TAGS, RETAG_TARGETS as SHARED_RETAG_TARGETS } from '../../shared/ai-contract.js';
 import { isStructureBlock, isFillerBlock, chapterBreakClass } from './chapter-filler';
 
 export type RuleAction =
@@ -99,9 +99,9 @@ export interface RunResult {
 
 const CLASS_RE = /^[a-z][a-z0-9-]*$/;
 const TAG_RE = /^[a-z][a-z0-9]*$/;
-const RETAG_TARGETS = ['p', 'h2', 'h3', 'h4', 'h5', 'h6'];
+const RETAG_TARGETS: readonly string[] = SHARED_RETAG_TARGETS;
 // shortcut: retag/delete de h1/h2 recusados — mexem nos capítulos (marcadores, sidebar 1:1), upgrade quando houver regra para isso.
-const UNWRAP_TAGS = ['strong', 'b', 'em', 'i', 'u'];
+const UNWRAP_TAGS: readonly string[] = FORMAT_TAGS;
 const STRUCTURAL = ['h1', 'h2'];
 const MAX_SAMPLES = 3;
 /** Quantos blocos seguidos se podem selecionar de uma vez. */

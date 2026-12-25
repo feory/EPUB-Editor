@@ -26,6 +26,10 @@ export const RULE_SELECT_KEYS = /** @type {const} */ ([
   'following', 'chapters', 'exceptChapters', 'deep', 'position', 'insideClass', 'shape', 'cellBackground', 'block',
 ]);
 
+/** Etiquetas que `wrap`/`unwrap` põem ou tiram, e os destinos de `retag`. */
+export const FORMAT_TAGS = /** @type {const} */ (['strong', 'b', 'em', 'i', 'u']);
+export const RETAG_TARGETS = /** @type {const} */ (['p', 'h2', 'h3', 'h4', 'h5', 'h6']);
+
 /** Correções de `fix_styles` e de `typography`; validações de `run_validation` (pela ordem em que `all` as corre). */
 export const STYLE_KINDS = /** @type {const} */ (['indent', 'emphasis', 'center', 'small', 'spacing']);
 export const TYPOGRAPHY_FIXES = /** @type {const} */ (['quotes', 'dashes', 'ellipsis', 'spaces']);
@@ -44,6 +48,49 @@ export const COMPRESS_LIMITS = {
 export const PREVIEW_INPUT_KEYS = /** @type {const} */ (['rules', 'styles', 'style_edits', 'style_deletes', 'operations']);
 
 const none = { type: 'object', properties: {} };
+const string = { type: 'string' }, boolean = { type: 'boolean' }, integer = { type: 'integer' };
+const oneOf = (/** @type {readonly string[]} */ values) => ({ type: 'string', enum: [...values] });
+const list = (/** @type {object} */ items) => ({ type: 'array', items });
+/** { propriedade CSS: valor } */
+const cssProps = { type: 'object', additionalProperties: string };
+
+// O FORMATO das regras e das operações; o que cada campo faz está em RULES_DOC. Objetos simples, sem um formato por tipo (`anyOf`), que nem
+// todos os modelos aceitam. server/ai-contract.test.js compara-o com o que o editor executa.
+const RULE = {
+  type: 'object',
+  properties: {
+    select: {
+      type: 'object',
+      properties: {
+        tag: list(string), hasClass: list(string), noClass: list(string), hasStyle: list(string),
+        startsWith: string, startsCase: oneOf(['lower', 'upper']), startsNumber: { anyOf: [boolean, oneOf(['.', ')'])] },
+        afterHeading: list(oneOf(['h1', 'h2', 'h3'])), afterClass: list(string), beforeClass: list(string), notAfterClass: list(string), following: boolean,
+        chapters: list(integer), exceptChapters: list(integer), position: oneOf(['first', 'last', 'notFirst']),
+        deep: boolean, insideClass: list(string), shape: oneOf(['1x1', 'grelha']), cellBackground: string,
+      },
+      required: ['tag'],
+    },
+    action: {
+      type: 'object',
+      properties: {
+        type: oneOf(RULE_ACTION_TYPES), value: string, props: list(string), tags: list(oneOf(FORMAT_TAGS)), tag: oneOf(FORMAT_TAGS), text: string,
+        to: oneOf(RETAG_TARGETS), withNext: boolean,
+      },
+      required: ['type'],
+    },
+  },
+  required: ['select', 'action'],
+};
+const OPERATION = {
+  type: 'object',
+  properties: {
+    type: oneOf(['drop_caps', 'link_index', 'fix_links', 'distribute_notes', 'replace_text', 'rename_chapter', 'set_chapter_level', 'hide_chapter', 'fix_page_list',
+      'fix_styles', 'fix_figures', 'keep_figures_together', 'typography', 'inline_style_to_class']),
+    find: string, replace: string, index: integer, title: string, level: oneOf(['h1', 'h2', 'h3']), hidden: boolean,
+    kinds: list(oneOf(STYLE_KINDS)), fixes: list(oneOf(TYPOGRAPHY_FIXES)), style: cssProps, cls: string, scope: list(string),
+  },
+  required: ['type'],
+};
 
 /** O schema dos argumentos de cada ferramenta (as descrições para o modelo ficam em server/routes/ai.js). */
 export const TOOL_SCHEMAS = {
@@ -51,11 +98,11 @@ export const TOOL_SCHEMAS = {
   preview_rules: {
     type: 'object',
     properties: {
-      rules: { type: 'array', items: { type: 'object' }, description: 'Lista de regras { select, action }.' },
-      styles: { type: 'array', items: { type: 'object' }, description: 'Estilos de parágrafo novos { name, props } (opcional).' },
-      style_edits: { type: 'array', items: { type: 'object' }, description: 'Alterações a estilos existentes { cls, props } (opcional).' },
+      rules: { ...list(RULE), description: 'Lista de regras { select, action }; [] se só há estilos ou operações.' },
+      styles: { ...list({ type: 'object', properties: { name: string, kind: oneOf(['paragraph', 'char']), props: cssProps }, required: ['name', 'props'] }), description: 'Estilos novos, de parágrafo ou de caracteres (opcional).' },
+      style_edits: { ...list({ type: 'object', properties: { cls: string, props: cssProps }, required: ['cls', 'props'] }), description: 'Alterações a estilos existentes { cls, props } (opcional).' },
       style_deletes: { type: 'array', items: { type: 'string' }, description: 'Classes de estilos do utilizador a APAGAR, sem o ponto (opcional). Só os que nada usa.' },
-      operations: { type: 'array', items: { type: 'object' }, description: 'Operações do editor { type, … } (opcional).' },
+      operations: { ...list(OPERATION), description: 'Operações do editor { type, … } (opcional).' },
     },
     required: ['rules'],
   },
@@ -102,7 +149,7 @@ following?: boolean (com afterClass ou afterHeading: todos os blocos seguintes, 
 chapters?: number[] , exceptChapters?: number[] (índices do survey), position?: "first"|"last"|"notFirst" (só o primeiro/último irmão: com tag ["li"] e deep:true, o primeiro item de CADA lista; "notFirst" = todos menos o primeiro de cada contentor, ou seja o 2.º e seguintes), deep?: boolean (por omissão só filhos diretos do corpo; não se combina com afterHeading, afterClass nem beforeClass), insideClass?: string[] (com deep:true: o bloco está dentro de um elemento com TODAS estas classes; ["box"] = dentro de uma caixa. "Os parágrafos a partir do segundo dentro das caixas" = { tag: ["p"], deep: true, insideClass: ["box"], position: "notFirst" }), shape?: "1x1"|"grelha" (só com tag ["table"]: "1x1" = tabela de uma só célula, que faz de caixa; a mesma forma do "tables" do survey_book), cellBackground?: string (cor, ex. "#e6e6e6": com tag table, TODAS as células têm este fundo; com td/th, a própria célula. As tabelas costumam estar dentro de caixas/uniões: usa deep:true. "As tabelas de fundo cinzento com uma célula" = { tag: ["table"], deep: true, shape: "1x1", cellBackground: "#e6e6e6" }; "as células cinzentas" = { tag: ["td"], deep: true, cellBackground: "#e6e6e6" }) }.
 action: { type: "addClass"|"removeClass", value: string } | { type: "removeStyle", props: string[] } (tira essas propriedades do atributo style inline; o resto do style fica) | { type: "unwrap", tags: ("strong"|"b"|"em"|"i"|"u")[] } (tira essas etiquetas de DENTRO do bloco, deixando o texto: é assim que se tira negrito/itálico/sublinhado que está em <strong>/<b>/<em>/<i>/<u> e não numa classe nem style; usa select.tag do bloco, p. ex. ["p"]. Negrito: ["strong","b"]) | { type: "wrap", tag: "strong"|"b"|"em"|"i"|"u", text?: string } (o inverso de unwrap: põe o conteúdo do bloco em <strong> etc.; com "text" só as ocorrências desse texto (dentro de um mesmo nó de texto, até 200 caracteres). Serve para repor negrito/itálico retirado: sem "text" todo o bloco; se só parte era negrito, usa "text" com essa parte) | { type: "retag", to: "p"|"h2"|"h3"|"h4"|"h5"|"h6" } (para "h2" só a partir de h3–h6; não cria capítulo, é só o nível do título) | { type: "delete" } | { type: "keepTogether", withNext?: boolean } (MANTER JUNTOS NA PAGINAÇÃO, sem quebra de página entre eles — NÃO funde parágrafos: põe os blocos num bloco "União" (div noBreak). Sem "withNext": os blocos selecionados que são seguidos ficam num só grupo (precisa de 2 ou mais seguidos); com "withNext": true cada bloco selecionado fica unido ao bloco a seguir, p. ex. um título + o parágrafo seguinte, ou um parágrafo isolado + o seguinte). Quando o utilizador pede "juntar"/"manter juntos" blocos que NÃO são figuras, é esta ação; para figuras usa a operação keep_figures_together.
 Acrescentar p-indent tira p-non-indent e vice-versa. Os blocos do survey_book trazem "inlineStyles" (os style inline mais comuns). Se o aspeto que o utilizador quer mudar vem de um style inline (ex. margin-left, text-indent), REMOVE-o com removeStyle (select com hasStyle) em vez de o sobrepor com uma classe: o inline vence as classes e o resultado ficaria igual.
-styles (opcional): [{ name: string, kind?: "paragraph"|"char", props: { [propriedade]: valor } }] cria estilos NOVOS: kind "paragraph" (por omissão) = classe do nome em minúsculas com hífenes; kind "char" = estilo de caracteres, classe "c-nome" (aplica-se a <span class>) que as regras já podem usar. Propriedades permitidas: ${STYLE_PROPS.join(', ')}. Outra propriedade é recusada. Valores simples (ex. "0.9em", "1.5em", "center", "#555"), sem funções nem url(). Falha se o estilo já existir.
+styles (opcional): [{ name: string, kind?: "paragraph"|"char", props: { [propriedade]: valor } }] cria estilos NOVOS: kind "paragraph" (por omissão) = classe do nome em minúsculas, sem acentos e com hífenes ("Citação longa" → "citacao-longa"); kind "char" = estilo de caracteres, classe "c-nome" (aplica-se a <span class>) que as regras já podem usar. Propriedades permitidas: ${STYLE_PROPS.join(', ')}. Outra propriedade é recusada. Valores simples (ex. "0.9em", "1.5em", "center", "#555"), sem funções nem url(). Falha se o estilo já existir.
 style_edits (opcional): [{ cls: string, props: { [propriedade]: valor } }] ALTERA estilos que já existem: os do editor (como p-quote) e os do utilizador (cls sem o ponto, ver allowedClasses) e também os títulos "h1", "h2" e "h3" (cls = "h1"…). Sem regra no livro, os títulos têm por omissão font-size 2em (h1), 1.5em (h2) e 1.17em (h3). Valor "" remove a propriedade. O valor atual de cada estilo está em styleRules do survey_book: usa-o para pedidos relativos (ex. "10% mais pequeno"). Não se desfaz pelo histórico: só propõe edições pedidas pelo utilizador.
 style_deletes (opcional): [cls, …] APAGA estilos do utilizador (cls sem o ponto) que NINGUÉM usa: o editor recusa os que estão em uso (e diz quantas vezes), e só vale depois das regras do mesmo pedido, por isso "tira a classe X e apaga o estilo X" cabe num só preview_rules. Só apagas os que o utilizador pediu; os candidatos estão em audit.styleUsage.unused do survey_book. Apagar não se desfaz sozinho, mas o Reverter do registo repõe o CSS de antes.
 operations (opcional): operações do editor, executadas por ordem DEPOIS das regras: [{ type: "drop_caps" } (capitular no 1.º parágrafo de cada capítulo), { type: "link_index" } (liga as entradas do Índice aos capítulos), { type: "fix_links" } (corrige o espaçamento dos links que já existem; NÃO cria ligações: os endereços escritos no texto, "http://…", "https://…" e "www.…", já ficam clicáveis sozinhos na exportação do EPUB, porque o editor não guarda ligações; por isso "endereços no texto" não é um problema do livro nem precisa de operação, e só ficam por converter os que têm um espaço ou quebra no meio), { type: "distribute_notes" } (sem campos; quando as notas estão juntas num capítulo "Notas", agrupadas pelo nome de cada capítulo: passa cada grupo para o fim do seu capítulo como notas de rodapé, tudo ou nada; depois valida chamadas e notas e, se estiver tudo certo, apaga o capítulo "Notas", senão mantém-no e diz o que falhou; usa-a quando pedirem para distribuir as notas pelos capítulos), { type: "replace_text", find, replace } (substitui texto em TODO o livro; find 2–200 caracteres, sem < > " & =; replace sem < >), { type: "rename_chapter", index, title }, { type: "set_chapter_level", index, level: "h1"|"h2"|"h3" }, { type: "hide_chapter", index, hidden: true|false } (esconde/mostra o capítulo no Índice do EPUB), { type: "fix_page_list" } (sem campos), { type: "fix_styles", kinds?: [${STYLE_KINDS.map((k) => `"${k}"`).join("|")}] } (sem "kinds" faz todos), { type: "fix_figures" } (sem campos), { type: "keep_figures_together" } (põe cada figura com legenda — imagem(ns) + legenda — num bloco "União" (div noBreak): sem quebra de página entre elas; sem campos; idempotente; usa-a DEPOIS de fix_figures, na mesma proposta se for preciso — o que já está unido deixa de ser movido por fix_figures), { type: "typography", fixes?: [${TYPOGRAPHY_FIXES.map((k) => `"${k}"`).join("|")}] } (tipografia portuguesa em TODO o livro, só em texto: "quotes" aspas retas/curvas → «…»; "dashes" travessão de diálogo no início do parágrafo e " - " → " – "; "ellipsis" "..." → "…"; "spaces" espaços duplicados e antes de pontuação; sem "fixes" faz as quatro; blocos com aspas desemparelhadas ficam como estavam e são contados), { type: "inline_style_to_class", style: { propriedade: valor }, cls: "c-nome", scope?: ["h1"] } (troca os <span style="…"> cujo style é EXATAMENTE esse — ordem/maiúsculas não contam — por <span class="cls">; scope limita a spans dentro dessas tags)]. index = índice do capítulo no survey_book. Fora distribute_notes, não há operações para mover, eliminar ou criar capítulos: diz ao utilizador que o faça no editor de capítulos. O resultado traz "operations" com o que cada uma faria (changed=false: já estava feito).`;

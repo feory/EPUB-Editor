@@ -47,6 +47,14 @@ test('os parâmetros do preview_rules são os que o ciclo do cliente lê', async
   expect(preview.input_schema.required).toEqual(['rules']);
 });
 
+test('o formato do preview_rules tem exatamente as chaves, ações e operações que o editor executa', () => {
+  const { rules, operations } = preview.input_schema.properties;
+  const { select, action } = rules.items.properties;
+  expect(Object.keys(select.properties).sort()).toEqual(RULE_SELECT_KEYS.filter((k) => !SELECT_SET_BY_EDITOR.includes(k)).sort());
+  expect(action.properties.type.enum).toEqual([...RULE_ACTION_TYPES]);
+  expect([...operations.items.properties.type.enum].sort()).toEqual(OP_TYPES.filter((t) => !NOT_FOR_THE_MODEL.includes(t)).sort());
+});
+
 test('os campos do survey_book que o prompt menciona existem mesmo no resumo', () => {
   const survey = surveyBook([], '');
   for (const field of ['inlineSpans', 'styleRules', 'allowedClasses', 'inlineStyles', 'audit', 'headingJumps', 'inlineStyleOutliers', 'styleUsage']) {
