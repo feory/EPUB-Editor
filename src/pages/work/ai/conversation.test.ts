@@ -279,3 +279,26 @@ test('proposta ignorada (outro pedido por cima): o modelo fica a saber que não 
     await c.send('e agora?', null);
     expect(JSON.stringify(sent.at(-1)).match(/DESCARTOU/g)).toHaveLength(2);
 });
+
+test('a Estrutura mudou entre a proposta e o Aplicar: recusa, em vez de mexer no capítulo seguinte', async () => {
+    const cap = (t: string) => `<p class="chapter-break-h1" data-title="${t}"></p><h1>${t}</h1><p>texto de ${t}</p>`;
+    let book = ['Um', 'Dois', 'Três'].map(cap);
+    const { createAiTransactions } = await import('./aiTransaction');
+    const history = { saveHtml: async () => 'v.gz', labelHtml: async () => {}, saveCss: async () => 'v.css', record: async () => {} } as never;
+    const tx = createAiTransactions({ history, book: { parts: () => book, html: () => book.join(''), commit: (html) => { book = [html]; } } });
+    const over = { parts: () => book, apply: (plan: never, request: string) => tx.apply(plan, request, { get: () => '', set: () => {} }) } as Partial<AiWorkspace>;
+    const apagar = tool('preview_rules', { rules: [{ select: { tag: ['p'], chapters: [1] }, action: { type: 'addClass', value: 'p-small' } }] });
+    const { c } = setup([apagar, text('feito'), apagar, text('feito')], over);
+    await c.send('x', null);
+    book = book.slice(1); // apagou-se o capítulo "Um": o nº 1 passou a ser "Três"
+    const before = book.join('');
+    await c.apply();
+    expect(book.join('')).toBe(before);
+    expect(c.state().error).toContain('Estrutura mudou');
+    // sem mudança na Estrutura (só texto escrito entretanto), aplica-se
+    await c.send('x', null);
+    book = [book[0], book[1].replace('texto de', 'outro texto de')];
+    await c.apply();
+    expect(c.state().error).toBe('');
+    expect(book.join('')).toContain('p-small');
+});
