@@ -6,6 +6,8 @@ import { cleanEditorHtml, applyImportOptions, prependFichaTecnica, type ImportOp
 import { uploadExtractedImages } from './extracted-images';
 import type { ExtractedDocument, DocxStyleMapping } from './document-importer';
 import type { ImageSettings } from '../../components/MarginPreview';
+import { createCustomStyle, customStyleClasses, readCustomStyle } from '../../utils/book-css';
+import { DEFAULT_CSS } from '../../context/StyleContext';
 
 export type ImportFormat = 'pdf' | 'docx' | 'html' | 'idml' | 'epub';
 
@@ -42,6 +44,7 @@ export interface ImportPorts {
 
 export interface ImportResult {
     html: string;
+    css: string;                                  // folha de estilos do livro: a do editor + os estilos personalizados que o ficheiro ou o mapeamento trazem
     metadata?: ExtractedDocument['metadata'];
     cover?: Blob;
     printPdf?: ArrayBuffer;                       // PDF de impressão do zip IDML (guardar é com o chamador)
@@ -68,6 +71,25 @@ export async function extractFile(file: File, decisions: ImportDecisions): Promi
     return { format, ...extracted };
 }
 
+/** Acrescenta os estilos personalizados que o EPUB traz (exportado por esta app). */
+function withEpubStyles(css: string, epubCss = ''): string {
+    for (const cls of customStyleClasses(epubCss)) {
+        const res = createCustomStyle(css, cls, readCustomStyle(epubCss, cls));
+        if ('css' in res) css = res.css;
+    }
+    return css;
+}
+
+/** Acrescenta os estilos novos que o mapeamento (sugestão da IA no IDML) escolheu. */
+export function withCustomStyles(css: string, mapping: DocxStyleMapping | undefined): string {
+    for (const entry of Object.values(mapping ?? {})) {
+        if (!entry.custom) continue;
+        const res = createCustomStyle(css, entry.custom.cls, entry.custom.body);
+        if ('css' in res) css = res.css; // o mesmo estilo em dois estilos do IDML: a 2.ª vez já existe
+    }
+    return css;
+}
+
 // Sobe as imagens e aplica a política de limpeza do formato. Separado de extractFile porque criar um ebook
 // novo (HomePage) tem de criar o registo ANTES de subir as imagens.
 export async function finalizeImport(
@@ -81,7 +103,8 @@ export async function finalizeImport(
     // Os marcadores de capítulo só existem depois da limpeza (insertChapterMarkers): é só agora que um número de página que
     // cai na abertura de um capítulo pode subir para junto do limite. (O módulo só se carrega se o import trouxe page-list.)
     if (pageBreaks) html = (await import('../page-list/alignment')).movePageBreaksToChapterStart(html);
-    return { html, metadata, cover, printPdf, pageBreaks, figuresPlaced };
+    const css = withCustomStyles(withEpubStyles(DEFAULT_CSS, extracted.customCss), decisions.styleMapping);
+    return { html, css, metadata, cover, printPdf, pageBreaks, figuresPlaced };
 }
 
 export async function importFile(file: File, decisions: ImportDecisions, ports: ImportPorts): Promise<ImportResult> {

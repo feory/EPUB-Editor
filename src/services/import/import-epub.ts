@@ -2,7 +2,6 @@ import type { ebooksApi } from '../../api/ebooks-api';
 import { extractFile, finalizeImport } from './import-file';
 import { jpegUnder } from '../../utils/jpeg-under';
 import { compressHtmlAsync } from '../../utils/compression';
-import { createCustomStyle, customStyleClasses, readCustomStyle } from '../../utils/book-css';
 import { DEFAULT_CSS } from '../../context/StyleContext';
 
 export type ImportEpubApi = Pick<typeof ebooksApi, 'create' | 'uploadCover' | 'uploadImages' | 'saveContent' | 'updateMetadata' | 'saveStyle'>;
@@ -39,19 +38,10 @@ export async function importEpub(file: File, mapping: Record<string, string> | u
         } catch { /* sem capa: o utilizador pode pô-la depois no botão de capa */ }
     }
     onStep('A enviar as imagens e a limpar o texto…');
-    const { html: finalHtml } = await finalizeImport(extracted, {}, { isbn, uploadImages: fd => api.uploadImages(isbn, fd) });
+    const { html: finalHtml, css } = await finalizeImport(extracted, {}, { isbn, uploadImages: fd => api.uploadImages(isbn, fd) });
     onStep('A guardar o conteúdo…');
     await api.saveContent(isbn, await compressHtmlAsync(finalHtml));
-    // estilos personalizados do EPUB → folha de estilos do livro novo
-    const { customCss } = extracted;
-    if (customCss) {
-        let css = DEFAULT_CSS;
-        for (const cls of customStyleClasses(customCss)) {
-            const created = createCustomStyle(css, cls, readCustomStyle(customCss, cls));
-            if ('css' in created) css = created.css;
-        }
-        await api.saveStyle(isbn, css);
-    }
+    if (css !== DEFAULT_CSS) await api.saveStyle(isbn, css); // sem estilos próprios, o livro usa a folha do editor
     if (metadata && !into) await api.updateMetadata(isbn, {
         title, author, description: metadata.description,
         publisher: metadata.publisher, language: metadata.language, subjects: metadata.subjects,
