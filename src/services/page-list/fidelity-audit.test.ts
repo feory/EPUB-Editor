@@ -49,3 +49,29 @@ test('número de nota errado: a linha fica em falta na auditoria de texto', asyn
     expect(auditText(pdf, `${book}<p>uma frase que termina numa nota de rodape<sup>7</sup></p>`).missing).toEqual([]);
     expect(auditText(pdf, `${book}<p>uma frase que termina numa nota de rodape<sup>8</sup></p>`).missing.length).toBe(1);
 });
+
+test('título do PDF que o livro escreve de outra forma: não se confunde com o parágrafo que começa pelas mesmas palavras', () => {
+    const pdf = [page([[['A ESCOLHA ESTRATÉGICA DAS REDES', 'b']], [['A escolha estratégica das redes constitui uma das decisões', '']], [['mais críticas da gestão', '']]])];
+    const corpo = '<p>A escolha estratégica das redes constitui uma das decisões mais críticas da gestão</p>';
+    expect(auditFidelity(pdf, `<p class="p-bold">A escolha estratégia das redes</p>${corpo}`).emphasis).toEqual([]);
+    // o título certo, mas sem negrito, continua a contar; uma linha inteira a negrito a meio de um parágrafo também
+    expect(auditFidelity([page([[['um subtitulo qualquer do livro', 'b']]])], '<p>um subtitulo qualquer do livro</p>').emphasis).toHaveLength(1);
+    const meio = [page([[['primeira linha do paragrafo', '']], [['segunda linha toda a negrito', 'b']], [['e a terceira linha normal', '']]])];
+    expect(auditFidelity(meio, '<p>primeira linha do paragrafo segunda linha toda a negrito e a terceira linha normal</p>').emphasis).toHaveLength(1);
+});
+
+test('Índice: compara-se com o índice impresso, e não com os títulos do corpo', () => {
+    const entradas = ['Localização e gestão de armazéns', 'Eficiência na gestão de recursos', 'Diagnóstico e reconstrução operacional', 'As redes de distribuição', 'Transporte rodoviário de mercadorias'];
+    const pdf = [
+        page(entradas.map((t, i) => (i === 0 ? [['Localização e gestão de ', ''], ['armazéns', 'i'], ['45', '']] : [[t, ''], [String(50 + i), '']]) as Part[])),
+        page([[['Localização e gestão de ', ''], ['armazéns', 'i']], [['o texto do capítulo começa aqui', '']]]),
+    ];
+    for (const it of pdf[0].items) if (/^\d+$/.test(it.str)) it.transform[4] += 60; // o nº de página, encostado à direita
+    const livro = (indice: string, titulo: string) => `<p class="chapter-break-h1" data-title="Índice"></p><p>${indice}</p>${entradas.slice(1).map((t) => `<p>${t}</p>`).join('')}`
+        + `<p class="chapter-break-h1" data-title="Um"></p><p>${titulo}</p><p>o texto do capítulo começa aqui</p>`;
+    const certo = 'Localização e gestão de <em>armazéns</em>', sem = 'Localização e gestão de armazéns';
+    const pages = (indice: string, titulo: string) => auditFidelity(pdf, livro(indice, titulo)).emphasis.map((e) => e.page);
+    expect(pages(certo, certo)).toEqual([]);
+    expect(pages(sem, certo)).toEqual([1]);
+    expect(pages(certo, sem)).toEqual([2]);
+});

@@ -16,6 +16,9 @@ const REPEATED = 3;        // imagem do mesmo tamanho em tantas páginas = ornam
 const MAX_FOUND = 200;
 const CONTENTS_SHARE = 0.3; // fração de linhas acabadas em nº de página (ou com pontilhado): é o índice impresso
 const CONTENTS_LINE = /(\.\s*){5,}|\s\d{1,3}\s*$/;
+const CONTENTS_CHAPTER = /^(índice(?! remissivo)|sumário|conteúdo|contents)/i;
+const CONTENTS_MATCH = 0.5; // fração dos pedaços de uma página do PDF que estão no Índice do livro: é uma página do índice impresso
+const CONTENTS_MIN = 4;     // e pelo menos tantos: um separador só com o título do capítulo não é o índice
 const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,td,th,figcaption,dt,dd';
 const OWN_STYLE = /^(H[1-6]|TH)$/; // o negrito/itálico destes vem do CSS do próprio elemento: não se compara
 
@@ -31,13 +34,13 @@ export interface FidelityAudit {
 
 type Flags = { bold: boolean | null; italic: boolean | null }; // null = não se compara
 
-/** O texto do livro num só (normalizado), o negrito/itálico de cada char e a posição de cada imagem. */
-function bookStream(html: string, fx?: ClassEffects) {
+/** O texto do livro num só (normalizado), o negrito/itálico de cada char e a posição de cada imagem: o corpo ou, com `contents`, só o Índice. */
+function bookStream(html: string, fx?: ClassEffects, contents = false) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const has = (el: Element, known: string[], extra?: Set<string>) => known.some((c) => el.classList.contains(c)) || Array.from(el.classList).some((c) => extra?.has(c));
     const flags: Flags[] = [];
     const imgAt: number[] = [];
-    let text = '', skip = false;
+    let text = '', skip = contents;
 
     const walk = (node: Node, f: Flags) => {
         if (node.nodeType === 3) {
@@ -56,7 +59,11 @@ function bookStream(html: string, fx?: ClassEffects) {
         for (const child of Array.from(el.childNodes)) walk(child, next);
     };
     for (const el of Array.from(doc.body.querySelectorAll(`${BLOCKS},img`))) {
-        if (el.tagName === 'P' && /(^| )chapter-break/.test(el.className)) { skip = SKIP_CHAPTER.test((el.getAttribute('data-title') ?? '').trim()); continue; }
+        if (el.tagName === 'P' && /(^| )chapter-break/.test(el.className)) {
+            const title = (el.getAttribute('data-title') ?? '').trim();
+            skip = contents ? !CONTENTS_CHAPTER.test(title) : SKIP_CHAPTER.test(title);
+            continue;
+        }
         if (skip) continue;
         if (el.tagName === 'IMG') { imgAt.push(text.length); continue; }
         if (el.querySelector(BLOCKS)) continue;
@@ -89,15 +96,19 @@ function segments(items: PdfPageText['items']): Segment[] {
     return out;
 }
 
+const NEAR = 8; // chars da linha vizinha que têm de bater
+const touches = (after: string, next?: string) => !!next && after.startsWith(next.slice(0, NEAR));
+const touchesEnd = (before: string, prev?: string) => !!prev && before.endsWith(prev.slice(-NEAR));
+
 export function auditFidelity(pages: PdfPageText[], html: string, fx?: ClassEffects): FidelityAudit {
-    const book = bookStream(html, fx);
-    const idx = new TextIndex(book.text);
+    const body = bookStream(html, fx), contents = bookStream(html, fx, true);
+    const bodyIdx = new TextIndex(body.text), contentsIdx = new TextIndex(contents.text);
     const audit: FidelityAudit = { checked: 0, emphasis: [], missingImages: [] };
 
     const sizes = new Map<string, number>();
     const sizeOf = (b: { x0: number; x1: number; y0: number; y1: number }) => `${b.x1 - b.x0}x${b.y1 - b.y0}`;
     for (const p of pages) for (const b of p.images ?? []) sizes.set(sizeOf(b), (sizes.get(sizeOf(b)) ?? 0) + 1);
-    const free = [...book.imgAt]; // cada imagem do livro serve uma só do PDF
+    const free = [...body.imgAt]; // cada imagem do livro serve uma só do PDF
     const byPage = pages.map((p) => segments(p.items));
     // o mesmo pedaço em várias páginas = cabeçalho ou rodapé corrente
     const onPages = new Map<string, Set<number>>();
@@ -115,14 +126,24 @@ export function auditFidelity(pages: PdfPageText[], html: string, fx?: ClassEffe
                 else if (audit.missingImages.length < MAX_FOUND) audit.missingImages.push({ page: i + 1, after: last.raw.trim() });
             }
         };
+        // O índice impresso compara-se com o Índice do livro; com o corpo, cada entrada casava com o título do capítulo.
+        const long = byPage[i].filter((s) => s.norm.length >= MIN_SEGMENT);
+        const listed = long.filter((s) => contentsIdx.includes(s.norm)).length;
+        const isContents = listed >= CONTENTS_MIN && listed >= long.length * CONTENTS_MATCH;
+        const [book, idx] = isContents ? [contents, contentsIdx] : [body, bodyIdx];
         const rows = rowsOfPage(page.items, { dropBlank: true });
-        if (rows.filter((r) => CONTENTS_LINE.test(r.items.map((it) => it.str).join(''))).length > rows.length * CONTENTS_SHARE) return;
-        for (const s of byPage[i]) {
-            place(s.y);
+        if (!isContents && rows.filter((r) => CONTENTS_LINE.test(r.items.map((it) => it.str).join(''))).length > rows.length * CONTENTS_SHARE) return;
+        for (const [n, s] of byPage[i].entries()) {
+            if (!isContents) place(s.y);
             if (s.norm.length < MIN_SEGMENT || onPages.get(s.norm)!.size >= REPEATED || !idx.once(s.norm)) continue;
             const pos = idx.indexOf(s.norm);
-            last = { at: pos + s.norm.length, raw: s.raw };
+            if (!isContents) last = { at: pos + s.norm.length, raw: s.raw };
             audit.checked++;
+            // Achou-se no sítio certo? Ou é um bloco inteiro do livro, ou a linha vizinha do PDF também é vizinha no livro. Senão é, por exemplo, um
+            // título que o livro escreve de outra forma, achado no parágrafo que começa pelas mesmas palavras.
+            const end = pos + s.norm.length;
+            const isBlock = (pos === 0 || book.text[pos - 1] === ' ') && book.text[end] === ' ';
+            const inPlace = isBlock || touches(book.text.slice(end, end + NEAR), byPage[i][n + 1]?.norm) || touchesEnd(book.text.slice(Math.max(0, pos - NEAR), pos), byPage[i][n - 1]?.norm);
             for (const [key, kind] of [['italic', 'itálico'], ['bold', 'negrito']] as const) {
                 for (const missingIn of ['livro', 'pdf'] as const) {
                     let from = -1;
@@ -132,14 +153,14 @@ export function auditFidelity(pages: PdfPageText[], html: string, fx?: ClassEffe
                         if (differs && from < 0) from = k;
                         if (differs || from < 0) continue;
                         // ênfase a mais no pedaço INTEIRO é um subtítulo com outra fonte no impresso (escolha editorial), não um erro
-                        const whole = missingIn === 'pdf' && from === 0 && k === s.norm.length;
+                        const whole = from === 0 && k === s.norm.length && (missingIn === 'pdf' || !inPlace);
                         if (k - from >= MIN_RUN && !whole && audit.emphasis.length < MAX_FOUND) audit.emphasis.push({ page: i + 1, text: s.raw.slice(s.at[from], s.at[k - 1] + 1), kind, missingIn });
                         from = -1;
                     }
                 }
             }
         }
-        place(-Infinity);
+        if (!isContents) place(-Infinity);
     });
     return audit;
 }
