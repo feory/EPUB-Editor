@@ -451,3 +451,32 @@ test('nav: <li> vazio (landmarks do InDesign) sai; os outros ficam', async () =>
     expect(nav).not.toMatch(/<li>\s*<\/li>/);
     expect(nav.match(/<li>/g)).toHaveLength(2);
 });
+
+test('destinos de ligação: o id de um título fundido ou de um parágrafo vazio passa para o que fica', async () => {
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body:
+        '<p class="ABERTURA" id="a1">Parte I</p><p class="ABERTURA" id="a2">Céu</p>' +
+        '<p class="TXT" id="v1">&#160;</p><p class="TXT">texto</p><p class="TXT" id="v2"> </p><p class="TXT" id="t">fim <a href="#v2">ver</a></p>' +
+        '<p class="TXT" id="solto"> </p><p class="TXT">mais</p>' }],
+        '<ol><li><a href="c1.xhtml#a2">Céu</a></li><li><a href="c1.xhtml#a1">I</a></li><li><a href="c1.xhtml#v1">x</a></li><li><a href="c1.xhtml#t">t</a></li></ol>');
+    const { bytes, warnings } = await optimizeBook(epub, MAP, EDITOR_CSS);
+    const doc = await readDoc(bytes, 'c1.xhtml');
+    const at = (id: string) => doc.querySelector(`#${id}`)?.closest('p, h1')?.textContent?.trim();
+    expect([at('a1'), at('a2'), at('v1'), at('v2'), at('t')]).toEqual(['Parte ICéu', 'Parte ICéu', 'texto', 'fim ver', 'fim ver']);
+    expect(doc.querySelector('#solto')).toBeNull(); // sem ligações não se guarda
+    expect(warnings.map(w => w.kind)).not.toContain('links');
+});
+
+test('<a class> com itálico ou negrito no CSS: o realce fica dentro da ligação', async () => {
+    const zip = await JSZip.loadAsync(await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="TXT">ver <a class="Obra" href="https://a.pt">Os Maias</a> e <a class="Normal" href="https://b.pt">b</a></p>' }]));
+    zip.file('OEBPS/css/idGeneratedStyles.css', `${CSS} a.Obra { font-style: italic; font-weight: bold; } a.Normal { color: #000; }`);
+    const doc = await readDoc((await convert(await zip.generateAsync({ type: 'uint8array' }))).bytes, 'c1.xhtml');
+    expect(doc.querySelector('a[href="https://a.pt"] > b > i')?.textContent).toBe('Os Maias');
+    expect(doc.querySelector('a[href="https://b.pt"]')?.children).toHaveLength(0);
+});
+
+test('ligação cujo destino foi retirado: avisa, com o destino; as que já vinham partidas não contam', async () => {
+    const map: BookMap = { classes: { ...MAP.classes, 'p.FORA': { target: '__remove__' } } };
+    const epub = await makeEpub([{ href: 'c1.xhtml', title: 'Um', body: '<p class="FORA" id="x">fora</p><p class="TXT"><a href="#x">ver</a> <a href="#nunca">n</a> <a href="#100%">m</a></p>' }], '<ol><li><a href="c1.xhtml#x">X</a></li></ol>');
+    const { warnings } = await optimizeBook(epub, map, EDITOR_CSS);
+    expect(warnings.find(w => w.kind === 'links')?.message).toBe('2 ligação(ões) ficaram sem destino: #x, c1.xhtml#x');
+});
