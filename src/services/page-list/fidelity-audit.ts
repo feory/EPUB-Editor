@@ -39,7 +39,7 @@ export interface FidelityAudit {
 type Flags = { bold: boolean | null; italic: boolean | null }; // null = não se compara
 
 /** Os blocos de folha e as imagens do livro por ordem: os do corpo ou, com `contents`, só os do Índice. */
-function bookBlocks(html: string, contents: boolean): Element[] {
+export function bookBlocks(html: string, contents: boolean): Element[] {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     const out: Element[] = [];
     let skip = contents;
@@ -89,7 +89,7 @@ function bookStream(blocks: Element[], fx?: ClassEffects) {
 interface Segment { norm: string; y: number; flags: { bold: boolean; italic: boolean }[]; /** Char original de cada char normalizado. */ at: number[]; raw: string }
 
 /** Os pedaços de linha de uma página (partidos nas goteiras), com o negrito/itálico de cada char. */
-function segments(items: PdfPageText['items']): Segment[] {
+export function segments(items: PdfPageText['items']): Segment[] {
     const out: Segment[] = [];
     for (const row of rowsOfPage(items)) {
         let cur: Segment | null = null, end = NaN;

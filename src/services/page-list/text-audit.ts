@@ -7,6 +7,7 @@ import { detectFolios } from './pdf-text';
 import { fold } from './pdf-styles';
 import { SKIP_CHAPTER } from './style-audit';
 import { TextIndex } from './text-index';
+import { auditDetails, type TextDetails } from './text-details';
 import { longestIncreasing } from './alignment';
 import { contentsText, isContentsPage } from './fidelity-audit';
 
@@ -30,7 +31,7 @@ const INDEX_SHARE = 0.3;    // fração de pedaços assim a partir da qual a pá
 const MIN_MOVED = 2;      // linhas seguidas fora do sítio: uma sozinha é quase sempre um casamento por acaso
 const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,td,th,figcaption,dt,dd';
 
-export interface TextAudit {
+export interface TextAudit extends TextDetails {
     /** Linhas do PDF comparadas (as de páginas do Índice e os cabeçalhos correntes ficam de fora) e blocos do livro comparados. */
     pdfLines: number; bookBlocks: number;
     /** No PDF, não no livro. `page` = posição física no PDF (1-based). */
@@ -122,7 +123,7 @@ export function auditText(pages: PdfPageText[], html: string): TextAudit {
     const found = (norm: string) => bookIdx.includes(norm) || bookIdx.includes(norm.slice(1));
     const inBook = (p: { norm: string }[]) => p.filter((l) => l.norm.length >= MIN_LINE && found(l.norm)).length;
     const first = kept.findIndex((p) => inBook(p) >= FIRST_BODY_LINES);
-    const audit: TextAudit = { pdfLines: 0, bookBlocks: blocks.length, missing: [], extra: [], columnPages: [], columnBlocks: 0, figureText: [], moved: [], missingCells: [] };
+    const audit: TextAudit = { pdfLines: 0, bookBlocks: blocks.length, missing: [], extra: [], columnPages: [], columnBlocks: 0, figureText: [], moved: [], missingCells: [], ...auditDetails(pages, html) };
     const allIdx = new TextIndex(all);
     const contents = contentsText(html);
     const cellIdx = new TextIndex(tableText);
