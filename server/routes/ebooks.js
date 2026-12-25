@@ -22,6 +22,13 @@ export function listEbooks(req, user) {
   return jsonResponse({ data }, req, corsHeaders);
 }
 
+// Ficheiros de um livro já sem registo (o apagar definitivo não conseguiu removê-los): passavam para o livro novo com o mesmo ISBN.
+const LEFTOVER = 'O servidor ainda tem ficheiros de um livro apagado com este ISBN. Pede a um administrador para os apagar no Painel (Pastas sem registo).';
+const hasLeftover = (isbn) => {
+  const dir = join(DATA_DIR, isbn);
+  return existsSync(dir) && readdirSync(dir).length > 0;
+};
+
 export async function createEbook(req, user) {
   const body = await req.json();
   const { ebook_isbn, physical_isbn, title, author, description, publisher, language, pub_date } = body;
@@ -30,7 +37,8 @@ export async function createEbook(req, user) {
   if (!safeSegment(ebook_isbn))
     return new Response("Invalid ISBN", { status: 400, headers: corsHeaders });
   if (stmt.getEbook.get(ebook_isbn))
-    return Response.json({ error: 'ISBN já existe' }, { status: 409, headers: corsHeaders });
+    return Response.json({ error: 'Já existe um ebook com este ISBN.' }, { status: 409, headers: corsHeaders });
+  if (hasLeftover(ebook_isbn)) return Response.json({ error: LEFTOVER }, { status: 409, headers: corsHeaders });
   const ebookDir = join(DATA_DIR, ebook_isbn);
   if (!existsSync(ebookDir)) mkdirSync(ebookDir, { recursive: true });
   // Sinopse/editora/língua/data do formulário de criação (antes ignoradas: o editar dos metadados abria-as vazias).
@@ -122,7 +130,8 @@ export async function updateMetadata(req, isbn) {
 
     if (newIsbn !== isbn) {
       if (!safeSegment(newIsbn)) return Response.json({ error: 'ISBN inválido' }, { status: 400, headers: corsHeaders });
-      if (stmt.getEbook.get(newIsbn)) return Response.json({ error: 'ISBN já existe' }, { status: 409, headers: corsHeaders });
+      if (stmt.getEbook.get(newIsbn)) return Response.json({ error: 'Já existe um ebook com este ISBN.' }, { status: 409, headers: corsHeaders });
+      if (hasLeftover(newIsbn)) return Response.json({ error: LEFTOVER }, { status: 409, headers: corsHeaders });
       // Pasta física do ebook (DATA_DIR/<isbn>) primeiro — se falhar, aborta antes de tocar na BD.
       const oldDir = join(DATA_DIR, isbn);
       if (existsSync(oldDir)) renameSync(oldDir, join(DATA_DIR, newIsbn));

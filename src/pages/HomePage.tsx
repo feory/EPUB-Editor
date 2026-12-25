@@ -37,6 +37,12 @@ import { DEFAULT_CSS } from '../context/StyleContext';
 
 type ViewMode = 'table' | 'grid';
 
+/** O motivo de um 409 já escrito pelo servidor (ISBN ocupado…); 'locked' e 'trashed' são códigos, não frases. */
+const conflictMessage = (e: AxiosError<{ error: string }>) => {
+    const reason = e.response?.status === 409 ? e.response.data?.error : undefined;
+    return reason && !['locked', 'trashed'].includes(reason) ? reason : undefined;
+};
+
 export function HomePage() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
@@ -95,7 +101,7 @@ export function HomePage() {
     const updateMetadataMutation = useMutation({
         mutationFn: ({ isbn, data }: { isbn: string; data: Partial<Ebook> }) => ebooksApi.updateMetadata(isbn, data),
         onSuccess: (_data, variables) => { queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['ebook', variables.isbn] }); setShowMetadataModal(false); showNotification('success', 'Metadados atualizados!'); },
-        onError: () => { showNotification('error', 'Erro ao atualizar metadados.'); },
+        onError: (e: AxiosError<{ error: string }>) => { showNotification('error', conflictMessage(e) ?? 'Erro ao atualizar metadados.', 6000); },
     });
     // Ebook acabado de criar (novo ou importado) com o ISBN de um que foi apagado nesta sessão: o cache
     // desse ISBN (conteúdo com staleTime: Infinity, histórico…) é do ebook antigo — o editor mostrava-o e
@@ -104,7 +110,7 @@ export function HomePage() {
     const createEbookMutation = useMutation({
         mutationFn: (data: Omit<Ebook, 'status'>) => ebooksApi.create(data),
         onSuccess: (_, variables) => { forgetEbookCache(variables.ebook_isbn); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); setIsModalOpen(false); navigate(`/work/${variables.ebook_isbn}`); },
-        onError: () => { showNotification('error', 'Erro ao criar ebook. Verifica se o ISBN já existe.'); },
+        onError: (e: AxiosError<{ error: string }>) => { showNotification('error', conflictMessage(e) ?? 'Erro ao criar ebook.', 6000); },
     });
 
     // Importar EPUB → cria ebook Em Progresso + metadados do OPF + conteúdo/imagens, e abre o editor.
@@ -120,7 +126,7 @@ export function HomePage() {
             return isbn;
         },
         onSuccess: (isbn) => { forgetEbookCache(isbn); queryClient.invalidateQueries({ queryKey: ['ebooks'] }); queryClient.invalidateQueries({ queryKey: ['activity-log'] }); navigate(`/work/${isbn}`); },
-        onError: (e: AxiosError) => { showNotification('error', e?.response?.status === 409 ? 'Já existe um ebook com este ISBN.' : 'Erro ao importar o EPUB.'); },
+        onError: (e: AxiosError<{ error: string }>) => { showNotification('error', conflictMessage(e) ?? 'Erro ao importar o EPUB.', 6000); },
     });
     // Importação InDesign: analisa o EPUB (mapa de estilos sugerido) → modal de revisão → optimiza para os
     // estilos do editor (src/services/indesign) → verifica contra o original → importa como EPUB normal.
