@@ -20,54 +20,47 @@ export function useDiffComparison({ htmlContent, activeChapterIndex, editorRef, 
     const [diffFileName, setDiffFileName] = useState('');
     const [isDiffLoading, setIsDiffLoading] = useState(false);
     const [isDiffUpdating, setIsDiffUpdating] = useState(false);
-    const diffWorkerRef = useRef<Worker | null>(null);
+    const stopDiffRef = useRef<(() => void) | null>(null); // pára a comparação que está a correr
     const refParagraphsRef = useRef<string[]>([]);
     const diffDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const showDiffSidebarRef = useRef(false);
-    const diffIdCounterRef = useRef(0);
     const live = useLive({ htmlContent, activeChapterIndex });
 
-    useEffect(() => {
-        diffWorkerRef.current = new Worker(
-            new URL('../../../workers/diff.worker.ts', import.meta.url),
-            { type: 'module' },
-        );
-        return () => { diffWorkerRef.current?.terminate(); diffWorkerRef.current = null; };
-    }, []);
+    useEffect(() => () => stopDiffRef.current?.(), []);
 
-    const runDiff = useCallback(async (refParas: string[]) => {
-        if (!diffWorkerRef.current) throw new Error('Worker não disponível');
-        const id = `diff-${++diffIdCounterRef.current}`;
-        const worker = diffWorkerRef.current;
+    /** `false` se uma comparação mais recente tomou o lugar desta. */
+    const runDiff = useCallback(async (refParas: string[]): Promise<boolean> => {
+        stopDiffRef.current?.(); // a anterior já não interessa: num livro grande demora mais do que a pausa na escrita
         const chapter = live.current.activeChapterIndex;
         const editorParagraphs = extractParagraphs(live.current.htmlContent); // o texto de agora: ler o ficheiro demora
-        const result = await new Promise<DiffItem[]>((resolve, reject) => {
-            const timeout = setTimeout(() => {
-                worker.removeEventListener('message', handler);
-                reject(new Error('Diff worker timeout'));
-            }, 30000);
-            const handler = (e: MessageEvent) => {
-                if (e.data.id !== id) return;
-                clearTimeout(timeout);
-                worker.removeEventListener('message', handler);
+        // Um worker por comparação: só terminando-o se pára a conta a meio, e a memória dela fica livre no fim.
+        const worker = new Worker(new URL('../../../workers/diff.worker.ts', import.meta.url), { type: 'module' });
+        const result = await new Promise<DiffItem[] | null>((resolve, reject) => {
+            const end = () => { clearTimeout(timeout); worker.terminate(); stopDiffRef.current = null; };
+            const timeout = setTimeout(() => { end(); reject(new Error('Diff worker timeout')); }, 30000);
+            stopDiffRef.current = () => { end(); resolve(null); };
+            worker.addEventListener('message', (e: MessageEvent) => {
+                end();
                 if (e.data.error) reject(new Error(e.data.error));
                 else resolve(e.data.result);
-            };
-            worker.addEventListener('message', handler);
-            worker.postMessage({ type: 'diff', payload: { editorParagraphs, refParagraphs: refParas }, id });
+            });
+            worker.postMessage({ type: 'diff', payload: { editorParagraphs, refParagraphs: refParas }, id: 'diff' });
         });
-        // Outro capítulo aberto entretanto, ou uma comparação mais recente a caminho: este resultado já não é do que está no editor.
-        if (live.current.activeChapterIndex !== chapter || id !== `diff-${diffIdCounterRef.current}`) return;
+        if (!result) return false;
+        // Outro capítulo aberto entretanto: este resultado já não é do que está no editor.
+        if (live.current.activeChapterIndex !== chapter) return true;
         setDiffItems(result);
         // Only highlight if sidebar is still open (race guard)
         if (showDiffSidebarRef.current) {
             editorRef.current?.highlightDiffContent(result);
         }
+        return true;
     }, [editorRef, live]);
 
     const handleCompareFile = useCallback(async (file: File) => {
         setDiffFileName(file.name);
         setIsDiffLoading(true);
+        setIsDiffUpdating(false);
         setShowDiffSidebar(true);
         showDiffSidebarRef.current = true;
         editorRef.current?.clearDiffHighlights();
@@ -118,12 +111,11 @@ export function useDiffComparison({ htmlContent, activeChapterIndex, editorRef, 
         diffDebounceRef.current = setTimeout(async () => {
             setIsDiffUpdating(true);
             try {
-                await runDiff(refParagraphsRef.current);
+                if (!await runDiff(refParagraphsRef.current)) return; // a que a substituiu ainda corre
             } catch (err) {
                 console.error('Auto-diff error:', err);
-            } finally {
-                setIsDiffUpdating(false);
             }
+            setIsDiffUpdating(false);
         }, 1500);
         return () => { if (diffDebounceRef.current) clearTimeout(diffDebounceRef.current); };
     }, [htmlContent, showDiffSidebar, isDiffLoading, runDiff]);
