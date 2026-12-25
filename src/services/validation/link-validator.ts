@@ -19,15 +19,36 @@ function decodeSpaces(s: string): string {
 const URL_CHAR = /[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=%]/;
 // Espaço "partidor" de URL: normal OU não-quebrável (a extração PDF usa ambos).
 const isUrlSpace = (c: string) => c === ' ' || c === '\u00a0';
-// Caracteres estruturais de URL: um espaço adjacente a um destes (de um lado OU
-// outro) é uma quebra INTERNA do URL, não o seu fim — ex. "ab_ channel", "http :".
+// Caracteres estruturais de URL: um espaço junto a um destes pode ser uma quebra INTERNA do URL ("ab_ channel", "http :").
 const STRUCT = new Set([':', '/', '?', '=', '&', '#', '_', '@', '%', '-']);
+
+// Palavras que seguem um URL numa citação ("… consultado em"): nunca são a continuação dele.
+const AFTER_URL = /^(?:e|ou|e\/ou|de|do|da|em|no|na|ver|vd|cf|visto|acess\w*|acedid\w*|consult\w*|dispon\w*|[úu]ltim\w*)$/i;
+const DATE = /^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/;
+const CLITIC = /^[a-z]+-(?:se|me|te|o|a|os|as|lo|la|los|las|no|na|lhe|lhes)$/i;
+// Domínios e extensões: o que pode vir sozinho depois de "www.a." ou "doc.".
+const DOT_PART = /^(?:com|org|net|gov|edu|jus|leg|mil|int|info|pt|br|eu|uk|es|fr|it|us|html?|pdf|php|aspx?|jspx?|docx?|xlsx?|cfm)$/i;
+const HAS_URL_SIGN = /[/?=&#_%:@]|-|\.[a-z0-9]/i;
+
+/** O texto a seguir ao espaço (`rest`) continua o URL lido até aqui (`url`)? Em dúvida, não: colar uma palavra ao endereço estraga-o. */
+function continuesUrl(url: string, rest: string): boolean {
+  const token = rest.match(/^[A-Za-z0-9\-._~:/?#@!$&'*+,;=%]+/)?.[0].replace(/[.,;:!'*]+$/, '') ?? '';
+  const word = token.replace(/^[^A-Za-z0-9]+/, ''); // sem o sinal da frente ("?path", ".com", "//www")
+  if (/^https?:?\/{0,2}$/i.test(url)) return /^:?\/*(?:www$|(?:[\w-]+\.)+\w)/i.test(token) || /^:?\/\/?$/.test(token); // "http:// www.a.pt", "https: //…"
+  if (!word || AFTER_URL.test(word) || DATE.test(word) || CLITIC.test(word) || /^(?:https?:|www\.)/i.test(word)) return false;
+  if (STRUCT.has(token[0]) || token[0] === '.') return true;
+  switch (url[url.length - 1]) {
+    case '.': return /^[\w-]+\. ?(?:com|org|net|gov|pt|br|eu)\b/.test(rest) || /^www\.$/i.test(url.replace(/^https?:\/\//i, '')) || DOT_PART.test(token) || HAS_URL_SIGN.test(token);
+    case '/': return HAS_URL_SIGN.test(token);
+    case ':': return /\d{4}|:/.test(token);
+    default: return STRUCT.has(url[url.length - 1]); // "_", "-", "=", "&", "?", "%", "#": um URL não costuma acabar aqui
+  }
+}
 
 /**
  * Varre um URL a partir de `start` (que aponta para "http"/"www"), consumindo
- * caracteres de URL e tolerando espaços INTERNOS (quebras de extração PDF).
- * Um espaço termina o URL apenas quando separa de texto normal (ambos os lados
- * alfanuméricos sem pontuação estrutural). Devolve o fim e se houve espaço interno.
+ * caracteres de URL e tolerando espaços INTERNOS (quebras de extração PDF, ver
+ * `continuesUrl`). Devolve o fim e se houve espaço interno.
  */
 function scanUrl(text: string, start: number): { end: number; hadSpace: boolean } {
   let i = start;
@@ -35,14 +56,7 @@ function scanUrl(text: string, start: number): { end: number; hadSpace: boolean 
   while (i < text.length) {
     while (i < text.length && URL_CHAR.test(text[i])) i++;
     if (!isUrlSpace(text[i]) || isUrlSpace(text[i + 1])) break; // fim, ou 2+ espaços = fronteira real
-    const lastCh = i > start ? text[i - 1] : '';
-    const nextCh = text[i + 1] || '';
-    const afterNext = text[i + 2] || '';
-    const internal =
-      STRUCT.has(lastCh) || STRUCT.has(nextCh) ||
-      (lastCh === '.' && /[a-z0-9]/.test(nextCh)) ||      // "youtube. com"
-      (nextCh === '.' && /[a-z0-9]/.test(afterNext));     // "exemplo .com"
-    if (!internal) break;
+    if (!continuesUrl(text.slice(start, i).replace(/\s+/g, ''), text.slice(i + 1, i + 200))) break;
     hadSpace = true;
     i += 1; // saltar o espaço interno
   }
