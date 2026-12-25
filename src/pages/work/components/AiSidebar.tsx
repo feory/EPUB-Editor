@@ -87,9 +87,9 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
     <ul className="mt-2 flex flex-col gap-1.5 border-t border-slate-200 pt-2 text-xs">
         {card.kind === 'checklist' && card.items.map((it) => {
             // Cartões guardados antes dos botões (sem `acao`): Capa e Metadados ganham-nos; a Capa deixa o caminho da Home
-            // (a ligação abria a janela da informação, não a da capa).
+            // (a ligação abria a janela da informação, não a da capa). Um item que está bem não tem botão: não há nada a resolver.
             const capa = it.item === 'Capa';
-            const i = { ...it, acao: it.acao ?? (capa ? 'editar_capa' as const : it.item === 'Metadados' ? 'editar_info' as const : undefined), resolver: capa ? undefined : it.resolver };
+            const i = { ...it, acao: it.estado === 'ok' ? undefined : it.acao ?? (capa ? 'editar_capa' as const : it.item === 'Metadados' ? 'editar_info' as const : undefined), resolver: capa ? undefined : it.resolver };
             return (
             <li key={i.item} className="flex gap-2">
                 <span className={`${STATE_TONE[i.estado]} w-4 shrink-0 text-center font-bold`} aria-label={i.estado}>{STATE_ICON[i.estado]}</span>

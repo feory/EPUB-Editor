@@ -199,7 +199,7 @@ Quando é possível, propõe a correção (por exemplo, melhorar uma cor com pou
 
 ### 4.3 «O livro está pronto?»
 
-Faz uma lista de verificação antes de exportar: dados do livro (metadados), capa, texto alternativo das imagens, entradas do Índice, lista de páginas e as quatro validações acima. Cada item aparece como ✔ (ok), ✘ (falta), ⚠ (aviso) ou ℹ (informação), e diz onde resolver o que faltar.
+Faz uma lista de verificação antes de exportar: dados do livro (metadados), capa, texto alternativo das imagens, entradas do Índice, lista de páginas e as quatro validações acima. Cada item aparece como ✔ (ok), ✘ (falta), ⚠ (aviso) ou ℹ (informação), e diz onde resolver o que faltar. Os botões só aparecem nos itens com problema.
 
 **Exemplos**
 
