@@ -6,6 +6,7 @@ import { StyleProvider } from './context/StyleContext';
 import { AuthProvider } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import ErrorBoundary from './components/ErrorBoundary';
+import { NewVersionNotice } from './components/NewVersionNotice';
 import { Loader2 } from 'lucide-react';
 
 const HomePage  = lazy(() => import('./pages/HomePage').then(m => ({ default: m.HomePage })));
@@ -34,35 +35,39 @@ const PageLoader = () => (
 
 function App() {
   return (
-    <ErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <StyleProvider>
-            <NotificationProvider>
-              <BrowserRouter>
-                <Suspense fallback={<PageLoader />}>
-                  <Routes>
-                    <Route path="/login" element={<LoginPage />} />
-                    <Route path="/" element={
-                      <ProtectedRoute><HomePage /></ProtectedRoute>
-                    } />
-                    <Route path="/work/:isbn" element={
-                      <ProtectedRoute><WorkPage /></ProtectedRoute>
-                    } />
-                    <Route path="/documentacao" element={
-                      <ProtectedRoute><DocsPage /></ProtectedRoute>
-                    } />
-                    <Route path="/painel" element={
-                      <ProtectedRoute adminOnly><PainelPage /></ProtectedRoute>
-                    } />
-                  </Routes>
-                </Suspense>
-              </BrowserRouter>
-            </NotificationProvider>
-          </StyleProvider>
-        </AuthProvider>
-      </QueryClientProvider>
-    </ErrorBoundary>
+    <>
+      {/* Fora do ErrorBoundary: explica também o erro de um ficheiro que já não existe. */}
+      <NewVersionNotice />
+      <ErrorBoundary>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <StyleProvider>
+              <NotificationProvider>
+                <BrowserRouter>
+                  <Suspense fallback={<PageLoader />}>
+                    <Routes>
+                      <Route path="/login" element={<LoginPage />} />
+                      <Route path="/" element={
+                        <ProtectedRoute><HomePage /></ProtectedRoute>
+                      } />
+                      <Route path="/work/:isbn" element={
+                        <ProtectedRoute><WorkPage /></ProtectedRoute>
+                      } />
+                      <Route path="/documentacao" element={
+                        <ProtectedRoute><DocsPage /></ProtectedRoute>
+                      } />
+                      <Route path="/painel" element={
+                        <ProtectedRoute adminOnly><PainelPage /></ProtectedRoute>
+                      } />
+                    </Routes>
+                  </Suspense>
+                </BrowserRouter>
+              </NotificationProvider>
+            </StyleProvider>
+          </AuthProvider>
+        </QueryClientProvider>
+      </ErrorBoundary>
+    </>
   );
 }
 
