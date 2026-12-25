@@ -78,6 +78,11 @@ export async function buildBookReport(workspace: AiWorkspace, now = new Date()):
             lines.push('', `Negrito/itálico dentro do texto, em qualquer bloco (${fidelity.emphasis.length}; corrige-se à mão)`);
             for (const e of fidelity.emphasis) lines.push(`- [PDF p. ${e.page}] ${quote(e.text)}: falta ${e.kind} no ${e.missingIn === 'livro' ? 'livro' : 'PDF (o livro tem-no a mais; a confirmar)'}`);
         }
+        if (fidelity?.caps.length) {
+            counts.estilos += fidelity.caps.length;
+            lines.push('', `Maiúsculas diferentes das do PDF (${fidelity.caps.length}; corrige-se à mão)`);
+            for (const c of fidelity.caps) lines.push(`- [PDF p. ${c.page}] ${quote(c.text)}: em maiúsculas ${c.upperIn === 'pdf' ? 'no PDF' : 'só no livro (a confirmar)'}`);
+        }
         add('ESTILOS (comparados com o PDF)', lines, counts.estilos);
 
         const fig = reviewFigures(html, pdf);

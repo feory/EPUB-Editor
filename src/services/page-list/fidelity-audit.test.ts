@@ -75,3 +75,20 @@ test('Índice: compara-se com o índice impresso, e não com os títulos do corp
     expect(pages(sem, certo)).toEqual([1]);
     expect(pages(certo, sem)).toEqual([2]);
 });
+
+test('maiúsculas: títulos que o PDF tem em maiúsculas e o livro não, e o contrário; o estilo do livro também conta', async () => {
+    const { classEffects } = await import('../../utils/css-rule');
+    const texto = (n: number): Part[] => [[`texto corrido do capítulo ${['', 'primeiro', 'segundo', 'terceiro'][n]}`, '']];
+    const pdf = [page([[['BIBLIOGRAFIA RECOMENDADA', 'b']], texto(1)]), page([[['BIBLIOGRAFIA RECOMENDADA', 'b']], texto(2)]), page([[['Nota final', 'b']], [['A ESCOLHA DAS REDES', 'b']], [['E DOS CANAIS', 'b']], texto(3)])];
+    const caps = (a: string, b: string, nota: string, redes: string, css = '') => auditFidelity(pdf,
+        `<p>${a}</p><p>texto corrido do capítulo primeiro</p><p>${b}</p><p>texto corrido do capítulo segundo</p><h2>${nota}</h2><h3>${redes}</h3><p>texto corrido do capítulo terceiro</p>`, classEffects(css)).caps;
+    expect(caps('BIBLIOGRAFIA RECOMENDADA', 'BIBLIOGRAFIA RECOMENDADA', 'Nota final', 'A ESCOLHA DAS REDES E DOS CANAIS')).toEqual([]);
+    // cada título repetido compara-se com o seu; um título partido em duas linhas também se encontra
+    expect(caps('BIBLIOGRAFIA RECOMENDADA', 'Bibliografia recomendada', 'NOTA FINAL', 'A escolha das redes e dos canais')).toEqual([
+        { page: 2, text: 'Bibliografia recomendada', upperIn: 'pdf' },
+        { page: 3, text: 'NOTA FINAL', upperIn: 'livro' },
+        { page: 3, text: 'A escolha das redes e dos canais', upperIn: 'pdf' },
+    ]);
+    const maius = '<span class="grande">Bibliografia recomendada</span>';
+    expect(caps(maius, maius, 'Nota final', 'A ESCOLHA DAS REDES E DOS CANAIS', '.grande { text-transform: uppercase; }')).toEqual([]);
+});

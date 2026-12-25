@@ -117,7 +117,7 @@ const CardView: React.FC<{ card: Card; render: (text: string) => React.ReactNode
         {card.kind === 'styles' && <StyleChoice groups={card.groups} isbn={isbn} render={render} onFix={onFixStyles} disabled={disabled} />}
         {card.kind === 'styles' && card.emphasis && (
             <li>
-                <span className="font-semibold">Negrito/itálico dentro do texto</span><span className="text-slate-600"> ({card.emphasis.length}), a corrigir à mão</span>
+                <span className="font-semibold">Negrito, itálico e maiúsculas</span><span className="text-slate-600"> ({card.emphasis.length}), a corrigir à mão</span>
                 <ul className="mt-1 flex flex-col gap-1 max-h-60 overflow-y-auto">
                     {card.emphasis.map((e, i) => (
                         <li key={i} className="flex items-baseline gap-1 text-slate-600">

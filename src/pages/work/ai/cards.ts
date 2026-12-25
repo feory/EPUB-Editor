@@ -10,7 +10,7 @@ export type Card =
     | { kind: 'checklist'; items: ChecklistItem[] }
     | { kind: 'validations'; results: { name: string; ok: boolean; problems: number; error?: string; groups: { rule: string; severity: string; count: number; brief: string }[] }[] }
     | { kind: 'matches'; query: string; total: number; hits: { capitulo: number; bloco: number; titulo: string; excerto: string }[] }
-    /** `emphasis`: negrito/itálico dentro do texto (corrige-se à mão); cartões guardados antes não o têm. */
+    /** `emphasis`: negrito/itálico dentro do texto e maiúsculas (corrigem-se à mão); cartões guardados antes não o têm. */
     | { kind: 'styles'; groups: StyleGroup[]; emphasis?: { page: number; text: string; what: string }[] }
     | { kind: 'counts'; rows: { label: string; n: number }[]; skipped: string[] };
 

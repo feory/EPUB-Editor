@@ -244,7 +244,7 @@ test('build_report: inclui o texto, as ênfases e as imagens comparados com o PD
     const { ctx, report } = setup([chapter('Um', '<p>Primeiro paragrafo do livro</p>')], {
         pdfStyles: async () => ({ body: 11, pages: [] }),
         textAudit: async () => ({ pdfLines: 40, bookBlocks: 10, missing: [{ page: 3, text: 'linha perdida' }], extra: [{ chapter: 'Um', text: 'só no livro' }], columnPages: [], columnBlocks: 0, figureText: [], moved: [{ page: 4, text: 'trecho trocado', lines: 3 }], missingCells: [{ page: 5, text: '4521' }] }),
-        fidelityAudit: async () => ({ checked: 9, emphasis: [{ page: 6, text: 'outsourcing', kind: 'itálico' as const, missingIn: 'livro' as const }], missingImages: [{ page: 7, after: 'antes da imagem' }] }),
+        fidelityAudit: async () => ({ checked: 9, emphasis: [{ page: 6, text: 'outsourcing', kind: 'itálico' as const, missingIn: 'livro' as const }], caps: [], missingImages: [{ page: 7, after: 'antes da imagem' }] }),
     });
     const out = JSON.parse((await buildReportTool.run({}, ctx)).content);
     expect(out.falhasPorSecao).toMatchObject({ estilos: 1, figuras: 1, textoPdf: 3 });
@@ -365,12 +365,13 @@ test('run_validation, find_text e build_report entregam o cartão que o painel d
 
 test('cartão de estilos: o negrito/itálico dentro do texto vem com a página, o texto e o que falta, mesmo sem outras diferenças', async () => {
     const emphasis = [{ page: 7, text: 'Os Maias', kind: 'itálico' as const, missingIn: 'livro' as const }, { page: 48, text: 'nota do autor', kind: 'negrito' as const, missingIn: 'pdf' as const }];
-    const a = setup([chapter('Um', '<p>Outro texto qualquer do livro</p>')], { pdfStyles: async () => pdfRecuado, fidelityAudit: async () => ({ checked: 9, emphasis, missingImages: [] }) });
+    const a = setup([chapter('Um', '<p>Outro texto qualquer do livro</p>')], { pdfStyles: async () => pdfRecuado, fidelityAudit: async () => ({ checked: 9, emphasis, caps: [{ page: 110, text: 'Bibliografia recomendada', upperIn: 'pdf' as const }], missingImages: [] }) });
     await checkStylesTool.run({}, a.ctx);
     const card = a.card()!;
     expect(card).toEqual({ kind: 'styles', groups: [], emphasis: [
         { page: 7, text: 'Os Maias', what: 'falta itálico no livro' },
         { page: 48, text: 'nota do autor', what: 'negrito a mais no livro' },
+        { page: 110, text: 'Bibliografia recomendada', what: 'em maiúsculas no PDF' },
     ] });
     expect(cardAsText(card)).toContain('p. 7 «Os Maias»: falta itálico no livro');
 });
