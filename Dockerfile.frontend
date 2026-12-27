@@ -1,6 +1,6 @@
 # Build stage
 # Mesma ferramenta e mesmo bun.lock do desenvolvimento e do backend: a produção usa as versões testadas.
-FROM oven/bun:1.4-alpine AS builder
+FROM oven/bun:1.5-alpine AS builder
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
