@@ -135,3 +135,17 @@ test('cursor no mesmo bloco sem mudanças: as marcas não se tocam; mudar o esti
     moveTo('b');
     expect(marked()).toEqual(['b']);
 });
+
+test('dentro de uma caixa volta a medir sempre: o estilo da caixa muda as medidas do bloco', () => {
+    const { moveTo, editor, $, body } = setup();
+    const box = body.ownerDocument.createElement('div');
+    $('b').replaceWith(box);
+    box.innerHTML = '<p id="b">dois</p>';
+    moveTo('b');
+    let writes = 0;
+    const { setAttrib } = editor.dom;
+    editor.dom.setAttrib = (...a: Parameters<typeof setAttrib>) => { writes++; return setAttrib(...a); };
+    box.className = 'box';
+    moveTo('b');
+    expect(writes).toBeGreaterThan(0);
+});

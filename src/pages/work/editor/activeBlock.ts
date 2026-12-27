@@ -65,10 +65,10 @@ export function attachActiveBlock(
         .forEach((el: HTMLElement) => editor.dom.setAttrib(el, MARK.active, null));
     editor.on('init', clearMarks); // marcadores que vieram no conteúdo carregado
 
-    // O que decide as medidas do bloco, sem as ler: tipo, classes, estilo, sítio, largura da janela e o CSS do livro (cada
+    // O que decide as medidas do bloco, sem as ler: tipo, classes, estilo, vizinho, largura da janela e o CSS do livro (cada
     // mudança dele troca o nó de texto do <style>).
     const lookOf = (block: HTMLElement): unknown[] => [
-        block, block.className, block.getAttribute('style'), block.parentNode, block.previousElementSibling, editor.getWin().innerWidth,
+        block, block.className, block.getAttribute('style'), block.previousElementSibling, editor.getWin().innerWidth,
         block.ownerDocument.getElementById('custom-editor-styles')?.firstChild,
     ];
     let look: unknown[] = [];
@@ -82,7 +82,8 @@ export function attachActiveBlock(
         const next = block ? lookOf(block) : [];
         // Cursor no mesmo bloco e nada mudou: não mexer. Tirar e repor a marca fazia o Chrome recalcular a página (com 7500
         // blocos, ~10 ms de cada vez), e uma seta dispara dois NodeChange.
-        if (block && current === block && marked.length === 1 && marked[0] === block && next.every((v, i) => v === look[i])) return;
+        // Só em blocos de topo: dentro de uma caixa ou coluna, as medidas também mudam com o estilo dela.
+        if (block && block.parentNode === editor.getBody() && current === block && marked.length === 1 && marked[0] === block && next.every((v, i) => v === look[i])) return;
         look = next;
         // Margens e padding do bloco (citação, recuo inline, padding-left definido no CSS do livro) antes de a regra do
         // anel os sobrepor: o CSS compensa e soma a partir deles em vez de os zerar (senão o texto encostava à esquerda).
