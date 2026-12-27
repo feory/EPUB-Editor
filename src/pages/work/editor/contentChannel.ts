@@ -11,6 +11,9 @@ import type { TinyMCEEditor } from './types';
  * deve guardar. Conteúdo que o canal já conhece (eco de um report, ou o último load) não
  * volta a ser carregado — quem chama pode chamar load a cada mudança sem medo de ciclos.
  *
+ * Carregar não serializa: a base de comparação (`known`) faz-se bloco a bloco quando o browser está parado (`warmUp`).
+ * Até lá `known` é null e, na dúvida, reporta-se — nunca se perde uma edição.
+ *
  * Saída — o livro serializado só quando a escrita pára (DEFER_MS) nos eventos frequentes;
  * imediato nos raros. `editor.getContent()` custa ~240ms no Documento Completo (1,3 MB), por isso o
  * canal guarda o HTML de cada bloco de topo e um MutationObserver esquece o dos que mudaram: num
@@ -50,13 +53,16 @@ export function attachContentChannel(editor: TinyMCEEditor, { onReport, shouldRe
     let loading = false;                     // os eventos do próprio load não são edições
     let normalizedInLoad = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelWarmUp = () => {};
 
     // --- Serialização incremental (ver cabeçalho) ---
     const rootEl: HTMLElement | null = editor.getBody();
     const canTrack = typeof MutationObserver !== 'undefined' && rootEl?.nodeType === 1;
     let cache = new WeakMap<Element, string>(); // HTML de cada bloco de topo; mexido desde então = sem entrada
+    let touched = false; // o conteúdo mudou desde o load (as marcas data-mce-* do editor não contam)
     const note = (records: MutationRecord[]) => {
         for (const r of records) {
+            if (r.type !== 'attributes' || (r.target !== rootEl && !r.attributeName?.startsWith('data-mce-'))) touched = true;
             // Bloco que entrou (ou voltou a entrar): fora do corpo ninguém viu o que lhe fizeram.
             if (r.target === rootEl) { r.addedNodes.forEach((n) => cache.delete(n as Element)); continue; }
             let top: Node | null = r.target;
@@ -123,11 +129,41 @@ export function attachContentChannel(editor: TinyMCEEditor, { onReport, shouldRe
         return html;
     };
 
+    // Depois de um load: guarda o HTML dos blocos em fatias, nos tempos mortos, e no fim a base de comparação. Se entretanto
+    // o conteúdo mudou, `known` fica null e a próxima edição é reportada.
+    const warmUp = () => {
+        let at = 0;
+        const slice = (timeLeft: () => number) => {
+            note(observer!.takeRecords());
+            const kids = contentBlocks();
+            if (!kids) { if (!touched) known = serializeAll(); return; }
+            for (; at < kids.length; at++) {
+                if (timeLeft() < 4) { schedule(); return; }
+                if (!cache.has(kids[at])) cache.set(kids[at], serializeBlock(kids[at]));
+            }
+            if (!touched) known = serialize();
+        };
+        // Fatias curtas: quem começa logo a escrever não pode sentir.
+        const run = () => { const end = performance.now() + 16; slice(() => end - performance.now()); };
+        const schedule = () => {
+            if (typeof requestIdleCallback === 'function') {
+                const id = requestIdleCallback(run);
+                cancelWarmUp = () => cancelIdleCallback(id);
+            } else { // Safari
+                const id = setTimeout(run, 30);
+                cancelWarmUp = () => clearTimeout(id);
+            }
+        };
+        schedule();
+    };
+    editor.on('remove', () => cancelWarmUp());
+
     const report = () => {
         clearTimeout(timer); timer = undefined;
         if (loading || !shouldReport()) return;
+        cancelWarmUp();
         const html = serialize();
-        if (html === known) return;
+        if (html === (known ?? lastLoadedRaw)) { known = html; return; }
         known = html;
         onReport(html);
     };
@@ -142,7 +178,8 @@ export function attachContentChannel(editor: TinyMCEEditor, { onReport, shouldRe
     editor.on(IMMEDIATE_EVENTS, () => { if (!loading) report(); });
 
     const load = (html: string, { undo }: { undo: UndoPolicy }): string => {
-        if (known !== null && (html === known || html === lastLoadedRaw)) return known;
+        if (html === known || html === lastLoadedRaw) return known ?? html;
+        cancelWarmUp();
         clearTimeout(timer); timer = undefined; // o pendente é do conteúdo que vai ser substituído
         loading = true;
         normalizedInLoad = false;
@@ -163,6 +200,14 @@ export function attachContentChannel(editor: TinyMCEEditor, { onReport, shouldRe
             loading = false;
         }
         lastLoadedRaw = html;
+        if (observer && undo === 'reset' && !normalizedInLoad) {
+            observer.takeRecords();
+            cache = new WeakMap();
+            touched = false;
+            known = null;
+            warmUp();
+            return html;
+        }
         const loaded: string = serializeAll();
         known = loaded;
         // A limpeza mudou o que veio de fora (ex. data-image-id): quem guarda tem de ficar com a
