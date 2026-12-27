@@ -5,7 +5,8 @@ import { dirname, join, relative } from 'node:path';
 import config from '../vite.config';
 
 const SRC = import.meta.dir;
-const transpiler = new Bun.Transpiler({ loader: 'tsx' });
+// Um por tipo: em .tsx, um genérico `<T>(…) =>` de um .ts lê-se como JSX e dá erro.
+const transpilers = { ts: new Bun.Transpiler({ loader: 'ts' }), tsx: new Bun.Transpiler({ loader: 'tsx' }) };
 
 /** Ficheiros (relativos a src/) e pacotes que chegam com `entry`. Os imports só de tipos não contam: o transpiler tira-os. */
 function loadedWith(entry: string): Set<string> {
@@ -15,7 +16,7 @@ function loadedWith(entry: string): Set<string> {
         if (seen.has(name)) return;
         seen.add(name);
         if (!/\.tsx?$/.test(file)) return;
-        for (const { path, kind } of transpiler.scanImports(readFileSync(file, 'utf8'))) {
+        for (const { path, kind } of transpilers[file.endsWith('x') ? 'tsx' : 'ts'].scanImports(readFileSync(file, 'utf8'))) {
             if (kind !== 'import-statement') continue;
             if (!path.startsWith('.')) { seen.add(path); continue; }
             const base = join(dirname(file), path.replace(/\?.*$/, ''));
