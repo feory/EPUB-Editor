@@ -78,7 +78,7 @@ export function AiTab() {
     if (isLoading) return <div className="flex justify-center py-12"><Loader2 className="animate-spin text-text-muted" /></div>;
 
     return (
-        <div className="flex flex-col gap-4 max-w-3xl">
+        <div className="flex flex-col gap-4">
             <Card title="Chave da OpenRouter" bodyClass="gap-4">
                 {settings?.keyConfigured ? (
                     <p className="text-sm flex flex-wrap items-center gap-2">

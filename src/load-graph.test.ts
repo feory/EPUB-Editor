@@ -38,8 +38,8 @@ test('abrir o editor não descarrega o leitor de PDF nem os importadores', () =>
     expect(output.manualChunks('/x/node_modules/pdfjs-dist/build/pdf.mjs')).toBe('pdf-worker');
 });
 
-test('a página inicial não descarrega a importação de EPUB e InDesign nem o assistente', () => {
-    const files = loadedWith('pages/HomePage.tsx');
-    expect(files).toContain('pages/home/InProgressTable.tsx');
+test.each(['HomePage', 'PainelPage', 'DocsPage'])('%s não descarrega a importação de EPUB e InDesign nem o assistente', (page) => {
+    const files = loadedWith(`pages/${page}.tsx`);
+    expect(files).toContain('pages/home/AppNavbar.tsx');
     expect([...files].filter((f) => /^(pdfjs-dist|mammoth|jszip|fflate)$|^services\/(import|indesign)\/|^pages\/(EpubMappingModal|IndesignImportModal|indesign-ai\/)|html-cleaner/.test(f))).toEqual([]);
 });
