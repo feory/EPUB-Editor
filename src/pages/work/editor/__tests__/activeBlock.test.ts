@@ -115,3 +115,37 @@ test('as medidas do bloco ativo ficam numa regra só dele, nunca no body (herdad
     moveTo('c');
     expect(win.document.querySelectorAll('#ps-active-vars')).toHaveLength(1);
 });
+
+test('cursor no mesmo bloco sem mudanças: as marcas não se tocam; mudar o estilo do bloco volta a medir', () => {
+    const { moveTo, editor, $, marked, s, fire } = setup();
+    moveTo('b');
+    let writes = 0;
+    const { setAttrib } = editor.dom;
+    editor.dom.setAttrib = (...a: Parameters<typeof setAttrib>) => { writes++; return setAttrib(...a); };
+    moveTo('b'); moveTo('b');
+    expect(writes).toBe(0);
+    const rule = () => (win.document.querySelector('#ps-active-vars') as unknown as HTMLStyleElement).sheet!.cssRules[0].cssText;
+    $('b').style.marginLeft = '30px';
+    moveTo('b');
+    expect(rule()).toContain('--ps-ml: 30px');
+    $('c').setAttribute('data-mce-psactive', '1'); // clone do Enter, com o cursor ainda em b
+    moveTo('b');
+    expect(marked()).toEqual(['b']);
+    s.focus = false; fire('NodeChange'); s.focus = true;
+    moveTo('b');
+    expect(marked()).toEqual(['b']);
+});
+
+test('dentro de uma caixa volta a medir sempre: o estilo da caixa muda as medidas do bloco', () => {
+    const { moveTo, editor, $, body } = setup();
+    const box = body.ownerDocument.createElement('div');
+    $('b').replaceWith(box);
+    box.innerHTML = '<p id="b">dois</p>';
+    moveTo('b');
+    let writes = 0;
+    const { setAttrib } = editor.dom;
+    editor.dom.setAttrib = (...a: Parameters<typeof setAttrib>) => { writes++; return setAttrib(...a); };
+    box.className = 'box';
+    moveTo('b');
+    expect(writes).toBeGreaterThan(0);
+});

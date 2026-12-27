@@ -1,6 +1,6 @@
 # Build stage
 # Mesma ferramenta e mesmo bun.lock do desenvolvimento e do backend: a produção usa as versões testadas.
-FROM oven/bun:1.4-alpine AS builder
+FROM oven/bun:1.5-alpine AS builder
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -10,6 +10,8 @@ ENV VITE_LANGUAGETOOL_URL=/api/languagetool/check
 # Skip tsc (type errors don't affect runtime); build with Vite directly
 # O TinyMCE (núcleo, tema, skin e plugins) vai no bundle (imports em WorkEditor.tsx): sem cópia à parte.
 RUN bunx --bun vite build
+# Comprime já aqui: o nginx (gzip_static) entrega o .gz em vez de comprimir em cada pedido.
+RUN find dist -type f \( -name '*.html' -o -name '*.js' -o -name '*.mjs' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.dic' \) -size +1k -exec gzip -9 -k {} +
 
 # Serve stage
 # slim: o nginx.conf só usa gzip (sem njs/xslt/geoip/templates envsubst)

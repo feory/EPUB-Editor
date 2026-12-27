@@ -15,6 +15,9 @@ import { Pagination } from '../components/Pagination';
 import { ModalCloseButton } from '../components/ModalCloseButton';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { formatFileSize } from '../utils/format';
+import { AppNavbar } from './home/AppNavbar';
+import { useEpubImport } from './home/useEpubImport';
+import { useViewMode } from './home/viewMode';
 import { AiTab } from './painel/AiTab';
 import { AiUsage } from './painel/AiUsage';
 import { aiAdminApi } from '../api/ai-admin-api';
@@ -103,7 +106,7 @@ function CategoryDonut({ totals }: { totals: Record<string, number> }) {
                 </div>
             </div>
 
-            <div className="flex-1 w-full min-w-0 flex flex-col gap-1.5">
+            <div className="flex-1 w-full min-w-0 sm:max-w-xs flex flex-col gap-1.5">
                 {entries.map(({ key, bytes }) => (
                     <button
                         key={key}
@@ -117,7 +120,7 @@ function CategoryDonut({ totals }: { totals: Record<string, number> }) {
                         <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: CATEGORY_COLORS[key] ?? '#94a3b8' }} />
                         <span className="flex-1 min-w-0 text-sm text-text-main truncate">{CATEGORY_LABELS[key] ?? key}</span>
                         <span className="shrink-0 text-xs text-text-muted">{Math.round((bytes / grand) * 100)}%</span>
-                        <span className="w-16 shrink-0 text-sm font-semibold text-slate-700 text-right">{formatFileSize(bytes)}</span>
+                        <span className="w-[4.25rem] -ml-1 shrink-0 whitespace-nowrap text-sm font-semibold text-slate-700 text-right">{formatFileSize(bytes)}</span>
                     </button>
                 ))}
             </div>
@@ -432,22 +435,22 @@ function StatsTab() {
     return (
         <div className="flex flex-col sm:flex-row gap-6">
             {/* Separador vertical: cada secção mostra-se de forma independente */}
-            <nav className="sm:w-40 shrink-0 flex sm:flex-col gap-1 border-b sm:border-b-0 sm:border-r border-border pb-2 sm:pb-0 sm:pr-3" aria-label="Estatísticas" role="tablist" aria-orientation="vertical">
+            {sections.length > 1 && <nav className="sm:w-40 shrink-0 flex sm:flex-col gap-1 border-b sm:border-b-0 sm:border-r border-border pb-2 sm:pb-0 sm:pr-3" aria-label="Estatísticas" role="tablist" aria-orientation="vertical">
                 {sections.map((x) => (
                     <button key={x.key} role="tab" aria-selected={current === x.key} onClick={() => setSection(x.key)}
                         className={`text-left px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${current === x.key ? 'bg-slate-100 text-slate-800' : 'text-text-muted hover:bg-slate-50 hover:text-text-main'}`}>{x.label}</button>
                 ))}
-            </nav>
+            </nav>}
             <div className="flex-1 min-w-0">
                 {current === 'livros' && (
-                    <div className="w-full max-w-xl bg-surface border border-border rounded-2xl overflow-hidden">
+                    <div className="bg-surface border border-border rounded-2xl overflow-hidden">
                         <div className="px-6 py-4 border-b border-border">
                             <h2 className="text-base font-semibold text-slate-700">Divisão por categoria ({data.active.count} Livros)</h2>
                         </div>
                         <CategoryDonut totals={data.active.categoryTotals ?? {}} />
                     </div>
                 )}
-                {current === 'consumo' && <div className="max-w-3xl"><AiUsage /></div>}
+                {current === 'consumo' && <AiUsage />}
             </div>
         </div>
     );
@@ -1267,13 +1270,17 @@ function LogsTab() {
 export function PainelPage() {
     const navigate = useNavigate();
     const [tab, setTab] = useState<TabKey>('stats');
+    const imports = useEpubImport();
+    const [viewMode, setViewMode] = useViewMode();
 
     return (
-        <div className="min-h-screen bg-bg-color px-4 py-8">
-            <div className="max-w-6xl mx-auto flex flex-col gap-6">
+        <div className="min-h-screen bg-bg-color">
+            <AppNavbar imports={imports} viewMode={viewMode} onViewModeChange={setViewMode} />
+            {imports.element}
+            <div className="max-w-7xl mx-auto px-6 py-8 flex flex-col gap-6">
 
                 {/* Header */}
-                <div className="flex items-center gap-4">
+                <div className="-ml-2 -mb-3 flex items-center gap-2">
                     <button aria-label="Voltar" title="Voltar" onClick={() => navigate('/')}
                         className="p-2 rounded-lg hover:bg-surface border border-transparent hover:border-border transition-colors">
                         <ChevronLeft size={18} className="text-text-muted" />
@@ -1282,7 +1289,7 @@ export function PainelPage() {
                 </div>
 
                 {/* Tabs */}
-                <div className="flex items-center gap-1 border-b border-border">
+                <div className="flex flex-wrap items-center gap-1 border-b border-border">
                     {TABS.map(t => (
                         <button
                             key={t.key}

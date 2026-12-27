@@ -36,16 +36,21 @@ function setup(serialize?: (el: Element) => string) {
     return { body, editor, calls, fire, full };
 }
 
-function attach(f: ReturnType<typeof setup>, verify = false) {
+const WARM = 60; // a base faz-se nos tempos mortos, depois do load
+
+async function attach(f: ReturnType<typeof setup>, verify = false) {
     const reports: string[] = [];
     const ch = attachContentChannel(f.editor, { onReport: (h) => reports.push(h), deferMs: 10, verify });
     ch.load('<p>a</p>\n<p>b</p>\n<p>c</p>', { undo: 'reset' });
+    expect(f.calls).toEqual({ getContent: 0, serialize: 0 }); // carregar não serializa
+    await wait(WARM);
+    f.calls.serialize = 0;
     return { reports, ch };
 }
 
 test('escrever num bloco: re-serializa só esse, sem getContent, e o resultado é igual ao completo', async () => {
     const f = setup();
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     const loadCalls = f.calls.getContent;
     f.body.children[1].textContent = 'bb';
     f.fire('input');
@@ -58,7 +63,7 @@ test('escrever num bloco: re-serializa só esse, sem getContent, e o resultado �
 
 test('dois reports seguidos acumulam: o 2.º só toca no bloco novo', async () => {
     const f = setup();
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     f.body.children[0].textContent = 'x'; f.fire('input'); await wait(30);
     f.body.children[2].textContent = 'z'; f.fire('input'); await wait(30);
     expect(reports[1]).toBe('<p>x</p>\n<p>b</p>\n<p>z</p>');
@@ -67,7 +72,7 @@ test('dois reports seguidos acumulam: o 2.º só toca no bloco novo', async () =
 
 test('bloco acrescentado, movido ou removido: só o que entrou é serializado', async () => {
     const f = setup();
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     const base = f.calls.getContent;
     const p = win.document.createElement('p'); p.textContent = 'd';
     f.body.appendChild(p as unknown as Node);
@@ -85,7 +90,7 @@ test('bloco acrescentado, movido ou removido: só o que entrou é serializado', 
 
 test('bloco alterado enquanto esteve fora do corpo: conta o texto novo', async () => {
     const f = setup();
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     const el = f.body.children[1];
     f.body.removeChild(el); await wait(5);
     el.textContent = 'fora'; await wait(5);
@@ -96,7 +101,7 @@ test('bloco alterado enquanto esteve fora do corpo: conta o texto novo', async (
 
 test('corpo todo novo (undo) usa o completo uma vez e volta ao incremental', async () => {
     const f = setup();
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     const base = f.calls.getContent;
     f.body.innerHTML = '<p>x</p><p>y</p><p>z</p>';
     f.fire('SetContent'); f.fire('Undo');
@@ -112,6 +117,7 @@ test('caixa, lista ou tabela em várias linhas não desliga o incremental', asyn
     const reports: string[] = [];
     const ch = attachContentChannel(f.editor, { onReport: (h) => reports.push(h), deferMs: 10 });
     ch.load(f.full(), { undo: 'reset' });
+    await wait(WARM);
     const base = { ...f.calls };
     f.body.children[2].textContent = 'bb'; f.fire('input'); await wait(30);
     expect(reports[0]).toBe(f.full());
@@ -122,7 +128,7 @@ test('caixa, lista ou tabela em várias linhas não desliga o incremental', asyn
 
 test('elemento do TinyMCE no corpo, bloco que sai vazio ou bloco único: usa o completo', async () => {
     const f = setup((el) => (el.className === 'vazio' ? '' : el.outerHTML));
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     const add = (attr: string, value: string) => {
         const el = win.document.createElement('div') as unknown as HTMLElement;
         el.setAttribute(attr, value); f.body.appendChild(el);
@@ -144,7 +150,7 @@ test('elemento do TinyMCE no corpo, bloco que sai vazio ou bloco único: usa o c
 
 test('verify: se o incremental divergir do completo, regista e usa o completo', async () => {
     const f = setup((el) => el.outerHTML + 'X'); // serializador "errado"
-    const { reports } = attach(f, true);
+    const { reports } = await attach(f, true);
     const orig = console.error; const errs: string[] = [];
     console.error = (m: string) => errs.push(m);
     f.body.children[1].textContent = 'bb'; f.fire('input'); await wait(30);
@@ -155,10 +161,66 @@ test('verify: se o incremental divergir do completo, regista e usa o completo', 
 
 test('mudar atributo do próprio body não conta como estrutura', async () => {
     const f = setup();
-    const { reports } = attach(f);
+    const { reports } = await attach(f);
     const base = f.calls.getContent;
     (f.body as HTMLElement).classList.add('ps-grip-menu');
     f.body.children[0].textContent = 'x'; f.fire('input'); await wait(30);
     expect(f.calls.getContent).toBe(base);
     expect(reports[0]).toBe(f.full());
+});
+
+// --- Antes de a base estar pronta: na dúvida reporta-se, nunca se perde uma edição ---
+
+function loadOnly(html = '<p>a</p>\n<p>b</p>\n<p>c</p>', serialize?: (el: Element) => string) {
+    const f = setup(serialize);
+    const reports: string[] = [];
+    const ch = attachContentChannel(f.editor, { onReport: (h) => reports.push(h), deferMs: 10 });
+    ch.load(html, { undo: 'reset' });
+    return { f, ch, reports };
+}
+
+test('escrever logo a seguir ao load é reportado, também com flush imediato', async () => {
+    const { f, ch, reports } = loadOnly();
+    f.body.children[1].textContent = 'bb'; f.fire('input');
+    ch.flush();
+    expect(reports).toEqual(['<p>a</p>\n<p>bb</p>\n<p>c</p>']);
+    f.body.children[2].textContent = 'cc'; f.fire('input'); await wait(WARM);
+    expect(reports.at(-1)).toBe(f.full());
+    expect(reports.length).toBe(2);
+});
+
+test('mudança sem evento antes de a base estar pronta sai no report seguinte (não entra na base em silêncio)', async () => {
+    const { f, reports } = loadOnly();
+    f.body.children[0].textContent = 'mudou';
+    await wait(WARM);
+    f.fire('change'); await wait(30);
+    expect(reports).toEqual([f.full()]);
+});
+
+test('evento sem mudança nenhuma não é reportado, com a base pronta ou por fazer', async () => {
+    const { f, ch, reports } = loadOnly();
+    f.fire('change'); ch.flush();
+    await wait(WARM);
+    f.fire('change'); await wait(30);
+    expect(reports).toEqual([]);
+});
+
+test('HTML que o editor escreve de outra forma: a base é a do editor, sem report a mais', async () => {
+    const { f, reports } = loadOnly("<p class='k'>a</p>\n<p>b</p>", (el) => el.outerHTML.replace(/ data-mce-\w+="[^"]*"/g, ''));
+    f.body.children[0].setAttribute('data-mce-psactive', '1'); // marca do editor, não é conteúdo
+    await wait(WARM);
+    f.body.children[0].removeAttribute('data-mce-psactive');
+    f.fire('change'); await wait(30);
+    expect(reports).toEqual([]);
+});
+
+test('outro load antes de a base estar pronta: a base é a do último', async () => {
+    const { f, ch, reports } = loadOnly();
+    f.body.innerHTML = '';
+    ch.load('<p>x</p>\n<p>y</p>', { undo: 'reset' });
+    await wait(WARM);
+    f.fire('change'); await wait(30);
+    expect(reports).toEqual([]);
+    f.body.children[0].textContent = 'xx'; f.fire('input'); await wait(30);
+    expect(reports).toEqual(['<p>xx</p>\n<p>y</p>']);
 });

@@ -18,5 +18,5 @@ test('runTool: quem ignora o pedido para terminar é morto à força', async () 
 });
 
 test('runTool: programa inexistente rejeita', async () => {
-  expect(runTool(['nao-existe-xyz'], 1000)).rejects.toThrow('not found');
+  await expect(runTool(['nao-existe-xyz'], 1000)).rejects.toThrow('not found');
 });

@@ -5,7 +5,7 @@ FROM eclipse-temurin:21-jdk AS jre
 RUN jlink --add-modules java.base,java.compiler,java.desktop,java.security.jgss,java.sql,java.xml,jdk.unsupported,jdk.xml.dom,jdk.charsets \
     --strip-debug --no-man-pages --no-header-files --compress=zip-6 --output /opt/jre
 
-FROM oven/bun:1.4-slim
+FROM oven/bun:1.5-slim
 
 ENV DEBIAN_FRONTEND=noninteractive \
     ELECTRON_DISABLE_SANDBOX=1 \
