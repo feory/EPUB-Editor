@@ -1,5 +1,6 @@
-// A ÚNICA porta de entrada do pdfjs: lê o PDF e devolve o texto de cada página (`PdfPageText`). Tudo o que interpreta esse texto
-// (folios, âncoras, linhas) é puro e vive em pdf-text.ts; só este módulo importa o pdfjs (e o seu worker).
+// Lê o PDF com o pdfjs e devolve o texto de cada página (`PdfPageText`). Tudo o que interpreta esse texto (folios, âncoras, linhas)
+// é puro e vive em pdf-text.ts. Abrir um PDF = `withPdf`; só o painel do PDF (PrintPdfSidebar) e a janela das margens (MarginPreview)
+// o abrem diretamente, porque ficam com o documento aberto, e libertam-no ao fechar.
 
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
