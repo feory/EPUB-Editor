@@ -23,7 +23,8 @@ import { RING } from './blockGeometry'; // linha do anel do bloco ativo — o me
  * - Comparar com o destino (`style.top`), não com a posição no ecrã (animação do TinyMCE).
  * - Dropdowns abertos DESTE menu (¶, alinhamento) acompanham as deslocações; os da barra
  *   principal (também `.tox-menu` no aux) não.
- * - Seleção de texto: o pop é a barra de seleção, não se mexe (só a toolbar/pega o escondem).
+ * - Seleção de texto: o pop é a barra de seleção; só se acerta a vertical, por cima da seleção (a
+ *   horizontal é do TinyMCE; só a toolbar/pega o escondem).
  */
 
 /** Motivos de fora para esconder o mini-menu. ('toolbar' é interno: o módulo ouve o hover.) */

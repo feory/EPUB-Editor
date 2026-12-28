@@ -44,7 +44,7 @@ body:not(.mce-content-readonly) span.pagebreak[data-page] { pointer-events: auto
    Existe SEMPRE (oculto) para aparecer e desaparecer com transição; visibility:hidden também
    o tira do hit-test (não tapa cliques no texto do bloco seguinte).
    Clique reconhecido por coordenadas em useBlockOverlays (pseudo-elementos não têm eventos).
-   Com um bloco ativo (${MARK.active}; body.${BODY_CLASS.hasActive}, posta em setup.ts — NÃO usar :has,
+   Com um bloco ativo (${MARK.active}; body.${BODY_CLASS.hasActive}, posta por activeBlock.ts — NÃO usar :has,
    muito lento com milhares de blocos) só ESSE mostra o "+"; sem nenhum, qualquer bloco em hover.
    ${MARK.plusOpen} = menu de inserção aberto (rato saiu do bloco, o "+" fica). */
 :is(body:not(.mce-content-readonly), body:not(.mce-content-readonly) .box) > :is(p,h1,h2,h3,h4,h5,h6):not(${BREAK_ATTR}) { container-type: inline-size; }

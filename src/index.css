@@ -229,14 +229,14 @@ html:not(.pdf-open) .tox [data-mce-name="freemode"] {
 }
 
 /* Mini-menu de bloco / bubble do TinyMCE sem a seta: o mini-menu fica encostado à linha da
-   borda do bloco (forcePopAbove em useBlockOverlays), a seta só criava um espaço vazio. */
+   borda do bloco (editor/miniMenu.ts), a seta só criava um espaço vazio. */
 .tox .tox-pop::before,
 .tox .tox-pop::after {
   display: none !important; /* skin.css carrega depois (chunk do editor) e tem seletores mais específicos */
 }
 
-/* Mini-menu: sem animação de posição do TinyMCE (.tox-pop--transition) — forcePopAbove
-   (useBlockOverlays) corrige-o antes do paint, inclusive a cada evento de scroll. */
+/* Mini-menu: sem animação de posição do TinyMCE (.tox-pop--transition) — editor/miniMenu.ts
+   corrige-o antes do paint, inclusive a cada evento de scroll. */
 .tox-tinymce-aux .tox-pop,
 .tox-tinymce-aux .tox-pop.tox-pop--transition {
   /* sem animação de posição do TinyMCE: o observer corrige antes do paint, sem "viagens" à vista */
