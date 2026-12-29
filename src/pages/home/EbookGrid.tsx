@@ -38,6 +38,8 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
         <div className="p-4 grid grid-cols-5 auto-rows-fr gap-4">
             {ebooks.map((ebook) => {
                 const isInProgress = ebook.status !== 'completed';
+                // Com uma confirmação ou um descarregamento a meio, o painel não se esconde ao tirar o rato.
+                const pinned = !row.idle(ebook.ebook_isbn) || row.downloading(ebook.ebook_isbn);
                 return (
                     <div key={ebook.ebook_isbn} className="group flex flex-col w-full bg-white rounded-xl border border-border shadow-sm overflow-hidden hover:shadow-md transition-shadow">
                         {/* Cover */}
@@ -54,13 +56,18 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                                 onLoad={(e) => { e.currentTarget.style.display = ''; const s = e.currentTarget.nextElementSibling as HTMLElement | null; if (s) s.style.display = 'none'; }}
                                 onError={(e) => (e.currentTarget.style.display = 'none')}
                             />
-                            <ImageIcon size={24} className="absolute text-slate-300 pointer-events-none" />
+                            {/* Sem capa: o título fica à vista (o onLoad da capa esconde isto). */}
+                            <div className="flex flex-col items-center gap-2 px-4 text-center pointer-events-none">
+                                <ImageIcon size={24} className="text-slate-300" />
+                                <span className="text-sm font-semibold text-text-muted line-clamp-4">{ebook.title}</span>
+                            </div>
                             <OriginTag ebook={ebook} className="absolute top-2 left-2 shadow-md" />
-                        </div>
+                        {/* Informação e botões: com o rato em cima, foco do teclado ou menu ⋯ aberto; sem rato (toque), sempre à vista. */}
+                        <div className={`absolute inset-x-0 bottom-0 bg-white/95 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-none ${pinned ? '' : '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 has-[:focus-visible]:opacity-100 has-[:focus-visible]:translate-y-0 has-[[aria-expanded=true]]:opacity-100 has-[[aria-expanded=true]]:translate-y-0'}`}>
                         {/* Info */}
-                        <div className="flex flex-col flex-1 px-3 pt-2 pb-1 gap-0.5">
+                        <div className="flex flex-col px-3 pt-2 pb-1 gap-0.5">
                             {isInProgress && onNavigate
-                                ? <button type="button" onClick={() => onNavigate(ebook.ebook_isbn)} className="text-left font-semibold text-base text-text-muted group-hover:text-text-main transition-colors truncate leading-tight">{ebook.title}</button>
+                                ? <button type="button" /* o clique sobe à capa, que abre o livro */ className="text-left font-semibold text-base text-text-muted group-hover:text-text-main transition-colors truncate leading-tight">{ebook.title}</button>
                                 : <p className="font-semibold text-base text-text-muted group-hover:text-text-main transition-colors truncate leading-tight">{ebook.title}</p>}
                             <p className="text-xs text-text-muted truncate">{ebook.author}</p>
                             {ownerLabel?.(ebook) && <p className="text-[11px] text-text-muted truncate" title={ownerLabel(ebook)!}>{ownerLabel(ebook)}</p>}
@@ -154,6 +161,8 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                                     )}
                                 </>
                             )}
+                        </div>
+                        </div>
                         </div>
                     </div>
                 );
