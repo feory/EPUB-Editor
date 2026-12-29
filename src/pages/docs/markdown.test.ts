@@ -14,10 +14,10 @@ test('inline: negrito, itálico, código e ligações; "(*)" fica literal', () =
 });
 
 test('documento: título, introdução, secções com blocos', () => {
-    const doc = parseDoc('# T\n\nIntro\n\n## 1. Um\n\ntexto\n\n- a\n- b\n\n1. x\n2. y\n\n> nota\n\n| H1 | H2 |\n|---|---|\n| a | b |\n\n### Sub\n\n## 2. Admin {admin}\n', 'd');
+    const doc = parseDoc('# T\n\nIntro\n\n## 1. Um\n\ntexto\n\n- a\n- b\n\n1. x\n2. y\n\n> nota\n\n| H1 | H2 |\n|---|---|\n| a | b |\n\n### Sub\n\n## 2. Admin {admin}\n\n## 3. Bruno {ia}\n', 'd');
     expect(doc.title).toBe('T');
     expect(doc.lead).toHaveLength(1);
-    expect(doc.sections.map((s) => [s.id, s.title, s.admin])).toEqual([['d-1-um', '1. Um', false], ['d-2-admin', '2. Admin', true]]);
+    expect(doc.sections.map((s) => [s.id, s.title, s.admin, s.ai])).toEqual([['d-1-um', '1. Um', false, false], ['d-2-admin', '2. Admin', true, false], ['d-3-bruno', '3. Bruno', false, true]]);
     expect(doc.sections[0].blocks.map((b) => b.t)).toEqual(['p', 'ul', 'ol', 'quote', 'table', 'h3']);
     const table = doc.sections[0].blocks[4];
     expect(table.t === 'table' && table.rows).toHaveLength(1);

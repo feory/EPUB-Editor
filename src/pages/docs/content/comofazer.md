@@ -224,7 +224,7 @@ As versões marcadas nunca são apagadas pela limpeza automática. As que o Brun
 
 Para correr todas de seguida, pede ao assistente: *«Corre todas as validações.»*
 
-## 34. Saber se o livro está pronto para exportar
+## 34. Saber se o livro está pronto para exportar {ia}
 
 Pergunta ao assistente: *«O livro está pronto?»* Ele verifica os dados do livro, a capa, o texto alternativo, o Índice, a lista de páginas e as validações, e diz o que falta.
 
@@ -233,7 +233,7 @@ Pergunta ao assistente: *«O livro está pronto?»* Ele verifica os dados do liv
 1. Para ver como fica num leitor, clica em **Pré-visualizar** (ícone do olho na barra à direita do editor).
 2. Para obter o ficheiro, clica em **Descarregar EPUB** na barra à direita do editor (ou Ctrl+E).
 
-## 36. Corrigir uma coisa no livro todo de uma vez
+## 36. Corrigir uma coisa no livro todo de uma vez {ia}
 
 Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 
@@ -241,13 +241,13 @@ Em vez de procurar parágrafo a parágrafo, pede ao assistente.
 2. Escreve o que queres, por exemplo *«Troca "Sr." por "Senhor" em todo o livro.»*
 3. Lê a proposta e carrega em **Aplicar**.
 
-## 37. Mexer só em alguns parágrafos com a IA
+## 37. Mexer só em alguns parágrafos com a IA {ia}
 
 1. Seleciona no editor os parágrafos que queres (um ou vários).
 2. Abre o assistente e escreve o pedido. O aviso cinzento mostra que só esses blocos serão alterados.
 3. Para voltar ao livro todo, carrega no **×** do aviso.
 
-## 38. Desfazer uma alteração feita pela IA
+## 38. Desfazer uma alteração feita pela IA {ia}
 
 1. Pede ao Bruno: *«Reverte a última alteração.»*
 2. Carrega em **Confirmar**.

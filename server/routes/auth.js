@@ -6,6 +6,7 @@ import { loginRateLimit, loginSucceeded } from '../middleware/rateLimit.js';
 import { SECRET, requireAuth, requireAdmin } from '../middleware/auth.js';
 import { logActivity, actorFromUser } from '../log-activity.js';
 import { displayName } from '../display-name.js';
+import { publicAiSettings } from '../ai-settings.js';
 
 const COOKIE_SECURE = Bun.env.COOKIE_SECURE === 'true';
 const REFRESH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -58,7 +59,7 @@ async function authSuccessResponse(user) {
   const accessToken = await signAccessToken(user);
   const rawRefresh = issueRefreshToken(user.id);
   return new Response(
-    JSON.stringify({ accessToken, user: publicUser(user) }),
+    JSON.stringify({ accessToken, user: publicUser(user), ai: publicAiSettings().configured }),
     {
       status: 200,
       headers: [...sessionHeaders(rawRefresh, REFRESH_TOKEN_TTL_SECONDS), ['Content-Type', 'application/json']],

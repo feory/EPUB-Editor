@@ -17,7 +17,7 @@ import { useDialog } from '../../../hooks/useDialog';
 interface ImportOptionsModalProps {
     file: File;
     fileName: string;
-    /** Livro em que se importa: com ele, a importação IDML oferece "Sugerir com IA". */
+    /** Livro em que se importa: com ele, a importação IDML oferece "Sugerir com IA" (sem IA configurada não vem). */
     isbn?: string;
     onConfirm: (options: ImportOptions, styleMapping?: DocxStyleMapping) => void;
     onClose: () => void;

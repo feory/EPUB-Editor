@@ -13,8 +13,8 @@ export type Block =
     | { t: 'quote'; c: Inline[] }
     | { t: 'table'; head: Inline[][]; rows: Inline[][][] };
 
-/** Um `## título` e o que vem a seguir. `{admin}` no fim do título marca secções só para administradores. */
-export interface Section { id: string; title: string; admin: boolean; blocks: Block[] }
+/** Um `## título` e o que vem a seguir. `{admin}` no fim do título marca secções só para administradores; `{ia}`, as que só servem com a IA configurada. */
+export interface Section { id: string; title: string; admin: boolean; ai: boolean; blocks: Block[] }
 export interface Doc { title: string; lead: Block[]; sections: Section[] }
 
 // Ordem das alternativas = prioridade: ** antes de *; o itálico não abre nem fecha junto a espaço (assim "(*)" fica literal).
@@ -54,8 +54,9 @@ export function parseDoc(md: string, docId: string): Doc {
         if (line.startsWith('## ')) {
             const raw = line.slice(3).trim();
             const admin = raw.endsWith('{admin}');
-            const title = raw.replace(/\s*\{admin\}$/, '');
-            doc.sections.push({ id: `${docId}-${slug(title)}`, title, admin, blocks: [] });
+            const ai = raw.endsWith('{ia}');
+            const title = raw.replace(/\s*\{(admin|ia)\}$/, '');
+            doc.sections.push({ id: `${docId}-${slug(title)}`, title, admin, ai, blocks: [] });
             continue;
         }
         if (line.startsWith('### ')) { push({ t: 'h3', text: line.slice(4).trim() }); continue; }

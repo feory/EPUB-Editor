@@ -33,7 +33,7 @@ export function HomePage() {
     const navigate = useNavigate();
     const queryClient = useQueryClient();
     const { showNotification } = useNotification();
-    const { user: currentUser } = useAuth();
+    const { user: currentUser, aiEnabled } = useAuth();
     const imports = useEpubImport();
     const [indesignAi, setIndesignAi] = useState(false); // a Importação InDesign em conversa com o assistente (pages/indesign-ai/), pelo botão do Bruno
 
@@ -352,7 +352,7 @@ export function HomePage() {
             <ErrorBoundary><Suspense fallback={<BusyOverlay fixed message="A abrir…" />}>
             {indesignAi
                 ? <IndesignAssistantPanel importing={imports.importing} onImport={imports.importFile} onClose={() => setIndesignAi(false)} />
-                : <AiLauncher onOpen={() => setIndesignAi(true)} prompts={[]} />}
+                : aiEnabled && <AiLauncher onOpen={() => setIndesignAi(true)} prompts={[]} />}
             </Suspense></ErrorBoundary>
         </div>
     );

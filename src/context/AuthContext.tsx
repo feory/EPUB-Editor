@@ -11,6 +11,8 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: AuthUser) => void; // depois de editar o próprio perfil
+  aiEnabled: boolean; // sem IA configurada no Painel, a interface não mostra nada dela
+  setAiEnabled: (enabled: boolean) => void; // depois de mudar as definições no Painel
 }
 
 export const SERVER_DOWN = 'O servidor não responde. A tentar outra vez…';
@@ -21,12 +23,14 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [aiEnabled, setAiEnabled] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [serverDown, setServerDown] = useState(false);
 
-  const setAuth = useCallback((token: string, authUser: AuthUser) => {
+  const setAuth = useCallback((token: string, authUser: AuthUser, ai: boolean) => {
     setAccessToken(token);
     setUser(authUser);
+    setAiEnabled(ai);
   }, []);
 
   // Refresh tokens are single-use (rotated server-side). React StrictMode double-invokes
@@ -37,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (didInitRef.current) return;
     didInitRef.current = true;
     const resume = () => refreshSession(authApi.refresh)
-      .then(({ data }) => { setAuth(data.accessToken, data.user); setIsLoading(false); })
+      .then(({ data }) => { setAuth(data.accessToken, data.user, data.ai); setIsLoading(false); })
       .catch((e: AxiosError) => {
         const status = e.response?.status;
         if (status && status < 500) { setIsLoading(false); return; } // o servidor respondeu: não há sessão
@@ -49,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const { data } = await authApi.login(email, password);
-    setAuth(data.accessToken, data.user);
+    setAuth(data.accessToken, data.user, data.ai);
   }, [setAuth]);
 
   const logout = useCallback(async () => {
@@ -60,7 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, serverDown, login, logout, setUser }}>
+    <AuthContext.Provider value={{ user, isLoading, serverDown, login, logout, setUser, aiEnabled, setAiEnabled }}>
       {children}
     </AuthContext.Provider>
   );

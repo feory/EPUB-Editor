@@ -101,7 +101,7 @@ export function WorkPage() {
   const editorRef = useRef<WorkEditorRef>(null);
   const [selectedBlock, setSelectedBlock] = useState<SelectedBlocks | null>(null); // para o assistente de IA ("só estes blocos")
   const [blockInfo, setBlockInfo] = useState<BlockInfo>({ box: null, text: null, image: null, grid: null, table: null, selection: null });
-  const { user } = useAuth();
+  const { user, aiEnabled } = useAuth();
   const work = useEbookWork(isbn, editorRef, (count) => (isbn && user ? resumeTarget(user.id, isbn, count)?.chapter ?? -1 : -1));
   const comments = useComments(isbn);
   // "Ligar Índice Remissivo": liga as páginas e lê os recuos do PDF de impressão, se o livro o tiver (a lógica está em bookEdit.formatIndex).
@@ -198,7 +198,7 @@ export function WorkPage() {
   });
 
   // Com a conversa fechada não há âmbito (aiScope.ts): um pedido frequente é sempre sobre o livro todo.
-  const assistant = (inRail = false) => (
+  const assistant = (inRail = false) => aiEnabled && (
     <AiLauncher inRail={inRail} onOpen={() => setAiOpen(true)} onPrompt={(prompt) => { setAiOpen(true); void ai.send(prompt); }} />
   );
 
@@ -1051,7 +1051,7 @@ export function WorkPage() {
         <ImportOptionsModal
           file={pendingImportFile}
           fileName={pendingImportFile.name}
-          isbn={isbn}
+          isbn={aiEnabled ? isbn : undefined}
           onConfirm={handleImportConfirm}
           onClose={() => setPendingImportFile(null)}
         />

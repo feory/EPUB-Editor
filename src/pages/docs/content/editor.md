@@ -230,7 +230,7 @@ Os dados do livro (título, autor, editora, idioma…) editam-se em **Edição d
 
 ---
 
-## 13. Bruno
+## 13. Bruno {ia}
 
 Botão com o robô, ao fundo da barra lateral do editor. Tu pedes em português normal («põe as aspas à portuguesa», «o livro está pronto?»), ele propõe e **só muda alguma coisa depois de carregares em Aplicar**. Tudo fica registado e pode ser revertido.
 
