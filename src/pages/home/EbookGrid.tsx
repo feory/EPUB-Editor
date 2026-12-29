@@ -43,14 +43,14 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                         {/* Cover */}
                         <div
                             className={`relative w-full bg-slate-100 flex items-center justify-center ${isInProgress && onNavigate ? 'cursor-pointer' : ''}`}
-                            style={{ aspectRatio: '3/4' }}
+                            style={{ aspectRatio: '2/3' }}
                             onClick={() => isInProgress && onNavigate?.(ebook.ebook_isbn)}
                         >
                             <img
                                 src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersions?.[ebook.ebook_isbn] ?? ebook.created_at}&thumbnail=true`}
                                 alt=""
                                 loading="lazy"
-                                className="absolute inset-0 w-full h-full object-contain"
+                                className="absolute inset-0 w-full h-full object-cover"
                                 onLoad={(e) => { e.currentTarget.style.display = ''; const s = e.currentTarget.nextElementSibling as HTMLElement | null; if (s) s.style.display = 'none'; }}
                                 onError={(e) => (e.currentTarget.style.display = 'none')}
                             />
