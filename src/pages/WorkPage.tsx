@@ -723,7 +723,7 @@ export function WorkPage() {
               label: formatPainter.label,
             }} preview={{
               disabled: work.isLoading || !work.htmlContent, onPreview: work.handlePreview,
-            }} assistant={assistant(true)} tools={<>
+            }} assistant={assistant(true)} aiOpen={aiOpen} tools={<>
               <ToolsMenu {...toolsMenuProps} />
               <ValidationMenu
                 onValidate={work.handleValidate}
