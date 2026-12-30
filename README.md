@@ -79,8 +79,19 @@ bun run lint
 
 ## Deployment (Docker)
 
+Com as imagens publicadas no GitHub a cada release (`linux/amd64`), sem o código no servidor — basta o `docker-compose.yml`, o `.env.production` e as pastas `data/` e `db/`. Instalar e atualizar:
+
 ```bash
-docker compose up -d --build
+docker compose pull
+docker compose up -d
+```
+
+Para fixar uma versão ou voltar atrás: `EPUB_VERSION=0.11.3` à frente dos comandos, ou num `.env` na mesma pasta.
+
+A partir do código, construindo as imagens na máquina:
+
+```bash
+docker compose -f docker-compose-local.yml up -d --build
 ```
 
 Serviços: `frontend` (nginx, porta `8049`), `backend` (API Bun, porta interna `3999`), `languagetool`.

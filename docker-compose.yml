@@ -1,3 +1,4 @@
+# Precisa só deste ficheiro, do .env.production e das pastas data/ e db/.
 services:
   languagetool:
     image: erikvl87/languagetool
@@ -10,9 +11,7 @@ services:
       - "8010"
 
   backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/feory/epub-editor-backend:${EPUB_VERSION:-latest}
     container_name: epub-backend
     restart: unless-stopped
     env_file:
@@ -27,7 +26,6 @@ services:
     shm_size: '2gb'
     volumes:
       - ./data:/app/data
-      # A pasta toda, não só o ficheiro: o SQLite (WAL) escreve também em ebooks.db-wal, que tem de sobreviver ao contentor.
       - ./db:/app/db
     depends_on:
       - languagetool
@@ -39,9 +37,7 @@ services:
       start_period: 15s
 
   frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile.frontend
+    image: ghcr.io/feory/epub-editor-frontend:${EPUB_VERSION:-latest}
     container_name: epub-frontend
     restart: unless-stopped
     ports:
