@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useEbookRow, deleteLabels, ebookMenuItems } from './ebookRow';
-import { OriginTag } from './OriginTag';
+import { OriginRibbon } from './OriginTag';
 import { ImageIcon, Check, X, Loader2, Trash2, Download, RotateCcw, Info, FileInput } from 'lucide-react';
 import type { Ebook } from '../../api/ebooks-api';
 import { MetadataViewModal } from './CompletedTable';
@@ -61,7 +61,7 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                                 <ImageIcon size={24} className="text-slate-300" />
                                 <span className="text-sm font-semibold text-text-muted line-clamp-4">{ebook.title}</span>
                             </div>
-                            <OriginTag ebook={ebook} className="absolute top-2 left-2 shadow-md" />
+                            <OriginRibbon ebook={ebook} />
                         {/* Informação e botões: com o rato em cima, foco do teclado ou menu ⋯ aberto; sem rato (toque), sempre à vista. */}
                         <div className={`absolute inset-x-0 bottom-0 bg-white/95 transition-[opacity,translate] duration-300 ease-out motion-reduce:transition-none ${pinned ? '' : '[@media(hover:hover)]:opacity-0 [@media(hover:hover)]:translate-y-3 group-hover:opacity-100 group-hover:translate-y-0 has-[:focus-visible]:opacity-100 has-[:focus-visible]:translate-y-0 has-[[aria-expanded=true]]:opacity-100 has-[[aria-expanded=true]]:translate-y-0'}`}>
                         {/* Info */}
