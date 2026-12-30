@@ -20,12 +20,12 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Cada arquitetura na sua máquina: emular arm64 é lento e o Electron do Ace corre durante o build.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     strategy:
       matrix:
-        include:
-          - { name: backend, dockerfile: Dockerfile }
-          - { name: frontend, dockerfile: Dockerfile.frontend }
+        name: [backend, frontend]
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -40,17 +40,17 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64
+          file: ${{ matrix.name == 'frontend' && 'Dockerfile.frontend' || 'Dockerfile' }}
+          platforms: linux/${{ matrix.arch }}
           push: true
-          tags: ${{ env.IMAGE }}-${{ matrix.name }}:${{ env.VERSION }}
+          tags: ${{ env.IMAGE }}-${{ matrix.name }}:${{ env.VERSION }}-${{ matrix.arch }}
           # Liga o pacote a este repositório.
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+          cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.arch }}
 
-  # Só depois das duas: backend e frontend de versões diferentes não podem ficar os dois em `latest`.
-  latest:
+  # Junta as arquiteturas numa só tag. Só depois de todas: backend e frontend de versões diferentes não podem ficar os dois em `latest`.
+  publish:
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -59,11 +59,15 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - name: Marcar como latest (se for a última release)
+      - name: Tag da versão, e latest se for a última release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          for name in backend frontend; do
+            ref="$IMAGE-$name:${TAG#v}"
+            docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
+          done
           if [ "$TAG" != "$last" ]; then echo "$TAG não é a última release ($last): latest fica como está."; exit 0; fi
           for name in backend frontend; do
             docker buildx imagetools create -t "$IMAGE-$name:latest" "$IMAGE-$name:${TAG#v}"
