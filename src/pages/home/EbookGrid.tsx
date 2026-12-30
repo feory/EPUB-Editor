@@ -167,7 +167,7 @@ export const EbookGrid: React.FC<EbookGridProps> = ({
                     </div>
                 );
             })}
-            {viewingEbook && <MetadataViewModal ebook={viewingEbook} onClose={() => setViewingEbook(null)} />}
+            {viewingEbook && <MetadataViewModal ebook={viewingEbook} coverVersion={coverVersions?.[viewingEbook.ebook_isbn]} onClose={() => setViewingEbook(null)} />}
         </div>
     );
 };

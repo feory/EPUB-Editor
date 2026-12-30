@@ -91,14 +91,14 @@ export const CompletedTable: React.FC<CompletedTableProps> = ({
                 </tbody>
             </table>
 
-            {viewingEbook && <MetadataViewModal ebook={viewingEbook} onClose={() => setViewingEbook(null)} />}
+            {viewingEbook && <MetadataViewModal ebook={viewingEbook} coverVersion={coverVersions?.[viewingEbook.ebook_isbn]} onClose={() => setViewingEbook(null)} />}
         </div>
     );
 };
 
 const LANGUAGES: Record<string, string> = { pt: 'Português', en: 'Inglês', es: 'Espanhol', fr: 'Francês' };
 
-export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> = ({ ebook, onClose }) => {
+export const MetadataViewModal: React.FC<{ ebook: Ebook; coverVersion?: number; onClose: () => void }> = ({ ebook, coverVersion, onClose }) => {
     const dialogRef = useDialog(onClose);
     // A lista não traz a sinopse.
     const { data: full, isError } = useQuery({
@@ -122,11 +122,21 @@ export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> 
                     <ModalCloseButton onClick={onClose} />
                 </div>
 
-                <dl className="overflow-y-auto overscroll-none p-8 space-y-6">
-                    <div className="grid grid-cols-2 gap-6">
-                        {field('Título', ebook.title)}
-                        {field('Autor', ebook.author)}
-                    </div>
+                <div className="overflow-y-auto overscroll-none p-8 space-y-6">
+                <div className="flex items-start gap-6">
+                    <img src={`/api/ebooks/${ebook.ebook_isbn}/cover?t=${coverVersion ?? ebook.created_at}&thumbnail=true`} alt="Capa" className="w-32 shrink-0 rounded-lg border border-border shadow-sm" onError={(e) => (e.currentTarget.style.display = 'none')} />
+                    <dl className="flex-1 min-w-0 break-words space-y-6">
+                        <div className="grid grid-cols-2 gap-6">
+                            {field('ISBN Livro Físico', ebook.physical_isbn)}
+                            {field('E-ISBN', ebook.ebook_isbn)}
+                        </div>
+                        <div className="grid grid-cols-2 gap-6">
+                            {field('Título', ebook.title)}
+                            {field('Autor', ebook.author)}
+                        </div>
+                    </dl>
+                </div>
+                <dl className="space-y-6">
                     {field('Sinopse / Descrição', synopsis)}
                     <div className="grid grid-cols-2 gap-6">
                         {field('Editora', ebook.publisher)}
@@ -136,12 +146,9 @@ export const MetadataViewModal: React.FC<{ ebook: Ebook; onClose: () => void }> 
                         {field('Idioma', ebook.language ? (LANGUAGES[ebook.language] ?? ebook.language) : undefined)}
                         {field('Etiquetas / Assuntos', ebook.subjects)}
                     </div>
-                    <div className="grid grid-cols-2 gap-6">
-                        {field('ISBN Livro Físico', ebook.physical_isbn)}
-                        {field('E-ISBN', ebook.ebook_isbn)}
-                    </div>
                     {ebook.legacy_loaded_at && field('Origem', legacyOrigin(ebook))}
                 </dl>
+                </div>
 
                 <div className="p-6 border-t border-border bg-slate-50/50 flex justify-end">
                     <button onClick={onClose} className="px-8 py-2.5 font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">Fechar</button>
