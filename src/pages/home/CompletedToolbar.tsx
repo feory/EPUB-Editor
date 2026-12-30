@@ -14,7 +14,7 @@ const FILTERS: { facet: Facet; label: string; all: string }[] = [
     { facet: 'year', label: 'Ano', all: 'Todos os anos' },
     { facet: 'origin', label: 'Origem', all: 'Todas as origens' },
 ];
-const SELECT = 'w-full h-9 rounded-lg border bg-white px-2 text-sm outline-none cursor-pointer focus:border-primary focus:ring-2 focus:ring-primary/20';
+const SELECT = 'select-chevron w-full h-9 rounded-lg border bg-white pl-3 pr-8 text-sm outline-none cursor-pointer focus:border-primary focus:ring-2 focus:ring-primary/20';
 const ICON = 'relative inline-flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-200 text-text-muted transition-all';
 
 /** Pesquisa e filtros do separador Concluído: dois ícones na linha dos separadores. */
