@@ -241,7 +241,7 @@ export function HomePage() {
                             <div className="ml-auto mb-1 flex items-center gap-2">
                                 {(hasOthers || ownerFilter !== 'all') && (
                                     <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value as typeof ownerFilter)} aria-label="Filtrar por dono"
-                                        className="h-9 rounded-lg border border-border bg-white px-2 text-xs text-text-muted outline-none cursor-pointer">
+                                        className="select-chevron h-9 rounded-lg border border-border bg-white pl-3 pr-8 text-xs text-text-muted outline-none cursor-pointer">
                                         <option value="all">Todos</option>
                                         <option value="mine">Meus</option>
                                         <option value="others">{currentUser?.role === 'admin' ? 'De outros' : 'Partilhados comigo'}</option>
