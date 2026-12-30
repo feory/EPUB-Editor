@@ -5,6 +5,7 @@ import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { imageSrc } from '../../../utils/book-image';
 import { isDirty, isPending, type useAltReview } from '../ai/useAltReview';
 import { useDialog } from '../../../hooks/useDialog';
+import { useAuth } from '../../../context/AuthContext';
 
 type Alt = ReturnType<typeof useAltReview>;
 
@@ -23,6 +24,7 @@ const Zoom: React.FC<{ src: string; onClose: () => void }> = ({ src, onClose }) 
 
 /** Todas as imagens do livro com o texto alternativo, editável. A IA preenche as que faltam; "Guardar" grava as alterações. */
 export const AltReview: React.FC<{ isbn: string; alt: Alt; readOnly: boolean }> = ({ isbn, alt, readOnly }) => {
+    const { aiEnabled } = useAuth();
     const [onlyPending, setOnlyPending] = useState(false);
     const [zoomId, setZoomId] = useState<string | null>(null);
     // o filtro só faz sentido com umas com texto e outras sem; escondido, não filtra
@@ -47,7 +49,7 @@ export const AltReview: React.FC<{ isbn: string; alt: Alt; readOnly: boolean }> 
         <>
         <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-3 text-sm [&>*]:shrink-0">
             <div className="flex items-center justify-between gap-2">
-                {alt.generateCount > 0 && alt.phase !== 'running' && (
+                {aiEnabled && alt.generateCount > 0 && alt.phase !== 'running' && (
                     <button onClick={() => alt.askGenerate()} disabled={readOnly || alt.phase !== 'idle'} className={`${BTN} bg-slate-100 hover:bg-slate-200 text-slate-700`}><Sparkles size={14} />Gerar com IA</button>
                 )}
                 {canFilter && <label className="ml-auto inline-flex items-center gap-1.5 text-xs text-text-muted"><input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} />Só as sem texto</label>}
@@ -70,12 +72,12 @@ export const AltReview: React.FC<{ isbn: string; alt: Alt; readOnly: boolean }> 
                             </button>
                             <div className="flex-1 min-w-0 flex flex-col gap-1.5">
                                 <div className="flex items-center gap-1.5 text-[11px] text-text-muted">
-                                    <span className="min-w-0 truncate">{it.chapter}{it.count > 1 && ` · ${it.count} usos`}</span>
-                                    <button type="button" onClick={() => void alt.generateOne(it.id)} disabled={readOnly || alt.busyIds.includes(it.id) || alt.phase !== 'idle'}
+                                    <span className="min-w-0 flex-1 truncate">{it.chapter}{it.count > 1 && ` · ${it.count} usos`}</span>
+                                    {aiEnabled && <button type="button" onClick={() => void alt.generateOne(it.id)} disabled={readOnly || alt.busyIds.includes(it.id) || alt.phase !== 'idle'}
                                         title="Gerar com IA (envia esta imagem e o texto à volta ao fornecedor)" aria-label="Gerar com IA"
                                         className="ml-auto inline-flex shrink-0 items-center justify-center w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-50">
                                         {alt.busyIds.includes(it.id) ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                                    </button>
+                                    </button>}
                                     {isPending(it) && <span role="img" aria-label="Sem texto alternativo" title="Sem texto alternativo" className="shrink-0 text-slate-800"><ImageOff size={14} /></span>}
                                 </div>
                                 <textarea rows={2} aria-label="Texto alternativo" value={it.draftDecorative ? '' : it.draftAlt} readOnly={readOnly}

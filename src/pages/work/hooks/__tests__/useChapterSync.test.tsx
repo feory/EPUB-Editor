@@ -1,15 +1,15 @@
 /**
  * Bug reportado: "às vezes as alterações feitas não ficaram gravadas".
  *
- * useChapterSync já documenta (linhas 70-72) um bug PASSADO desta mesma família: escrever e
+ * useChapterSync já documenta (em getLatestHtmlContent) um bug PASSADO desta mesma família: escrever e
  * Guardar dentro da janela do debounce (800/1500ms) não gravava a última edição, porque
  * getSyncedHtmlContent lê só fullHtml — getLatestHtmlContent foi o fix, juntando a edição ainda
  * presa no debounce (localContentRef) via replaceChapterContent.
  *
  * Este teste prova, com o hook a correr de verdade (sem mocks de TinyMCE — só o estado/refs),
  * que a discrepância continua real: getSyncedHtmlContent() NÃO inclui uma edição acabada de
- * digitar, getLatestHtmlContent() inclui. Ver useEbookWork.test.tsx para os call-sites que
- * ainda chamam a versão errada.
+ * digitar, getLatestHtmlContent() inclui. Nenhum código da app chama hoje a versão errada:
+ * as edições do livro leem por getBook() (useEbookWork.ts), que usa getLatestHtmlContent().
  */
 import { test, expect, beforeAll, jest } from 'bun:test';
 import { Window } from 'happy-dom';
@@ -85,12 +85,11 @@ test('getLatestHtmlContent INCLUI a mesma edição pendente — a via correta an
 });
 
 // --- Documenta o bug encontrado e corrigido (useEbookWork.ts) ------------------------------
-// 6 handlers (handleEditChapterTitle, getChaptersAndParts —usado por Reorder/ChangeLevel/
-// Delete/Add—, handleApplyDropCaps, handleLinkIndiceEntries, handleFixLinks,
-// handleGeneratePageList) liam via getSyncedHtmlContent() antes de um LOAD_CONTENT que
+// Os handlers que alteram o livro inteiro (título, ordem e nível dos capítulos, capitulares,
+// ligações do Índice, page-list…) liam via getSyncedHtmlContent() antes de um LOAD_CONTENT que
 // substitui fullHtml inteiro — apagando silenciosamente uma edição ainda presa no debounce.
-// Corrigido para getLatestHtmlContent() (o mesmo padrão já usado por saveContent/"Guardar",
-// useEbookWork.ts:421-423). Os 2 testes abaixo trancam o padrão certo vs o anti-padrão.
+// Corrigido: hoje passam todos por getBook() → bookEdit → applyEdit(), e getBook() lê
+// getLatestHtmlContent(). Os 2 testes abaixo trancam o padrão certo vs o anti-padrão.
 
 test('ANTI-PADRÃO: getSyncedHtmlContent + LOAD_CONTENT apaga silenciosamente uma edição pendente', () => {
     const h = mountChapterSync();
@@ -98,8 +97,7 @@ test('ANTI-PADRÃO: getSyncedHtmlContent + LOAD_CONTENT apaga silenciosamente um
     h.dispatch({ type: 'CHANGE_CHAPTER', index: 0 });
     act(() => { h.api().handleEditorChange(TWO_CHAPTERS.replace('original um', 'EDITADO AGORA MESMO')); });
 
-    // Padrão exato de handleApplyDropCaps/handleLinkIndiceEntries/handleFixLinks/handleGeneratePageList
-    // (useEbookWork.ts): ler getSyncedHtmlContent, "transformar" (aqui, no-op — já basta para
+    // Padrão antigo desses handlers: ler getSyncedHtmlContent, "transformar" (aqui, no-op — já basta para
     // reproduzir a perda), e substituir fullHtml por inteiro.
     const stale = h.api().getSyncedHtmlContent();
     h.dispatch({ type: 'LOAD_CONTENT', payload: stale });

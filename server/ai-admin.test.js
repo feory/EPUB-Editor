@@ -3,9 +3,10 @@ import { test, expect, afterEach } from 'bun:test';
 process.env.JWT_SECRET ??= 'test-secret'; // config.js exige-o ao ser importado
 const { encrypt, decrypt, saveAiSettings, publicAiSettings, effectiveOpenRouter } = await import('./ai-settings.js');
 const { getSettings, putSettings, listModels, testConnection, toModelList, resetModelsCache } = await import('./routes/ai-admin.js');
+const { refresh } = await import('./routes/auth.js');
 const { resolveBackend } = await import('./routes/ai.js');
 const { db } = await import('./database.js');
-const { post, put } = await import('./test-helpers.js');
+const { post, put, makeUser } = await import('./test-helpers.js');
 
 const admin = { sub: '1', role: 'admin', email: 'a@t.pt' };
 const user = { sub: '2', role: 'user', email: 'u@t.pt' };
@@ -146,4 +147,15 @@ test('opções de fornecedor: valida, guarda e vão no pedido à OpenRouter sem 
     await putSettings(put({ providerSort: 'auto', denyData: false }), admin);
     expect(await ask()).toBeUndefined();
   } finally { globalThis.fetch = realFetch; }
+});
+
+test('sessão: `ai` só com chave E modelo (a interface esconde a IA sem eles)', async () => {
+  const hash = new Bun.CryptoHasher('sha256').update('sessao-ia').digest('hex');
+  db.prepare('INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)').run(makeUser().id, hash, '2099-01-01 00:00:00');
+  const ai = async () => (await (await refresh(new Request('http://x', { method: 'POST', headers: { cookie: 'refresh_token=sessao-ia' } }))).json()).ai;
+  expect(await ai()).toBe(false);
+  saveAiSettings({ apiKey: KEY });
+  expect(await ai()).toBe(false);
+  saveAiSettings({ model: 'm/x' });
+  expect(await ai()).toBe(true);
 });

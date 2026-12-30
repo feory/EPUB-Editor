@@ -20,8 +20,9 @@ const DOCS = [
 ] as const;
 type DocId = typeof DOCS[number]['id'];
 
-const Inlines: React.FC<{ c: Inline[]; onDoc: (id: DocId) => void }> = ({ c, onDoc }) => (
-    <>
+const Inlines: React.FC<{ c: Inline[]; onDoc: (id: DocId) => void }> = ({ c, onDoc }) => {
+    const { aiEnabled } = useAuth();
+    return <>
         {c.map((x, i) => {
             switch (x.t) {
                 case 'text': return <React.Fragment key={i}>{x.v}</React.Fragment>;
@@ -29,6 +30,7 @@ const Inlines: React.FC<{ c: Inline[]; onDoc: (id: DocId) => void }> = ({ c, onD
                 case 'code': return <code key={i} className="rounded bg-slate-100 px-1 py-0.5 text-[0.85em]">{x.v}</code>;
                 case 'link': {
                     const target = x.href.startsWith('doc:') ? x.href.slice(4) as DocId : null;
+                    if (target === 'assistente' && !aiEnabled) return <Inlines key={i} c={x.c} onDoc={onDoc} />; // o guia está escondido
                     return target
                         ? <button key={i} onClick={() => onDoc(target)} className="text-primary font-semibold hover:underline"><Inlines c={x.c} onDoc={onDoc} /></button>
                         : <a key={i} href={x.href} target="_blank" rel="noreferrer" className="text-primary font-semibold hover:underline"><Inlines c={x.c} onDoc={onDoc} /></a>;
@@ -42,8 +44,8 @@ const Inlines: React.FC<{ c: Inline[]; onDoc: (id: DocId) => void }> = ({ c, onD
                 }
             }
         })}
-    </>
-);
+    </>;
+};
 
 const BlockView: React.FC<{ b: Block; onDoc: (id: DocId) => void }> = ({ b, onDoc }) => {
     switch (b.t) {
@@ -93,7 +95,7 @@ const SectionView: React.FC<{ s: Section; badge?: string; onDoc: (id: DocId) => 
 );
 
 /** Um guia desenhado: título e introdução (se houver) e as secções. Serve a leitura e a pré-visualização da edição. */
-const GuideBody: React.FC<{ doc: Doc; isAdmin: boolean; onDoc: (id: DocId) => void }> = ({ doc, isAdmin, onDoc }) => (
+const GuideBody: React.FC<{ doc: Doc; visible?: (s: Section) => boolean; onDoc: (id: DocId) => void }> = ({ doc, visible = () => true, onDoc }) => (
     <div className="min-w-0 flex-1 flex flex-col gap-4">
         {doc.title && (
             <div className="flex flex-col gap-2 text-sm text-slate-700">
@@ -101,7 +103,7 @@ const GuideBody: React.FC<{ doc: Doc; isAdmin: boolean; onDoc: (id: DocId) => vo
                 {doc.lead.map((b, i) => <BlockView key={i} b={b} onDoc={onDoc} />)}
             </div>
         )}
-        {doc.sections.filter((s) => isAdmin || !s.admin).map((s) => <SectionView key={s.id} s={s} onDoc={onDoc} />)}
+        {doc.sections.filter(visible).map((s) => <SectionView key={s.id} s={s} onDoc={onDoc} />)}
     </div>
 );
 
@@ -110,7 +112,7 @@ const BTN = 'inline-flex items-center gap-1.5 px-3 h-9 rounded-lg text-sm font-b
 /** Guias de utilização: o texto vive em `docs/content/*.md`; esta página desenha-o (índice, pesquisa, balões de exemplo) e o administrador edita-o aqui. */
 export const DocsPage: React.FC = () => {
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { user, aiEnabled } = useAuth();
     const imports = useEpubImport();
     const [viewMode, setViewMode] = useViewMode();
     const queryClient = useQueryClient();
@@ -121,7 +123,7 @@ export const DocsPage: React.FC = () => {
     const [error, setError] = useState('');
 
     const { data: edited } = useQuery({ queryKey: ['docs'], queryFn: docsApi.list });
-    const docs = useMemo(() => DOCS.map((d) => ({ ...d, doc: parseDoc(edited?.[d.id] ?? d.original, d.id) })), [edited]);
+    const docs = useMemo(() => DOCS.filter((d) => aiEnabled || d.id !== 'assistente').map((d) => ({ ...d, doc: parseDoc(edited?.[d.id] ?? d.original, d.id) })), [edited, aiEnabled]);
     const guide = docs.find((d) => d.id === current)!;
     const isEdited = !!edited?.[current];
 
@@ -131,14 +133,14 @@ export const DocsPage: React.FC = () => {
     const preview = useMemo(() => (draft === null ? null : parseDoc(draft, current)), [draft, current]);
     const busy = save.isPending || reset.isPending;
 
-    const visible = (s: Section) => isAdmin || !s.admin;
+    const visible = (s: Section) => (isAdmin || !s.admin) && (aiEnabled || !s.ai);
     const q = fold(query.trim());
     const hits = useMemo(
         // Os resultados do separador aberto vêm primeiro; os outros guias seguem na ordem dos separadores.
         () => (q ? [...docs].sort((a, b) => Number(b.id === current) - Number(a.id === current))
             .flatMap((d) => d.doc.sections.filter(visible).filter((s) => fold(sectionText(s)).includes(q)).map((s) => ({ s, label: d.label }))) : []),
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `visible` só depende de isAdmin
-        [q, isAdmin, current, docs],
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `visible` só depende de isAdmin e aiEnabled
+        [q, isAdmin, aiEnabled, current, docs],
     );
     const switchTo = (id: DocId) => { if (draft !== null && !window.confirm('Descartar as alterações por guardar?')) return; setDraft(null); setError(''); setQuery(''); setCurrent(id); window.scrollTo({ top: 0 }); };
     const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -193,13 +195,13 @@ export const DocsPage: React.FC = () => {
                         </div>
                         {error && <p className="text-sm text-rose-600">{error}</p>}
                         <p className="text-xs text-text-muted">
-                            Escreve em markdown: <code># Título</code> (do guia, opcional), <code>## 1. Secção</code>, <code>### Subtítulo</code>, listas com <code>- </code> ou <code>1. </code>, <code>**negrito**</code>, <code>*«frase para o assistente»*</code> (aparece como balão), <code>&gt; aviso</code>, <code>[texto](doc:assistente)</code> para ligar a outro guia (editor, comofazer, assistente). Acrescenta <code>{'{admin}'}</code> ao título de uma secção para só os administradores a verem.
+                            Escreve em markdown: <code># Título</code> (do guia, opcional), <code>## 1. Secção</code>, <code>### Subtítulo</code>, listas com <code>- </code> ou <code>1. </code>, <code>**negrito**</code>, <code>*«frase para o assistente»*</code> (aparece como balão), <code>&gt; aviso</code>, <code>[texto](doc:assistente)</code> para ligar a outro guia (editor, comofazer, assistente). Acrescenta <code>{'{admin}'}</code> ao título de uma secção para só os administradores a verem, ou <code>{'{ia}'}</code> para só aparecer com a IA configurada.
                         </p>
                         <div className="grid gap-4 lg:grid-cols-2 items-start">
                             <textarea value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} aria-label="Texto do guia (markdown)"
                                 className="h-[75vh] w-full resize-y rounded-xl border border-border bg-white p-4 font-mono text-[13px] leading-relaxed outline-none focus:border-slate-400" />
                             <div className="h-[75vh] overflow-y-auto rounded-xl border border-border bg-bg-color p-4 flex">
-                                <GuideBody doc={preview} isAdmin onDoc={() => undefined} />
+                                <GuideBody doc={preview} onDoc={() => undefined} />
                             </div>
                         </div>
                     </div>
@@ -215,7 +217,7 @@ export const DocsPage: React.FC = () => {
                                 <button key={s.id} onClick={() => go(s.id)} className="text-left rounded-lg px-3 py-1.5 text-sm text-text-muted hover:bg-slate-100 hover:text-text-main transition-colors">{s.title}</button>
                             ))}
                         </nav>
-                        <GuideBody doc={guide.doc} isAdmin={isAdmin} onDoc={switchTo} />
+                        <GuideBody doc={guide.doc} visible={visible} onDoc={switchTo} />
                     </div>
                 )}
             </div>

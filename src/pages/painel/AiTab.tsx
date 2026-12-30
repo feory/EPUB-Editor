@@ -4,6 +4,7 @@ import type { AxiosError } from 'axios';
 import { Loader2, Search, Eye, CheckCircle2, XCircle, ChevronDown } from 'lucide-react';
 import { aiAdminApi, type AiModel, type ProviderSort } from '../../api/ai-admin-api';
 import { PasswordInput } from '../../components/PasswordInput';
+import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 
 const price = (n: number) => (n === 0 ? 'grátis' : `$${n < 1 ? n.toFixed(2) : n.toFixed(1)}`);
@@ -31,6 +32,7 @@ function Card({ title, bodyClass, children }: { title: string; bodyClass: string
 /** Painel → IA: a chave da OpenRouter, o modelo que o assistente usa e as opções de fornecedor. A chave nunca volta ao browser. */
 export function AiTab() {
     const { showNotification } = useNotification();
+    const { setAiEnabled } = useAuth();
     const queryClient = useQueryClient();
     const [newKey, setNewKey] = useState('');
     const [query, setQuery] = useState('');
@@ -47,7 +49,7 @@ export function AiTab() {
 
     const save = useMutation({
         mutationFn: aiAdminApi.saveSettings,
-        onSuccess: (data) => { queryClient.setQueryData(['ai-settings'], data); setTest(null); showNotification('success', 'Definições guardadas.'); },
+        onSuccess: (data) => { queryClient.setQueryData(['ai-settings'], data); setAiEnabled(data.configured); setTest(null); showNotification('success', 'Definições guardadas.'); },
         onError: (err: AxiosError<{ error: string }>) => showNotification('error', err?.response?.data?.error ?? 'Erro ao guardar.'),
     });
     const testMutation = useMutation({

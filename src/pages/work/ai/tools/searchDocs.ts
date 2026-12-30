@@ -15,7 +15,7 @@ const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCa
 
 /** Parte um guia nas secções `## título` (o resto do título, `{admin}`, deixa de fora as de administração). */
 export function sectionsOf(guide: string, md: string): DocSection[] {
-    return md.split(/^(?=## )/m).filter((b) => b.startsWith('## ')).flatMap((b) => {
+    return md.replace(/^(## .*?)\s*\{ia\}$/gm, '$1').split(/^(?=## )/m).filter((b) => b.startsWith('## ')).flatMap((b) => {
         const title = b.slice(3, b.indexOf('\n')).trim();
         return title.includes('{admin}') ? [] : [{ guide, title: title.replace(/^\d+\.\s*/, ''), text: b.trim() }];
     });

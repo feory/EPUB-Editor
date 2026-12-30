@@ -31,9 +31,9 @@ afterAll(() => {
 const book = (isbn: string) => ({ ebook_isbn: isbn, title: `Livro ${isbn}`, author: 'A', status: 'in_progress', deleted_at: new Date().toISOString() });
 const settle = () => act(async () => { await Bun.sleep(20); });
 
-async function withHome(run: (host: HTMLElement, click: (title: string) => Promise<void>) => Promise<void>) {
+async function withHome(run: (host: HTMLElement, click: (title: string) => Promise<void>) => Promise<void>, ai = false) {
     const { createRoot } = await import('react-dom/client');
-    authApi.refresh = (async () => ({ data: { accessToken: 't', user: { id: 1, email: 'a@t.pt', role: 'user', name: 'A' } } })) as unknown as typeof authApi.refresh;
+    authApi.refresh = (async () => ({ data: { accessToken: 't', user: { id: 1, email: 'a@t.pt', role: 'user', name: 'A' }, ai } })) as unknown as typeof authApi.refresh;
     const host = document.body.appendChild(document.createElement('div'));
     const root = createRoot(host);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -94,4 +94,9 @@ test('com a lista no ecrã, o código do editor descarrega-se à parte', async (
         expect(host.textContent).toContain('Livro 1');
         expect(editorLoads).toBe(1);
     });
+});
+
+test('o Bruno só aparece com a IA configurada', async () => {
+    Object.assign(ebooksApi, { getAll: async () => ({ data: { data: [] } }), getTrash: async () => ({ data: { data: [] } }) });
+    for (const ai of [false, true]) await withHome(async (host) => { expect(!!host.querySelector('[aria-label="Bruno"]')).toBe(ai); }, ai);
 });

@@ -14,6 +14,7 @@ export interface AuthUser {
 interface AuthResponse {
   accessToken: string;
   user: AuthUser;
+  ai: boolean; // há chave e modelo no Painel → IA
 }
 
 export const authApi = {
